@@ -1,0 +1,1661 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge.schema.json",
+  "$ref": "#/$defs/Config",
+  "$defs": {
+    "ArtifactSelection": {
+      "properties": {
+        "include": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "exclude": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Auth": {
+      "properties": {
+        "local": {
+          "$ref": "#/$defs/LocalAuth"
+        },
+        "oidc": {
+          "$ref": "#/$defs/OIDC"
+        },
+        "sessionSecret": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sessionTtl": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AzureAuth": {
+      "properties": {
+        "method": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "tenantId": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "certificate": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "certificatePassword": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "federatedTokenFile": {
+          "type": "string"
+        },
+        "accountKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sasToken": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "connectionString": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "cloud": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "method"
+      ]
+    },
+    "AzureDevOpsSource": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "organizations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "repositories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "auth": {
+          "$ref": "#/$defs/AzureAuth"
+        },
+        "apiVersion": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "auth"
+      ]
+    },
+    "AzureStorage": {
+      "properties": {
+        "accountName": {
+          "type": "string"
+        },
+        "container": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "auth": {
+          "$ref": "#/$defs/AzureAuth"
+        },
+        "accessTier": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "accountName",
+        "container"
+      ]
+    },
+    "BitbucketSource": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "appPassword": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "workspaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "projects": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "BundleFormat": {
+      "properties": {
+        "fullEvery": {
+          "type": "integer"
+        },
+        "fullInterval": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Compression": {
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "zstd",
+            "gzip",
+            "s2",
+            "none"
+          ]
+        },
+        "level": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Config": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        },
+        "workspace": {
+          "$ref": "#/$defs/Workspace"
+        },
+        "git": {
+          "$ref": "#/$defs/Git"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "type": "array"
+        },
+        "destinations": {
+          "items": {
+            "$ref": "#/$defs/Destination"
+          },
+          "type": "array"
+        },
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/Policy"
+          },
+          "type": "array"
+        },
+        "notifications": {
+          "items": {
+            "$ref": "#/$defs/Notifier"
+          },
+          "type": "array"
+        },
+        "server": {
+          "$ref": "#/$defs/Server"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/Telemetry"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version"
+      ]
+    },
+    "Destination": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "kopia",
+            "bundle",
+            "archive",
+            "mirror",
+            "git-remote"
+          ]
+        },
+        "storage": {
+          "$ref": "#/$defs/Storage"
+        },
+        "encryption": {
+          "$ref": "#/$defs/Encryption"
+        },
+        "compression": {
+          "$ref": "#/$defs/Compression"
+        },
+        "immutability": {
+          "$ref": "#/$defs/Immutability"
+        },
+        "bundle": {
+          "$ref": "#/$defs/BundleFormat"
+        },
+        "kopia": {
+          "$ref": "#/$defs/KopiaFormat"
+        },
+        "gitRemote": {
+          "$ref": "#/$defs/GitRemote"
+        },
+        "uploadLimitMBps": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "Drill": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "schedule": {
+          "type": "string"
+        },
+        "sampleSize": {
+          "type": "integer"
+        },
+        "samplePercent": {
+          "type": "number"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "local",
+            "provider"
+          ]
+        },
+        "targetSource": {
+          "type": "string"
+        },
+        "targetOwner": {
+          "type": "string"
+        },
+        "cleanup": {
+          "type": "boolean"
+        },
+        "reportDir": {
+          "type": "string"
+        },
+        "maxAge": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "EmailNotifier": {
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tls": {
+          "type": "string",
+          "enum": [
+            "starttls",
+            "tls",
+            "none"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "host",
+        "from",
+        "to"
+      ]
+    },
+    "Encryption": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "age",
+            "none"
+          ]
+        },
+        "wrappers": {
+          "items": {
+            "$ref": "#/$defs/KeyWrapper"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "FilesystemStorage": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "fsync": {
+          "type": "boolean"
+        },
+        "readOnlyFiles": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ]
+    },
+    "GCSStorage": {
+      "properties": {
+        "bucket": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "credentials": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "projectId": {
+          "type": "string"
+        },
+        "storageClass": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "bucket"
+      ]
+    },
+    "Git": {
+      "properties": {
+        "engine": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "system",
+            "builtin"
+          ]
+        },
+        "binary": {
+          "type": "string"
+        },
+        "lfs": {
+          "type": "boolean"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "extraConfig": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "sshCommand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "GitHubAuth": {
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "token",
+            "app",
+            "device"
+          ]
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "appId": {
+          "type": "integer"
+        },
+        "installationId": {
+          "type": "integer"
+        },
+        "privateKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "clientId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "method"
+      ]
+    },
+    "GitHubSource": {
+      "properties": {
+        "apiUrl": {
+          "type": "string"
+        },
+        "graphqlUrl": {
+          "type": "string"
+        },
+        "auth": {
+          "$ref": "#/$defs/GitHubAuth"
+        },
+        "enterprises": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "organizations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "users": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "repositories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "authenticatedUser": {
+          "type": "boolean"
+        },
+        "gists": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "auth"
+      ]
+    },
+    "GitLabSource": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "users": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "GitRemote": {
+      "properties": {
+        "urlTemplate": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sshKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "createWith": {
+          "type": "string"
+        },
+        "targetOwner": {
+          "type": "string"
+        },
+        "includePullRefs": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "urlTemplate"
+      ]
+    },
+    "HTTPClient": {
+      "properties": {
+        "requestsPerSecond": {
+          "type": "number"
+        },
+        "burst": {
+          "type": "integer"
+        },
+        "maxRetries": {
+          "type": "integer"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "proxy": {
+          "type": "string"
+        },
+        "caBundle": {
+          "type": "string"
+        },
+        "insecureSkipVerify": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Immutability": {
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "governance",
+            "compliance"
+          ]
+        },
+        "period": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "legalHold": {
+          "type": "boolean"
+        },
+        "extendOnRetain": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "KeyWrapper": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "passphrase",
+            "age",
+            "aws-kms",
+            "azure-keyvault",
+            "gcp-kms",
+            "vault-transit"
+          ]
+        },
+        "passphrase": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "recipients": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "keyId": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "azure": {
+          "$ref": "#/$defs/AzureAuth"
+        },
+        "gcpCredentials": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "vaultAddress": {
+          "type": "string"
+        },
+        "vaultToken": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "vaultMount": {
+          "type": "string"
+        },
+        "vaultNamespace": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type"
+      ]
+    },
+    "KopiaFormat": {
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "encryption": {
+          "type": "string"
+        },
+        "splitter": {
+          "type": "string"
+        },
+        "eccOverheadPercent": {
+          "type": "integer"
+        },
+        "cacheDir": {
+          "type": "string"
+        },
+        "quickMaintenance": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "fullMaintenance": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "LocalAuth": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "bootstrapAdmin": {
+          "type": "string"
+        },
+        "bootstrapAdminPassword": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Log": {
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "text",
+            "json"
+          ]
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Metrics": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "listen": {
+          "type": "string"
+        },
+        "pushGateway": {
+          "type": "string"
+        },
+        "textfileDir": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Notifier": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "slack",
+            "teams",
+            "email",
+            "webhook",
+            "pagerduty"
+          ]
+        },
+        "events": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slack": {
+          "$ref": "#/$defs/SlackNotifier"
+        },
+        "teams": {
+          "$ref": "#/$defs/TeamsNotifier"
+        },
+        "email": {
+          "$ref": "#/$defs/EmailNotifier"
+        },
+        "webhook": {
+          "$ref": "#/$defs/WebhookNotifier"
+        },
+        "pagerduty": {
+          "$ref": "#/$defs/PagerDuty"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "OIDC": {
+      "properties": {
+        "issuer": {
+          "type": "string"
+        },
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groupsClaim": {
+          "type": "string"
+        },
+        "adminGroups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "operatorGroups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "viewerGroups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "defaultRole": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "issuer",
+        "clientId"
+      ]
+    },
+    "PagerDuty": {
+      "properties": {
+        "routingKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "severity": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "routingKey"
+      ]
+    },
+    "PlainGitRepo": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sshKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sshKeyPassphrase": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "knownHosts": {
+          "type": "string"
+        },
+        "wikiUrl": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url"
+      ]
+    },
+    "PlainGitSource": {
+      "properties": {
+        "repositories": {
+          "items": {
+            "$ref": "#/$defs/PlainGitRepo"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "repositories"
+      ]
+    },
+    "Policy": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "destinations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "schedule": {
+          "$ref": "#/$defs/Schedule"
+        },
+        "artifacts": {
+          "$ref": "#/$defs/ArtifactSelection"
+        },
+        "retention": {
+          "$ref": "#/$defs/Retention"
+        },
+        "verify": {
+          "$ref": "#/$defs/Verify"
+        },
+        "drill": {
+          "$ref": "#/$defs/Drill"
+        },
+        "concurrency": {
+          "type": "integer"
+        },
+        "unitTimeout": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "runTimeout": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "retries": {
+          "type": "integer"
+        },
+        "notifications": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "sources",
+        "destinations"
+      ]
+    },
+    "RcloneStorage": {
+      "properties": {
+        "remote": {
+          "type": "string"
+        },
+        "binary": {
+          "type": "string"
+        },
+        "configFile": {
+          "type": "string"
+        },
+        "extraArgs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "remote"
+      ]
+    },
+    "Retention": {
+      "properties": {
+        "keepLast": {
+          "type": "integer"
+        },
+        "keepHourly": {
+          "type": "integer"
+        },
+        "keepDaily": {
+          "type": "integer"
+        },
+        "keepWeekly": {
+          "type": "integer"
+        },
+        "keepMonthly": {
+          "type": "integer"
+        },
+        "keepYearly": {
+          "type": "integer"
+        },
+        "keepWithin": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepWithinHourly": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepWithinDaily": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepWithinWeekly": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepWithinMonthly": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepWithinYearly": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "keepTags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "minKeep": {
+          "type": "integer"
+        },
+        "prune": {
+          "type": "boolean"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "S3Storage": {
+      "properties": {
+        "bucket": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "usePathStyle": {
+          "type": "boolean"
+        },
+        "accessKeyId": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "secretAccessKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "sessionToken": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "roleArn": {
+          "type": "string"
+        },
+        "externalId": {
+          "type": "string"
+        },
+        "storageClass": {
+          "type": "string"
+        },
+        "sse": {
+          "type": "string"
+        },
+        "kmsKeyId": {
+          "type": "string"
+        },
+        "insecure": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "bucket"
+      ]
+    },
+    "SFTPStorage": {
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "privateKey": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "privateKeyPassphrase": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "knownHosts": {
+          "type": "string"
+        },
+        "insecureIgnoreHostKey": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "host",
+        "username",
+        "path"
+      ]
+    },
+    "Schedule": {
+      "properties": {
+        "cron": {
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "jitter": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "missedRuns": {
+          "type": "string",
+          "enum": [
+            "skip",
+            "run-once"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Scope": {
+      "properties": {
+        "include": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "exclude": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "includeRegex": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "excludeRegex": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "excludeTopics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "visibility": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "includeForks": {
+          "type": "boolean"
+        },
+        "includeArchived": {
+          "type": "boolean"
+        },
+        "includeEmpty": {
+          "type": "boolean"
+        },
+        "includeDisabled": {
+          "type": "boolean"
+        },
+        "maxSizeMB": {
+          "type": "integer"
+        },
+        "pushedWithin": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Server": {
+      "properties": {
+        "listen": {
+          "type": "string"
+        },
+        "publicUrl": {
+          "type": "string"
+        },
+        "tls": {
+          "$ref": "#/$defs/TLS"
+        },
+        "store": {
+          "$ref": "#/$defs/Store"
+        },
+        "configMode": {
+          "type": "string",
+          "enum": [
+            "file",
+            "database"
+          ]
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth"
+        },
+        "workers": {
+          "type": "integer"
+        },
+        "trustedProxies": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "scheduler": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "SlackNotifier": {
+      "properties": {
+        "webhookUrl": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "webhookUrl"
+      ]
+    },
+    "Source": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "github",
+            "azuredevops",
+            "gitlab",
+            "bitbucket",
+            "plaingit"
+          ]
+        },
+        "github": {
+          "$ref": "#/$defs/GitHubSource"
+        },
+        "azuredevops": {
+          "$ref": "#/$defs/AzureDevOpsSource"
+        },
+        "gitlab": {
+          "$ref": "#/$defs/GitLabSource"
+        },
+        "bitbucket": {
+          "$ref": "#/$defs/BitbucketSource"
+        },
+        "plaingit": {
+          "$ref": "#/$defs/PlainGitSource"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "http": {
+          "$ref": "#/$defs/HTTPClient"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "Storage": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "filesystem",
+            "s3",
+            "azure",
+            "gcs",
+            "sftp",
+            "webdav",
+            "rclone"
+          ]
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "filesystem": {
+          "$ref": "#/$defs/FilesystemStorage"
+        },
+        "s3": {
+          "$ref": "#/$defs/S3Storage"
+        },
+        "azure": {
+          "$ref": "#/$defs/AzureStorage"
+        },
+        "gcs": {
+          "$ref": "#/$defs/GCSStorage"
+        },
+        "sftp": {
+          "$ref": "#/$defs/SFTPStorage"
+        },
+        "webdav": {
+          "$ref": "#/$defs/WebDAVStorage"
+        },
+        "rclone": {
+          "$ref": "#/$defs/RcloneStorage"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "type"
+      ]
+    },
+    "Store": {
+      "properties": {
+        "driver": {
+          "type": "string",
+          "enum": [
+            "sqlite",
+            "postgres"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "dsn": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "TLS": {
+      "properties": {
+        "certFile": {
+          "type": "string"
+        },
+        "keyFile": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "certFile",
+        "keyFile"
+      ]
+    },
+    "TeamsNotifier": {
+      "properties": {
+        "webhookUrl": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "webhookUrl"
+      ]
+    },
+    "Telemetry": {
+      "properties": {
+        "log": {
+          "$ref": "#/$defs/Log"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics"
+        },
+        "tracing": {
+          "$ref": "#/$defs/Tracing"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Tracing": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "grpc",
+            "http"
+          ]
+        },
+        "insecure": {
+          "type": "boolean"
+        },
+        "sampleRatio": {
+          "type": "number"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+",
+            "description": "Secret reference (env:NAME, file:PATH, keyring:SERVICE/ACCOUNT, vault:PATH#FIELD, aws-sm:ID#FIELD, aws-ssm:/NAME, azure-kv:VAULT/NAME, gcp-sm:RESOURCE). Literal secrets are not allowed."
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "Verify": {
+      "properties": {
+        "fsck": {
+          "type": "boolean"
+        },
+        "afterWrite": {
+          "type": "boolean"
+        },
+        "schedule": {
+          "type": "string"
+        },
+        "readDataPercent": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "WebDAVStorage": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url"
+      ]
+    },
+    "WebhookNotifier": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string",
+          "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm|plain):.+",
+            "description": "Secret reference (env:NAME, file:PATH, keyring:SERVICE/ACCOUNT, vault:PATH#FIELD, aws-sm:ID#FIELD, aws-ssm:/NAME, azure-kv:VAULT/NAME, gcp-sm:RESOURCE). Literal secrets are not allowed."
+          },
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url"
+      ]
+    },
+    "Workspace": {
+      "properties": {
+        "cacheDir": {
+          "type": "string"
+        },
+        "tempDir": {
+          "type": "string"
+        },
+        "minFreeSpaceMB": {
+          "type": "integer"
+        },
+        "pruneUnusedAfter": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  "title": "bilge configuration",
+  "description": "Configuration file for bilge-pump (bilge.yaml / bilge.toml / bilge.json)."
+}

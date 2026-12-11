@@ -1,0 +1,119 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge.schema.json
+#
+# bilge configuration example — written by `bilge init --non-interactive`.
+#
+# Secrets are NEVER written here. Fields such as `token` or `passphrase` take
+# references that bilge resolves at runtime:
+#   env:NAME  file:/path  keyring:service/account  vault:mount/path#field
+#   aws-sm:secret-id#field  aws-ssm:/param  azure-kv:vault/secret  gcp-sm:projects/p/secrets/s
+#
+# Edit the placeholders, then run `bilge config validate` and `bilge doctor`.
+# `bilge config show` prints the effective configuration with all defaults.
+version: 1
+
+sources:
+  # GitHub (github.com). For GitHub Enterprise Server set apiUrl:
+  # https://ghe.example.com/api/v3; for ghe.com data residency:
+  # https://api.SUBDOMAIN.ghe.com
+  - name: github
+    type: github
+    github:
+      auth:
+        # A GitHub App is recommended for organizations (higher rate limits,
+        # no user seat). Use method: app with appId and privateKey instead.
+        method: token
+        token: env:GITHUB_TOKEN
+      organizations:
+        - example-org
+      # enterprises: [contoso]
+      # users: [octo-user]
+      # repositories: [example-org/widgets]
+    scope:
+      exclude:
+        - "example-org/sandbox-*"
+      # includeForks: false
+      # includeArchived: true
+
+  # Azure DevOps Services. For Azure DevOps Server set url: https://ado.example.com/tfs
+  - name: azure-devops
+    type: azuredevops
+    azuredevops:
+      organizations:
+        - contoso
+      # projects: [contoso/Fabrikam]
+      auth:
+        # Alternatives: service-principal, managed-identity, workload-identity, azure-cli
+        method: pat
+        token: env:AZURE_DEVOPS_PAT
+
+destinations:
+  # Deduplicated, encrypted, compressed snapshots (kopia format) on S3.
+  - name: s3-primary
+    format: kopia
+    storage:
+      type: s3
+      prefix: bilge
+      s3:
+        bucket: example-backup-bucket
+        region: us-east-1
+        # Credentials default to the AWS chain (env, profile, ECS task role, IMDS).
+    encryption:
+      mode: age
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PASSPHRASE
+        # Add a KMS wrapper so automation never needs the passphrase:
+        # - type: aws-kms
+        #   keyId: arn:aws:kms:us-east-1:111122223333:key/EXAMPLE
+    # Ransomware protection (requires a bucket with Object Lock enabled):
+    # immutability:
+    #   mode: governance   # or compliance (cannot be shortened by anyone)
+    #   period: 30d
+
+  # Portable git bundles on a local disk / NAS as a second copy (3-2-1).
+  - name: nas-bundles
+    format: bundle
+    storage:
+      type: filesystem
+      filesystem:
+        path: /mnt/backups/bilge
+    encryption:
+      mode: age
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PASSPHRASE
+
+policies:
+  - name: nightly
+    sources: [github, azure-devops]
+    destinations: [s3-primary, nas-bundles]
+    schedule:
+      cron: "0 2 * * *"
+      timezone: UTC
+      jitter: 15m
+    # artifacts:
+    #   include: [default, packages]   # packages are opt-in
+    #   exclude: [audit-log]
+    retention:
+      keepDaily: 7
+      keepWeekly: 4
+      keepMonthly: 12
+      keepYearly: 3
+      minKeep: 3
+    drill:
+      enabled: true
+      schedule: "0 4 * * 0"
+      sampleSize: 5
+    notifications: [ops-slack]
+
+notifications:
+  - name: ops-slack
+    type: slack
+    slack:
+      webhookUrl: env:SLACK_WEBHOOK_URL
+    events: [failure, partial, drill-failure, verify-failure]
+
+telemetry:
+  log:
+    level: info
+    format: text
