@@ -1,0 +1,40 @@
+{{define "content"}}
+{{if .D.NewToken}}
+<div class="card secret-box" role="alert">
+  <h2>New token “{{.D.NewInfo.Name}}”</h2>
+  <p>Copy this token now. It is shown only once and is stored only as a hash.</p>
+  <pre id="newtoken">{{.D.NewToken}}</pre>
+  <button class="btn small" type="button" data-copy="#newtoken">Copy</button>
+  <p class="hint">Use it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+</div>
+{{end}}
+<div class="card">
+  <div class="row"><h2>{{if .D.All}}All API tokens{{else}}Your API tokens{{end}}</h2><span class="spacer"></span>{{if .IsAdmin}}{{if .D.All}}<a class="btn small" href="/tokens">Mine</a>{{else}}<a class="btn small" href="/tokens?all=1">All users</a>{{end}}{{end}}</div>
+  {{if .D.Tokens}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Name</th>{{if .D.All}}<th>User</th>{{end}}<th>Prefix</th><th>Role</th><th>Created</th><th>Expires</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {{range .D.Tokens}}
+    <tr>
+      <td>{{.Name}}</td>{{if $.D.All}}<td>{{index $.D.Users .UserID}}</td>{{end}}<td class="mono">bilge_{{.Prefix}}_…</td><td>{{.Role}}</td>
+      <td>{{ago .Created}}</td><td>{{if .Expires.IsZero}}never{{else}}<time datetime="{{iso .Expires}}">{{when .Expires}}</time>{{end}}</td><td>{{ago .LastUsed}}</td>
+      <td class="right"><form method="post" action="/tokens/{{.ID}}/delete" class="inline-form" data-confirm="Revoke token {{.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Revoke</button></form></td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No tokens.</p>{{end}}
+</div>
+<div class="card">
+  <h2>Create a token</h2>
+  <form method="post" action="/tokens" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="grid two">
+      <div><label for="tn">Name</label><input id="tn" name="name" type="text" required maxlength="100" placeholder="ci-pipeline"></div>
+      <div><label for="tr">Role</label><select id="tr" name="role"><option value="viewer">viewer</option>{{if .IsOperator}}<option value="operator">operator</option>{{end}}{{if .IsAdmin}}<option value="admin">admin</option>{{end}}</select><div class="hint">Never more than your own role.</div></div>
+      <div><label for="te">Expires in (days)</label><input id="te" name="expiresInDays" type="number" min="0" max="3650" value="90"><div class="hint">0 = never (not recommended).</div></div>
+    </div>
+    <button class="btn primary" type="submit">Create token</button>
+  </form>
+</div>
+{{end}}

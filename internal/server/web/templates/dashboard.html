@@ -1,0 +1,68 @@
+{{define "content"}}
+{{with .D.EngineError}}<div class="flash error" role="alert"><strong>Engine unavailable:</strong> {{.}} — fix the <a href="/config">configuration</a>.</div>{{end}}
+<section class="grid tiles" aria-label="Health summary">
+  <div class="tile"><div class="label">Policies healthy</div><div class="value">{{.D.Healthy}} / {{.D.Total}}</div><div class="sub">last backup succeeded</div></div>
+  <div class="tile"><div class="label">Jobs</div><div class="value">{{.D.Running}} running</div><div class="sub">{{.D.Queued}} queued</div></div>
+  <div class="tile"><div class="label">Snapshots</div><div class="value">{{.D.TotalSnapshots}}</div><div class="sub">{{bytes .D.TotalBytes}} stored</div></div>
+  <div class="tile"><div class="label">Failing units</div><div class="value">{{len .D.Failing}}</div><div class="sub">in latest runs</div></div>
+</section>
+
+<div class="card">
+  <h2>Policies</h2>
+  {{if .D.Policies}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Policy</th><th>Last backup</th><th>Status</th><th>Next run</th><th>Last drill</th><th></th></tr></thead>
+    <tbody>
+    {{range .D.Policies}}
+      <tr>
+        <td><strong>{{.Policy.Name}}</strong>{{with .Policy.Description}}<div class="muted">{{.}}</div>{{end}}</td>
+        <td>{{if .LastRun}}<a href="/runs/{{.LastRun.ID}}"><time datetime="{{iso .LastRun.Created}}">{{when .LastRun.Created}}</time></a>{{else}}<span class="muted">never</span>{{end}}</td>
+        <td>{{if .LastRun}}<span class="badge {{status .LastRun.Status}}">{{.LastRun.Status}}</span>{{else}}—{{end}}</td>
+        <td>{{if .Next.IsZero}}<span class="muted">not scheduled</span>{{else}}<time datetime="{{iso .Next}}">{{when .Next}}</time>{{end}}</td>
+        <td>{{if .LastDrill}}<a href="/runs/{{.LastDrill.ID}}"><span class="badge {{status .LastDrill.Status}}">{{.LastDrill.Status}}</span></a> <span class="muted">{{ago .LastDrill.Created}}</span>{{else}}<span class="muted">none</span>{{end}}</td>
+        <td class="right">{{if $.IsOperator}}<a class="btn small" href="/backup?policy={{.Policy.Name}}">Run now</a>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No policies configured yet. <a href="/config/new?kind=source">Add a source</a>, a destination and a policy to get started.</p>{{end}}
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>Failing units</h2>
+    {{if .D.Failing}}
+    <div class="table-wrap"><table><thead><tr><th>Unit</th><th>Error</th></tr></thead><tbody>
+    {{range .D.Failing}}<tr><td class="mono">{{.Unit.DisplayName}}</td><td>{{.Error}}</td></tr>{{end}}
+    </tbody></table></div>
+    {{else}}<p class="empty">No failing units in the latest runs.</p>{{end}}
+  </div>
+  <div class="card">
+    <h2>Storage</h2>
+    {{if .D.Storage}}
+    <table><thead><tr><th>Destination</th><th>Snapshots</th><th>Units</th><th>Size</th><th>Latest</th></tr></thead><tbody>
+    {{range .D.Storage}}<tr><td><a href="/snapshots/{{.Destination}}">{{.Destination}}</a></td><td>{{.Snapshots}}</td><td>{{.Units}}</td><td>{{bytes .Bytes}}</td><td>{{ago .Latest}}</td></tr>{{end}}
+    </tbody></table>
+    {{else}}<p class="empty">No snapshot data cached yet.</p>{{end}}
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>Recent jobs</h2>
+    {{if .D.Recent}}
+    <table><thead><tr><th>Job</th><th>Type</th><th>Policy</th><th>Status</th><th>Created</th></tr></thead><tbody>
+    {{range .D.Recent}}<tr><td><a class="mono" href="/runs/{{.ID}}">{{short .ID}}</a></td><td>{{.Type}}</td><td>{{.Policy}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
+    </tbody></table>
+    {{else}}<p class="empty">No jobs yet.</p>{{end}}
+  </div>
+  <div class="card">
+    <h2>Upcoming schedules</h2>
+    {{if .D.Schedules}}
+    <table><thead><tr><th>Schedule</th><th>Cron</th><th>Next</th></tr></thead><tbody>
+    {{range .D.Schedules}}<tr><td>{{.Name}}</td><td class="mono">{{.Spec}}{{with .Timezone}} ({{.}}){{end}}</td><td><time datetime="{{iso .Next}}">{{when .Next}}</time></td></tr>{{end}}
+    </tbody></table>
+    {{else}}<p class="empty">Nothing scheduled.</p>{{end}}
+  </div>
+</div>
+{{end}}

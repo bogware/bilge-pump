@@ -1,0 +1,63 @@
+{{define "content"}}
+<div class="card">
+  <h2>Users</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>User</th><th>Role</th><th>Sign-in</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+    <tbody>
+    {{range .D.Users}}
+    <tr>
+      <td><strong>{{.Username}}</strong>{{with .DisplayName}}<div class="muted">{{.}}</div>{{end}}{{with .Email}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td>
+        <form method="post" action="/admin/users/{{.ID}}" class="row">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="role">
+          <label class="sr-only" for="role-{{.ID}}">Role</label>
+          <select id="role-{{.ID}}" name="role">{{$r := .Role}}{{range $x := (split "viewer operator admin")}}<option value="{{$x}}" {{if eq $r $x}}selected{{end}}>{{$x}}</option>{{end}}</select>
+          <button class="btn small" type="submit">Set</button>
+        </form>
+      </td>
+      <td>{{if .OIDCSubject}}SSO{{else}}local{{end}}</td>
+      <td>
+        {{if .Disabled}}<span class="badge failed">disabled</span>{{end}}
+        {{if .LockedUntil.After $.D.Now}}<span class="badge warn">locked</span>{{end}}
+        {{if .MustChangePassword}}<span class="badge info">must change password</span>{{end}}
+        {{if and (not .Disabled) (not (.LockedUntil.After $.D.Now))}}<span class="badge ok">active</span>{{end}}
+      </td>
+      <td>{{ago .LastLogin}}</td>
+      <td>
+        <div class="row">
+        <form method="post" action="/admin/users/{{.ID}}" class="inline-form"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+          {{if .Disabled}}<input type="hidden" name="action" value="enable"><button class="btn small" type="submit">Enable</button>
+          {{else}}<input type="hidden" name="action" value="disable"><button class="btn small" type="submit" data-confirm="Disable {{.Username}}? Their sessions and tokens stop working.">Disable</button>{{end}}
+        </form>
+        {{if .LockedUntil.After $.D.Now}}<form method="post" action="/admin/users/{{.ID}}" class="inline-form"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="unlock"><button class="btn small" type="submit">Unlock</button></form>{{end}}
+        <form method="post" action="/admin/users/{{.ID}}" class="inline-form" data-confirm="Delete {{.Username}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="delete"><button class="btn small danger" type="submit">Delete</button></form>
+        </div>
+        {{if not .OIDCSubject}}
+        <details><summary>Reset password</summary>
+          <form method="post" action="/admin/users/{{.ID}}" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="reset">
+            <label class="sr-only" for="pw-{{.ID}}">Temporary password</label><input id="pw-{{.ID}}" name="password" type="password" autocomplete="new-password" minlength="{{$.D.MinLength}}" required placeholder="temporary password">
+            <button class="btn small" type="submit">Reset</button></form>
+        </details>
+        {{end}}
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</div>
+<div class="card">
+  <h2>Add a local user</h2>
+  <form method="post" action="/admin/users" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="grid two">
+      <div><label for="nu">Username</label><input id="nu" name="username" type="text" required autocomplete="off"></div>
+      <div><label for="nr">Role</label><select id="nr" name="role"><option value="viewer">viewer</option><option value="operator">operator</option><option value="admin">admin</option></select></div>
+      <div><label for="nd">Display name</label><input id="nd" name="displayName" type="text"></div>
+      <div><label for="ne">Email</label><input id="ne" name="email" type="text" autocomplete="off"></div>
+      <div><label for="np">Temporary password</label><input id="np" name="password" type="password" minlength="{{.D.MinLength}}" required autocomplete="new-password"><div class="hint">The user must change it at first sign-in.</div></div>
+    </div>
+    <button class="btn primary" type="submit">Create user</button>
+  </form>
+  <p class="hint">SSO users are created automatically at first sign-in; their role comes from the configured group mapping.</p>
+</div>
+{{end}}

@@ -1,0 +1,137 @@
+{{define "content"}}
+{{$f := .D.F}}
+<div class="card">
+  <div class="row">
+    <a class="btn {{if eq .D.Kind "source"}}primary{{end}}" href="/config/new?kind=source">Source</a>
+    <a class="btn {{if eq .D.Kind "destination"}}primary{{end}}" href="/config/new?kind=destination">Destination</a>
+    <a class="btn {{if eq .D.Kind "policy"}}primary{{end}}" href="/config/new?kind=policy">Policy</a>
+    <a class="btn {{if eq .D.Kind "notification"}}primary{{end}}" href="/config/new?kind=notification">Notification</a>
+  </div>
+  <p class="hint">The guided form produces a configuration snippet. Credentials are always secret references such as <code>env:GITHUB_TOKEN</code>, <code>file:/run/secrets/token</code> or <code>vault:secret/data/bilge#token</code>.</p>
+</div>
+{{with .D.Error}}<div class="flash error" role="alert">{{.}}</div>{{end}}
+{{with .D.Snippet}}
+<div class="card">
+  <h2>Snippet</h2>
+  <pre id="snippet">{{.}}</pre>
+  <button class="btn small" type="button" data-copy="#snippet">Copy</button>
+</div>
+{{end}}
+
+{{if .D.Kind}}
+<div class="card">
+<form method="post" action="/config/new" class="stack">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="kind" value="{{.D.Kind}}">
+  <div><label for="name">Name</label><input id="name" name="name" type="text" required pattern="[a-z0-9][a-z0-9-]*" value="{{$f.Get "name"}}"><div class="hint">Lowercase letters, digits and dashes.</div></div>
+
+  {{if eq .D.Kind "source"}}
+  <div><label for="type">Type</label><select id="type" name="type" data-toggle="stype">
+    <option value="github">GitHub</option><option value="azuredevops" {{if eq ($f.Get "type") "azuredevops"}}selected{{end}}>Azure DevOps</option><option value="plaingit" {{if eq ($f.Get "type") "plaingit"}}selected{{end}}>Plain git (SSH/HTTPS)</option></select></div>
+  <fieldset data-when-stype="github"><legend>GitHub</legend>
+    <label for="apiUrl">API URL</label><input id="apiUrl" name="apiUrl" type="url" value="{{$f.Get "apiUrl"}}" placeholder="https://api.github.com (or GitHub Enterprise Server API URL)">
+    <label for="ghAuth">Authentication</label><select id="ghAuth" name="ghAuth" data-toggle="ghauth"><option value="app">GitHub App (recommended)</option><option value="token" {{if eq ($f.Get "ghAuth") "token"}}selected{{end}}>Personal access token</option></select>
+    <div data-when-ghauth="app"><label for="appId">App ID</label><input id="appId" name="appId" type="number" value="{{$f.Get "appId"}}">
+    <label for="installationId">Installation ID</label><input id="installationId" name="installationId" type="number" value="{{$f.Get "installationId"}}">
+    <label for="privateKey">Private key reference</label><input id="privateKey" name="privateKey" type="text" value="{{$f.Get "privateKey"}}" placeholder="file:/run/secrets/github-app.pem"></div>
+    <div data-when-ghauth="token"><label for="token">Token reference</label><input id="token" name="token" type="text" value="{{$f.Get "token"}}" placeholder="env:GITHUB_TOKEN"></div>
+  </fieldset>
+  <fieldset data-when-stype="azuredevops"><legend>Azure DevOps</legend>
+    <label for="adoUrl">Organization URL (optional; Azure DevOps Server)</label><input id="adoUrl" name="adoUrl" type="url" value="{{$f.Get "adoUrl"}}" placeholder="https://dev.azure.com">
+    <label for="adoAuth">Authentication</label><select id="adoAuth" name="adoAuth" data-toggle="adoauth"><option value="pat">Personal access token</option><option value="service-principal" {{if eq ($f.Get "adoAuth") "service-principal"}}selected{{end}}>Service principal (Entra ID)</option><option value="managed-identity" {{if eq ($f.Get "adoAuth") "managed-identity"}}selected{{end}}>Managed identity</option></select>
+    <div data-when-adoauth="pat"><label for="adotoken">Token reference</label><input id="adotoken" name="adoToken" type="text" value="{{$f.Get "adoToken"}}" placeholder="env:AZDO_PAT"></div>
+    <div data-when-adoauth="service-principal"><label for="tenantId">Tenant ID</label><input id="tenantId" name="tenantId" type="text" value="{{$f.Get "tenantId"}}">
+    <label for="clientId">Client ID</label><input id="clientId" name="clientId" type="text" value="{{$f.Get "clientId"}}">
+    <label for="clientSecret">Client secret reference</label><input id="clientSecret" name="clientSecret" type="text" value="{{$f.Get "clientSecret"}}" placeholder="env:AZURE_CLIENT_SECRET"></div>
+  </fieldset>
+  <div data-when-stype="github,azuredevops"><label for="organizations">Organizations</label><textarea id="organizations" name="organizations" rows="3" placeholder="example-org">{{$f.Get "organizations"}}</textarea><div class="hint">One per line.</div></div>
+  <fieldset data-when-stype="plaingit"><legend>Repository</legend>
+    <label for="gitUrl">URL</label><input id="gitUrl" name="gitUrl" type="text" value="{{$f.Get "gitUrl"}}" placeholder="ssh://git@git.example.com/example-org/widgets.git">
+    <label for="gitUser">Username</label><input id="gitUser" name="gitUser" type="text" value="{{$f.Get "gitUser"}}">
+    <label for="gitPassword">Password reference</label><input id="gitPassword" name="gitPassword" type="text" value="{{$f.Get "gitPassword"}}">
+    <label for="sshKey">SSH key reference</label><input id="sshKey" name="sshKey" type="text" value="{{$f.Get "sshKey"}}" placeholder="file:/run/secrets/id_ed25519">
+  </fieldset>
+  {{end}}
+
+  {{if eq .D.Kind "destination"}}
+  <div><label for="format">Format</label><select id="format" name="format">
+    <option value="kopia">kopia (deduplicated, encrypted; recommended)</option><option value="bundle" {{if eq ($f.Get "format") "bundle"}}selected{{end}}>git bundle (+ incremental)</option><option value="archive" {{if eq ($f.Get "format") "archive"}}selected{{end}}>archive (tar.zst)</option><option value="mirror" {{if eq ($f.Get "format") "mirror"}}selected{{end}}>mirror</option></select></div>
+  <div><label for="storage">Storage</label><select id="storage" name="storage" data-toggle="storage">
+    {{range $t := (split "filesystem s3 azure gcs sftp webdav rclone")}}<option value="{{$t}}" {{if eq ($f.Get "storage") $t}}selected{{end}}>{{$t}}</option>{{end}}</select></div>
+  <div data-when-storage="filesystem,sftp"><label for="path">Path</label><input id="path" name="path" type="text" value="{{$f.Get "path"}}" placeholder="/var/backups/bilge"></div>
+  <div data-when-storage="s3,gcs"><label for="bucket">Bucket</label><input id="bucket" name="bucket" type="text" value="{{$f.Get "bucket"}}"></div>
+  <div data-when-storage="s3"><label for="region">Region</label><input id="region" name="region" type="text" value="{{$f.Get "region"}}" placeholder="us-east-1">
+    <label for="endpoint">Endpoint (S3-compatible)</label><input id="endpoint" name="endpoint" type="url" value="{{$f.Get "endpoint"}}" placeholder="https://s3.example.com">
+    <label class="inline"><input type="checkbox" name="pathStyle" value="1"> Path-style addressing</label></div>
+  <div data-when-storage="azure"><label for="account">Account name</label><input id="account" name="account" type="text" value="{{$f.Get "account"}}">
+    <label for="container">Container</label><input id="container" name="container" type="text" value="{{$f.Get "container"}}">
+    <label for="azAuth">Authentication</label><select id="azAuth" name="azAuth"><option value="default">Default credential chain</option><option value="managed-identity">Managed identity</option><option value="service-principal">Service principal</option></select></div>
+  <div data-when-storage="sftp"><label for="host">Host</label><input id="host" name="host" type="text" value="{{$f.Get "host"}}" placeholder="backup.example.com:22">
+    <label for="sftpUser">Username</label><input id="sftpUser" name="sftpUser" type="text" value="{{$f.Get "sftpUser"}}">
+    <label for="sftpKey">Private key reference</label><input id="sftpKey" name="sftpKey" type="text" value="{{$f.Get "sftpKey"}}">
+    <label for="knownHosts">known_hosts file</label><input id="knownHosts" name="knownHosts" type="text" value="{{$f.Get "knownHosts"}}"></div>
+  <div data-when-storage="webdav"><label for="webdavUrl">URL</label><input id="webdavUrl" name="webdavUrl" type="url" value="{{$f.Get "webdavUrl"}}">
+    <label for="webdavUser">Username</label><input id="webdavUser" name="webdavUser" type="text" value="{{$f.Get "webdavUser"}}">
+    <label for="webdavPassword">Password reference</label><input id="webdavPassword" name="webdavPassword" type="text" value="{{$f.Get "webdavPassword"}}"></div>
+  <div data-when-storage="rclone"><label for="remote">rclone remote</label><input id="remote" name="remote" type="text" value="{{$f.Get "remote"}}" placeholder="myremote:bucket/path"></div>
+  <div><label for="prefix">Prefix</label><input id="prefix" name="prefix" type="text" value="{{$f.Get "prefix"}}"></div>
+  <fieldset><legend>Encryption</legend>
+    <select name="encryption" aria-label="Encryption" data-toggle="enc"><option value="age">Encrypted (age, recommended)</option><option value="none" {{if eq ($f.Get "encryption") "none"}}selected{{end}}>Off</option></select>
+    <div data-when-enc="age">
+      <label for="wrapper">Key protection</label><select id="wrapper" name="wrapper" data-toggle="wrap">
+        <option value="passphrase">Passphrase</option><option value="aws-kms">AWS KMS</option><option value="gcp-kms">Google Cloud KMS</option><option value="azure-keyvault">Azure Key Vault</option><option value="vault-transit">HashiCorp Vault transit</option></select>
+      <div data-when-wrap="passphrase"><label for="passphrase">Passphrase reference</label><input id="passphrase" name="passphrase" type="text" value="{{$f.Get "passphrase"}}" placeholder="env:BILGE_PASSPHRASE"></div>
+      <div data-when-wrap="aws-kms,gcp-kms,azure-keyvault,vault-transit"><label for="keyId">Key ID / URI</label><input id="keyId" name="keyId" type="text" value="{{$f.Get "keyId"}}"></div>
+      <div data-when-wrap="aws-kms"><label for="kmsRegion">Region</label><input id="kmsRegion" name="kmsRegion" type="text" value="{{$f.Get "kmsRegion"}}"></div>
+      <div data-when-wrap="vault-transit"><label for="vaultAddress">Vault address</label><input id="vaultAddress" name="vaultAddress" type="url" value="{{$f.Get "vaultAddress"}}">
+        <label for="vaultToken">Vault token reference</label><input id="vaultToken" name="vaultToken" type="text" value="{{$f.Get "vaultToken"}}"></div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Immutability</legend>
+    <select name="immutability" aria-label="Immutability" data-toggle="imm"><option value="">None</option><option value="governance">Governance</option><option value="compliance">Compliance (cannot be shortened)</option></select>
+    <div data-when-imm="governance,compliance"><label for="period">Retention lock period</label><input id="period" name="period" type="text" value="{{$f.Get "period"}}" placeholder="30d"></div>
+  </fieldset>
+  {{end}}
+
+  {{if eq .D.Kind "policy"}}
+  <div><label for="sources">Sources</label><textarea id="sources" name="sources" rows="2">{{$f.Get "sources"}}</textarea><div class="hint">Source names, one per line.</div></div>
+  <div><label for="destinations">Destinations</label><textarea id="destinations" name="destinations" rows="2">{{$f.Get "destinations"}}</textarea></div>
+  <div><label for="cron">Schedule (cron)</label><input id="cron" name="cron" type="text" value="{{$f.Get "cron"}}" placeholder="0 2 * * *"></div>
+  <div><label for="timezone">Time zone</label><input id="timezone" name="timezone" type="text" value="{{$f.Get "timezone"}}" placeholder="UTC"></div>
+  <fieldset><legend>Retention</legend><div class="checks">
+    <label>Keep last <input name="keepLast" type="number" min="0" value="{{or ($f.Get "keepLast") "7"}}"></label>
+    <label>Daily <input name="keepDaily" type="number" min="0" value="{{or ($f.Get "keepDaily") "14"}}"></label>
+    <label>Weekly <input name="keepWeekly" type="number" min="0" value="{{or ($f.Get "keepWeekly") "8"}}"></label>
+    <label>Monthly <input name="keepMonthly" type="number" min="0" value="{{or ($f.Get "keepMonthly") "12"}}"></label>
+    <label>Yearly <input name="keepYearly" type="number" min="0" value="{{or ($f.Get "keepYearly") "3"}}"></label>
+  </div></fieldset>
+  <label class="inline"><input type="checkbox" name="drill" value="1"> Enable scheduled restore drills</label>
+  <div><label for="drillCron">Drill schedule (cron)</label><input id="drillCron" name="drillCron" type="text" value="{{$f.Get "drillCron"}}" placeholder="0 4 * * 0"></div>
+  {{end}}
+
+  {{if eq .D.Kind "notification"}}
+  <div><label for="ntype">Type</label><select id="ntype" name="ntype" data-toggle="ntype">{{range $t := (split "slack teams email webhook pagerduty")}}<option value="{{$t}}" {{if eq ($f.Get "ntype") $t}}selected{{end}}>{{$t}}</option>{{end}}</select></div>
+  <div data-when-ntype="slack,teams"><label for="webhookUrl">Webhook URL reference</label><input id="webhookUrl" name="webhookUrl" type="text" value="{{$f.Get "webhookUrl"}}" placeholder="env:SLACK_WEBHOOK_URL"></div>
+  <div data-when-ntype="webhook"><label for="nurl">URL</label><input id="nurl" name="url" type="url" value="{{$f.Get "url"}}">
+    <label for="hmacSecret">HMAC secret reference</label><input id="hmacSecret" name="hmacSecret" type="text" value="{{$f.Get "hmacSecret"}}"></div>
+  <div data-when-ntype="pagerduty"><label for="routingKey">Routing key reference</label><input id="routingKey" name="routingKey" type="text" value="{{$f.Get "routingKey"}}"></div>
+  <div data-when-ntype="email"><label for="smtpHost">SMTP host</label><input id="smtpHost" name="smtpHost" type="text" value="{{$f.Get "smtpHost"}}">
+    <label for="smtpPort">Port</label><input id="smtpPort" name="smtpPort" type="number" value="{{or ($f.Get "smtpPort") "587"}}">
+    <label for="smtpUser">Username</label><input id="smtpUser" name="smtpUser" type="text" value="{{$f.Get "smtpUser"}}">
+    <label for="smtpPassword">Password reference</label><input id="smtpPassword" name="smtpPassword" type="text" value="{{$f.Get "smtpPassword"}}">
+    <label for="from">From</label><input id="from" name="from" type="text" value="{{$f.Get "from"}}" placeholder="bilge@example.com">
+    <label for="to">To</label><textarea id="to" name="to" rows="2" placeholder="ops@example.com">{{$f.Get "to"}}</textarea></div>
+  <fieldset><legend>Send on</legend><div class="checks">
+    {{range $e := (split "failure partial warning success drill-failure drill-success verify-failure restore-success restore-failure")}}<label><input type="checkbox" name="on" value="{{$e}}" {{if contains (index $f "on") $e}}checked{{end}}> {{$e}}</label>{{end}}
+  </div></fieldset>
+  {{end}}
+
+  <div class="row">
+    <button class="btn" type="submit">Preview snippet</button>
+    {{if and .IsAdmin (eq .Mode "database")}}<button class="btn primary" type="submit" name="apply" value="1" data-confirm="Add this to the configuration and activate it?">Add &amp; activate</button>{{end}}
+  </div>
+  {{if ne .Mode "database"}}<p class="hint">This server reads its configuration from a file: copy the snippet into the file and it will be reloaded automatically.</p>{{end}}
+</form>
+</div>
+{{end}}
+{{end}}

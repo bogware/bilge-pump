@@ -1,0 +1,49 @@
+{{define "content"}}
+{{if .D.Exported}}
+<div class="card secret-box" role="alert">
+  <h2>Exported identities for {{.D.ExportDest}}</h2>
+  <p>These age identities decrypt every snapshot on this destination. Store them offline (for example in a sealed envelope or an offline password manager) and close this page. They are not shown again.</p>
+  <pre id="identities">{{range .D.Exported}}{{.}}
+{{end}}</pre>
+  <button class="btn small" type="button" data-copy="#identities">Copy</button>
+</div>
+{{end}}
+{{with .D.ExportError}}<div class="flash error" role="alert">Export for {{$.D.ExportDest}} failed: {{.}}</div>{{end}}
+<div class="card">
+  <h2>Destinations</h2>
+  <p class="hint">Each encrypted destination has a keyring of data keys protected by one or more key wrappers (passphrase, cloud KMS, Vault). Rotation adds a new key for future snapshots; old keys stay available so existing snapshots remain readable.</p>
+  {{if .D.Rows}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Destination</th><th>Encryption</th><th>Keyring</th><th>Identities</th><th>Wrappers</th><th>Updated</th>{{if .IsAdmin}}<th>Actions</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .D.Rows}}
+    <tr>
+      <td><strong>{{.Dest.Name}}</strong></td>
+      {{if .Error}}<td colspan="5" class="mono">{{.Error}}</td>
+      {{else if not .Status.Encrypted}}<td><span class="badge warn">off</span></td><td colspan="4" class="muted">Snapshots are stored unencrypted.</td>
+      {{else}}
+      <td><span class="badge ok">age</span></td>
+      <td>{{if .Status.Exists}}<span class="badge ok">initialized</span>{{else}}<span class="badge neutral">created on first backup</span>{{end}}</td>
+      <td>{{.Status.Identities}}</td><td>{{join .Status.Wrappers ", "}}</td>
+      <td>{{if .Status.Updated.IsZero}}—{{else}}<time datetime="{{iso .Status.Updated}}">{{when .Status.Updated}}</time>{{end}}</td>
+      {{end}}
+      {{if $.IsAdmin}}<td>
+        {{if and .Status .Status.Encrypted .Status.Exists}}
+        <form method="post" action="/keys/{{.Dest.Name}}/rotate" class="inline-form" data-confirm="Generate a new data key for {{.Dest.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small" type="submit">Rotate</button></form>
+        <details><summary>Export identities</summary>
+          <form method="post" action="/keys/{{.Dest.Name}}/export" class="stack">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            {{if $.D.LocalUser}}<label for="pw-{{.Dest.Name}}">Confirm your password</label><input id="pw-{{.Dest.Name}}" name="password" type="password" autocomplete="current-password" required>
+            {{else}}<p class="hint">SSO users must have signed in within the last 15 minutes.</p>{{end}}
+            <button class="btn danger small" type="submit">Export</button>
+          </form>
+        </details>
+        {{end}}
+      </td>{{end}}
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No destinations configured.</p>{{end}}
+</div>
+{{end}}

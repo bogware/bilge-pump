@@ -1,0 +1,23 @@
+{{define "content"}}
+<div class="card">
+  <h2>Start a backup</h2>
+  {{if .D.Policies}}
+  <form method="post" action="/backup" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div><label for="policy">Policy</label>
+      <select id="policy" name="policy" required>{{range .D.Policies}}<option value="{{.Name}}" {{if eq $.D.Selected .Name}}selected{{end}}>{{.Name}} — {{join .Sources ", "}} → {{join .Destinations ", "}}</option>{{end}}</select>
+    </div>
+    <fieldset><legend>Optional subset</legend>
+      <p class="hint">Leave empty to back up everything in the policy.</p>
+      {{range .D.Policies}}{{if eq $.D.Selected .Name}}
+      <div class="checks">{{range .Sources}}<label><input type="checkbox" name="sources" value="{{.}}"> source: {{.}}</label>{{end}}</div>
+      <div class="checks">{{range .Destinations}}<label><input type="checkbox" name="destinations" value="{{.}}"> destination: {{.}}</label>{{end}}</div>
+      {{end}}{{end}}
+      <div><label for="units">Units</label><textarea id="units" name="units" rows="3" placeholder="example-org/widgets&#10;example-org/*-service"></textarea><div class="hint">One unit key or owner/name glob per line.</div></div>
+    </fieldset>
+    <label class="inline"><input type="checkbox" name="dryRun" value="1"> Dry run (discover and plan only)</label>
+    <button class="btn primary" type="submit">Queue backup</button>
+  </form>
+  {{else}}<p class="empty">No policies configured.</p>{{end}}
+</div>
+{{end}}

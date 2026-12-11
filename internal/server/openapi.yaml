@@ -1,0 +1,1005 @@
+openapi: 3.1.0
+info:
+  title: bilge-pump server API
+  version: "1"
+  summary: Backup, verification and recovery for git hosting platforms.
+  description: |
+    REST API of the bilge server. All endpoints live under `/api/v1`.
+
+    Authentication: send an API token as `Authorization: Bearer bilge_<prefix>_<secret>`,
+    or use the console session cookie. Browser (cookie) clients must send the
+    session CSRF token in the `X-CSRF-Token` header on unsafe methods; token
+    clients do not need it. Cross-origin browser requests are rejected.
+
+    Roles are ordered viewer < operator < admin; each operation lists the minimum
+    role in `x-bilge-role`.
+
+    Errors use a common envelope: `{"error": {"code": "...", "message": "...", "requestId": "..."}}`.
+    Lists return `{"items": [...]}` and, when more results exist, a cursor field
+    (`nextCursor` or `nextBefore`).
+
+    Secret values are never accepted or returned: configuration carries secret
+    references such as `env:NAME`, `file:/path`, `vault:path#key`.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+security:
+  - bearerAuth: []
+  - sessionCookie: []
+tags:
+  - name: auth
+  - name: config
+  - name: jobs
+  - name: snapshots
+  - name: keys
+  - name: users
+  - name: audit
+  - name: system
+paths:
+  /api/v1/openapi.json:
+    get:
+      tags: [system]
+      summary: This document as JSON
+      security: []
+      responses:
+        "200": {description: OpenAPI document, content: {application/json: {}}}
+  /api/v1/openapi.yaml:
+    get:
+      tags: [system]
+      summary: This document as YAML
+      security: []
+      responses:
+        "200": {description: OpenAPI document, content: {application/yaml: {}}}
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Sign in with a local account (starts a cookie session)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+      responses:
+        "200": {description: Signed in, content: {application/json: {schema: {$ref: "#/components/schemas/Me"}}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: End the current session
+      x-bilge-role: viewer
+      responses:
+        "204": {description: Signed out}
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: Current principal
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Principal, content: {application/json: {schema: {$ref: "#/components/schemas/Me"}}}}
+        "401": {$ref: "#/components/responses/Error"}
+  /api/v1/auth/password:
+    post:
+      tags: [auth]
+      summary: Change your own password (local accounts)
+      x-bilge-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current, new]
+              properties:
+                current: {type: string, format: password}
+                new: {type: string, format: password, minLength: 12}
+      responses:
+        "204": {description: Password changed}
+        "400": {$ref: "#/components/responses/Error"}
+  /api/v1/auth/oidc/login:
+    get:
+      tags: [auth]
+      summary: Start single sign-on (redirects to the identity provider)
+      security: []
+      parameters:
+        - {name: next, in: query, schema: {type: string}, description: Local path to return to}
+      responses:
+        "302": {description: Redirect to the identity provider}
+  /api/v1/auth/oidc/callback:
+    get:
+      tags: [auth]
+      summary: OpenID Connect redirect endpoint
+      security: []
+      parameters:
+        - {name: code, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+      responses:
+        "302": {description: Signed in; redirect to the console}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/version:
+    get:
+      tags: [system]
+      summary: Build information
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Version, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+
+  /api/v1/config:
+    get:
+      tags: [config]
+      summary: Current configuration (secret references only, redacted)
+      x-bilge-role: viewer
+      parameters:
+        - {name: format, in: query, schema: {type: string, enum: [json, yaml]}}
+      responses:
+        "200": {description: Configuration view, content: {application/json: {schema: {$ref: "#/components/schemas/ConfigView"}}, application/yaml: {}}}
+    put:
+      tags: [config]
+      summary: Save and activate a new configuration version (database mode)
+      x-bilge-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [yaml]
+              properties:
+                yaml: {type: string}
+                comment: {type: string}
+      responses:
+        "200": {description: Saved version, content: {application/json: {schema: {$ref: "#/components/schemas/ConfigVersion"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/config/validate:
+    post:
+      tags: [config]
+      summary: Validate a configuration document without saving it
+      x-bilge-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [yaml], properties: {yaml: {type: string}}}
+      responses:
+        "200":
+          description: Validation result
+          content:
+            application/json:
+              schema: {type: object, properties: {valid: {type: boolean}, problems: {type: array, items: {type: string}}}}
+  /api/v1/config/versions:
+    get:
+      tags: [config]
+      summary: Configuration version history (database mode)
+      x-bilge-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": {description: Versions, content: {application/json: {schema: {$ref: "#/components/schemas/ConfigVersionList"}}}}
+  /api/v1/config/versions/{id}:
+    get:
+      tags: [config]
+      summary: One configuration version
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/IntID"}]
+      responses:
+        "200": {description: Version, content: {application/json: {schema: {$ref: "#/components/schemas/ConfigVersion"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/config/versions/{id}/activate:
+    post:
+      tags: [config]
+      summary: Activate (roll back to) a stored version
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/IntID"}]
+      responses:
+        "200": {$ref: "#/components/responses/OK"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/config/diff:
+    get:
+      tags: [config]
+      summary: Line diff between two versions (`active` names the active one)
+      x-bilge-role: viewer
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string, default: active}}
+      responses:
+        "200":
+          description: Diff
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {type: object, properties: {op: {type: string, enum: [" ", "+", "-"]}, text: {type: string}}}
+
+  /api/v1/jobs:
+    get:
+      tags: [jobs]
+      summary: List jobs, newest first
+      x-bilge-role: viewer
+      parameters:
+        - {name: type, in: query, schema: {$ref: "#/components/schemas/JobType"}}
+        - {name: policy, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {$ref: "#/components/schemas/JobStatus"}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/Job"}}
+                  nextCursor: {type: string}
+  /api/v1/jobs/{id}:
+    get:
+      tags: [jobs]
+      summary: One job, with its request and result
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/ID"}]
+      responses:
+        "200": {description: Job, content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/jobs/{id}/events:
+    get:
+      tags: [jobs]
+      summary: Job log events after a sequence number
+      x-bilge-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - {name: after, in: query, schema: {type: integer, format: int64}}
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/JobEvent"}}}}
+  /api/v1/jobs/{id}/stream:
+    get:
+      tags: [jobs]
+      summary: Live job events (Server-Sent Events)
+      description: Emits `job` events whose data is a JobEvent and whose id is the sequence number, then a final `done` event. Supports `Last-Event-ID`.
+      x-bilge-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - {name: after, in: query, schema: {type: integer, format: int64}}
+      responses:
+        "200": {description: Event stream, content: {text/event-stream: {}}}
+  /api/v1/jobs/{id}/cancel:
+    post:
+      tags: [jobs]
+      summary: Cancel a queued or running job
+      x-bilge-role: operator
+      parameters: [{$ref: "#/components/parameters/ID"}]
+      responses:
+        "200": {description: Job, content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/backups:
+    post:
+      tags: [jobs]
+      summary: Queue a backup
+      x-bilge-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [policy]
+              properties:
+                policy: {type: string}
+                sources: {type: array, items: {type: string}}
+                destinations: {type: array, items: {type: string}}
+                units: {type: array, items: {type: string}, description: Unit keys or owner/name globs}
+                dryRun: {type: boolean}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/restores:
+    post:
+      tags: [jobs]
+      summary: Queue a restore
+      description: Operators may restore only to local directories below the server restore directory, or to a policy's drill sandbox. Other targets require admin.
+      x-bilge-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RestoreRequest"}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/verifications:
+    post:
+      tags: [jobs]
+      summary: Queue a verification
+      x-bilge-role: operator
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                policy: {type: string}
+                destinations: {type: array, items: {type: string}}
+                readDataPercent: {type: number, minimum: 0, maximum: 100}
+                deep: {type: boolean}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+  /api/v1/drills:
+    post:
+      tags: [jobs]
+      summary: Queue a restore drill
+      x-bilge-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [policy], properties: {policy: {type: string}, sampleSize: {type: integer}}}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+  /api/v1/prunes:
+    post:
+      tags: [jobs]
+      summary: Queue retention (non-dry-run requires admin)
+      x-bilge-role: operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [policy], properties: {policy: {type: string}, destinations: {type: array, items: {type: string}}, dryRun: {type: boolean}}}
+      responses:
+        "202": {$ref: "#/components/responses/Queued"}
+        "403": {$ref: "#/components/responses/Error"}
+
+  /api/v1/destinations/{name}/snapshots:
+    get:
+      tags: [snapshots]
+      summary: List snapshots (served from the cache; `refresh=true` re-reads storage)
+      x-bilge-role: viewer
+      parameters:
+        - $ref: "#/components/parameters/Name"
+        - {name: unit, in: query, schema: {type: string}}
+        - {name: refresh, in: query, schema: {type: boolean}}
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Snapshots
+          content:
+            application/json:
+              schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/Snapshot"}}}}
+  /api/v1/destinations/{name}/snapshots/refresh:
+    post:
+      tags: [snapshots]
+      summary: Re-read the snapshot list from storage
+      x-bilge-role: operator
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Count, content: {application/json: {schema: {type: object, properties: {snapshots: {type: integer}}}}}}
+  /api/v1/destinations/{name}/snapshots/{id}:
+    get:
+      tags: [snapshots]
+      summary: One snapshot
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
+      responses:
+        "200": {description: Snapshot, content: {application/json: {schema: {$ref: "#/components/schemas/Snapshot"}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [snapshots]
+      summary: Delete a snapshot (refused while locked or on legal hold)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
+      responses:
+        "204": {description: Deleted}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/destinations/{name}/snapshots/{id}/legal-hold:
+    put:
+      tags: [snapshots]
+      summary: Place or release a legal hold
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: ["on"], properties: {"on": {type: boolean}}}
+      responses:
+        "200": {$ref: "#/components/responses/OK"}
+  /api/v1/destinations/{name}/snapshots/{id}/file:
+    get:
+      tags: [snapshots]
+      summary: Download one file from a snapshot (audited)
+      x-bilge-role: operator
+      parameters:
+        - $ref: "#/components/parameters/Name"
+        - $ref: "#/components/parameters/ID"
+        - {name: path, in: query, required: true, schema: {type: string}}
+        - {name: ref, in: query, schema: {type: string, default: HEAD}}
+      responses:
+        "200": {description: File content, content: {application/octet-stream: {}}}
+        "404": {$ref: "#/components/responses/Error"}
+  /api/v1/destinations/{name}/keys:
+    get:
+      tags: [keys]
+      summary: Keyring status
+      x-bilge-role: operator
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Status, content: {application/json: {schema: {$ref: "#/components/schemas/KeyringStatus"}}}}
+  /api/v1/destinations/{name}/keys/rotate:
+    post:
+      tags: [keys]
+      summary: Add a new data key (existing snapshots stay readable)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Status, content: {application/json: {schema: {$ref: "#/components/schemas/KeyringStatus"}}}}
+  /api/v1/destinations/{name}/keys/export:
+    post:
+      tags: [keys]
+      summary: Export age identities for offline escrow (re-authentication required, audited)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {password: {type: string, format: password, description: Required for local accounts}}}
+      responses:
+        "200": {description: Identities, content: {application/json: {schema: {type: object, properties: {identities: {type: array, items: {type: string}}}}}}}
+        "403": {$ref: "#/components/responses/Error"}
+  /api/v1/storage:
+    get:
+      tags: [snapshots]
+      summary: Per-destination storage summary (from the snapshot cache)
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Summary, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/DestinationSummary"}}}}}}}
+  /api/v1/discover:
+    post:
+      tags: [system]
+      summary: Discover the repositories a policy or source would back up
+      x-bilge-role: operator
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {policy: {type: string}, sources: {type: array, items: {type: string}}}}
+      responses:
+        "200": {description: Units, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+  /api/v1/doctor:
+    get:
+      tags: [system]
+      summary: Run diagnostics
+      x-bilge-role: operator
+      responses:
+        "200": {description: Report, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+  /api/v1/schedules:
+    get:
+      tags: [system]
+      summary: Scheduled entries with next run times
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Schedules, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+
+  /api/v1/users:
+    get:
+      tags: [users]
+      summary: List users
+      x-bilge-role: admin
+      responses:
+        "200": {description: Users, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/User"}}}}}}}
+    post:
+      tags: [users]
+      summary: Create a local user (must change password at first sign-in)
+      x-bilge-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, role]
+              properties:
+                username: {type: string}
+                password: {type: string, format: password}
+                role: {$ref: "#/components/schemas/Role"}
+                displayName: {type: string}
+                email: {type: string}
+      responses:
+        "201": {description: User, content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/users/{id}:
+    patch:
+      tags: [users]
+      summary: Update role, status, password or lockout
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/ID"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: {$ref: "#/components/schemas/Role"}
+                disabled: {type: boolean}
+                password: {type: string, format: password}
+                displayName: {type: string}
+                email: {type: string}
+                unlock: {type: boolean}
+      responses:
+        "200": {description: User, content: {application/json: {schema: {$ref: "#/components/schemas/User"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [users]
+      summary: Delete a user
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/ID"}]
+      responses:
+        "204": {description: Deleted}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/tokens:
+    get:
+      tags: [users]
+      summary: List your API tokens (admins may pass all=true)
+      x-bilge-role: viewer
+      parameters:
+        - {name: all, in: query, schema: {type: boolean}}
+      responses:
+        "200": {description: Tokens, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/APIToken"}}}}}}}
+    post:
+      tags: [users]
+      summary: Create an API token (the plaintext is returned once)
+      x-bilge-role: viewer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string}
+                role: {$ref: "#/components/schemas/Role"}
+                expiresInDays: {type: integer, minimum: 0, maximum: 3650}
+      responses:
+        "201":
+          description: Token
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: {type: string, description: Shown only once}
+                  info: {$ref: "#/components/schemas/APIToken"}
+  /api/v1/tokens/{id}:
+    delete:
+      tags: [users]
+      summary: Revoke a token (owner or admin)
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/ID"}]
+      responses:
+        "204": {description: Revoked}
+        "404": {$ref: "#/components/responses/Error"}
+
+  /api/v1/audit:
+    get:
+      tags: [audit]
+      summary: Audit log, newest first
+      x-bilge-role: admin
+      parameters:
+        - {name: before, in: query, schema: {type: integer, format: int64}}
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: "#/components/schemas/AuditEntry"}}
+                  nextBefore: {type: integer, format: int64}
+  /api/v1/audit/verify:
+    get:
+      tags: [audit]
+      summary: Verify the audit hash chain
+      x-bilge-role: admin
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: {type: object, properties: {intact: {type: boolean}, checked: {type: integer}, brokenAt: {type: integer}, reason: {type: string}}}
+  /api/v1/audit/export:
+    get:
+      tags: [audit]
+      summary: Export the full audit log as JSON Lines
+      x-bilge-role: admin
+      responses:
+        "200": {description: JSONL, content: {application/x-ndjson: {}}}
+  /api/v1/sources:
+    get:
+      tags: [config]
+      summary: List configured sources
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+  /api/v1/sources/{name}:
+    get:
+      tags: [config]
+      summary: One configured source
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      tags: [config]
+      summary: Create or replace a source (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [config]
+      summary: Remove a source (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/destinations:
+    get:
+      tags: [config]
+      summary: List configured destinations
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+  /api/v1/destinations/{name}:
+    get:
+      tags: [config]
+      summary: One configured destination
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      tags: [config]
+      summary: Create or replace a destination (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [config]
+      summary: Remove a destination (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/policies:
+    get:
+      tags: [config]
+      summary: List configured policies
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+  /api/v1/policies/{name}:
+    get:
+      tags: [config]
+      summary: One configured policy
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      tags: [config]
+      summary: Create or replace a policy (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [config]
+      summary: Remove a policy (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+  /api/v1/notifications:
+    get:
+      tags: [config]
+      summary: List configured notifications
+      x-bilge-role: viewer
+      responses:
+        "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
+  /api/v1/notifications/{name}:
+    get:
+      tags: [config]
+      summary: One configured notification
+      x-bilge-role: viewer
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      tags: [config]
+      summary: Create or replace a notification (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "409": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [config]
+      summary: Remove a notification (database mode; saves a new version)
+      x-bilge-role: admin
+      parameters: [{$ref: "#/components/parameters/Name"}]
+      responses:
+        "200": {$ref: "#/components/responses/SavedVersion"}
+        "404": {$ref: "#/components/responses/Error"}
+        "422": {$ref: "#/components/responses/Error"}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "API token: bilge_<prefix>_<secret>"
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-bilge_session
+      description: Console session (named bilge_session when served without TLS). Unsafe methods also need X-CSRF-Token.
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string}}
+    IntID: {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    Name: {name: name, in: path, required: true, schema: {type: string}}
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500}}
+  responses:
+    OK:
+      description: Done
+      content: {application/json: {schema: {type: object, additionalProperties: true}}}
+    SavedVersion:
+      description: A new configuration version was saved and activated
+      content: {application/json: {schema: {type: object, properties: {version: {type: integer, format: int64}}}}}
+    Queued:
+      description: Job queued
+      content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string, examples: [bad_request, unauthorized, forbidden, not_found, conflict, invalid_config, config_read_only, csrf, cross_origin, password_change_required, unavailable, internal]}
+            message: {type: string}
+            requestId: {type: string}
+            problems: {type: array, items: {type: string}}
+    Role: {type: string, enum: [viewer, operator, admin]}
+    JobType: {type: string, enum: [backup, restore, verify, drill, prune]}
+    JobStatus: {type: string, enum: [queued, running, success, partial, failed, cancelled]}
+    Me:
+      type: object
+      properties:
+        user: {$ref: "#/components/schemas/User"}
+        role: {$ref: "#/components/schemas/Role"}
+        via: {type: string, enum: [session, token]}
+        csrf: {type: string, description: Session CSRF token (cookie sessions only)}
+        mustChangePassword: {type: boolean}
+    User:
+      type: object
+      properties:
+        id: {type: string}
+        username: {type: string}
+        displayName: {type: string}
+        email: {type: string}
+        role: {$ref: "#/components/schemas/Role"}
+        mustChangePassword: {type: boolean}
+        disabled: {type: boolean}
+        oidcIssuer: {type: string}
+        oidcSubject: {type: string}
+        lockedUntil: {type: string, format: date-time}
+        lastLogin: {type: string, format: date-time}
+        created: {type: string, format: date-time}
+        workspace: {type: string}
+    APIToken:
+      type: object
+      properties:
+        id: {type: string}
+        userId: {type: string}
+        name: {type: string}
+        prefix: {type: string}
+        role: {$ref: "#/components/schemas/Role"}
+        created: {type: string, format: date-time}
+        expires: {type: string, format: date-time}
+        lastUsed: {type: string, format: date-time}
+    ConfigView:
+      type: object
+      properties:
+        mode: {type: string, enum: [file, database]}
+        version: {type: integer}
+        yaml: {type: string}
+        effective: {type: object, additionalProperties: true}
+        parseError: {type: string}
+        engineError: {type: string}
+        readOnly: {type: boolean}
+    ConfigVersion:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        yaml: {type: string}
+        author: {type: string}
+        created: {type: string, format: date-time}
+        comment: {type: string}
+        active: {type: boolean}
+    ConfigVersionList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ConfigVersion"}}
+    Job:
+      type: object
+      properties:
+        id: {type: string}
+        type: {$ref: "#/components/schemas/JobType"}
+        policy: {type: string}
+        status: {$ref: "#/components/schemas/JobStatus"}
+        attempts: {type: integer}
+        created: {type: string, format: date-time}
+        started: {type: string, format: date-time}
+        finished: {type: string, format: date-time}
+        error: {type: string}
+        createdBy: {type: string}
+        trigger: {type: string}
+        scheduleKey: {type: string}
+        scheduledFor: {type: string, format: date-time}
+        cancelRequested: {type: boolean}
+        requestData: {type: object, additionalProperties: true}
+        resultData: {description: Type-specific result document}
+    JobEvent:
+      type: object
+      properties:
+        jobId: {type: string}
+        seq: {type: integer, format: int64}
+        time: {type: string, format: date-time}
+        level: {type: string, enum: [debug, info, warn, error]}
+        type: {type: string}
+        message: {type: string}
+        unitKey: {type: string}
+        destination: {type: string}
+        fields: {type: string, description: JSON object}
+    RestoreRequest:
+      type: object
+      required: [destination, target]
+      properties:
+        destination: {type: string}
+        snapshotId: {type: string}
+        unitKey: {type: string}
+        at: {type: string, format: date-time, description: Latest snapshot at or before this time}
+        kinds: {type: array, items: {type: string}}
+        userMap: {type: object, additionalProperties: {type: string}}
+        dryRun: {type: boolean}
+        target:
+          type: object
+          required: [type]
+          properties:
+            type: {type: string, enum: [local, git, provider]}
+            path: {type: string}
+            bare: {type: boolean}
+            ref: {type: string}
+            url: {type: string}
+            username: {type: string}
+            password: {type: string, description: Secret reference, never a value}
+            sshKey: {type: string, description: Secret reference, never a value}
+            source: {type: string}
+            owner: {type: string}
+            name: {type: string}
+            visibility: {type: string}
+            create: {type: boolean}
+            allowExisting: {type: boolean}
+            includePullRefs: {type: boolean}
+            force: {type: boolean}
+    Snapshot:
+      type: object
+      properties:
+        id: {type: string}
+        destination: {type: string}
+        format: {type: string}
+        unitKey: {type: string}
+        unit: {type: object, additionalProperties: true}
+        time: {type: string, format: date-time}
+        size: {type: integer, format: int64}
+        tags: {type: object, additionalProperties: {type: string}}
+        encrypted: {type: boolean}
+        retainUntil: {type: string, format: date-time}
+        legalHold: {type: boolean}
+        parent: {type: string}
+        refs: {type: object, additionalProperties: {type: string}}
+        artifactCounts: {type: object, additionalProperties: {type: integer}}
+    DestinationSummary:
+      type: object
+      properties:
+        destination: {type: string}
+        snapshots: {type: integer}
+        units: {type: integer}
+        bytes: {type: integer, format: int64}
+        latest: {type: string, format: date-time}
+        refreshed: {type: string, format: date-time}
+    KeyringStatus:
+      type: object
+      properties:
+        destination: {type: string}
+        encrypted: {type: boolean}
+        exists: {type: boolean}
+        identities: {type: integer}
+        recipient: {type: string}
+        wrappers: {type: array, items: {type: string}}
+        created: {type: string, format: date-time}
+        updated: {type: string, format: date-time}
+    AuditEntry:
+      type: object
+      properties:
+        seq: {type: integer, format: int64}
+        time: {type: string, format: date-time}
+        actor: {type: string}
+        action: {type: string}
+        target: {type: string}
+        details: {type: string, description: JSON object}
+        ip: {type: string}
+        prevHash: {type: string}
+        hash: {type: string}

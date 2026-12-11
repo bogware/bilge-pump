@@ -1,0 +1,15 @@
+{{define "content"}}
+<div class="card">
+  <form method="get" action="/config/diff" class="row">
+    <div><label for="from">From</label><input id="from" name="from" type="text" value="{{.D.From}}" placeholder="version id"></div>
+    <div><label for="to">To</label><input id="to" name="to" type="text" value="{{.D.To}}" placeholder="active"></div>
+    <div><label>&nbsp;</label><button class="btn" type="submit">Compare</button></div>
+  </form>
+</div>
+<div class="card">
+  <div class="diff" role="region" aria-label="Differences">
+    {{range .D.Lines}}<div class="{{if eq .Op "+"}}add{{else if eq .Op "-"}}del{{end}}">{{.Op}} {{.Text}}</div>{{else}}<div class="empty">No differences.</div>{{end}}
+  </div>
+</div>
+<p><a class="btn" href="/config">Back to configuration</a></p>
+{{end}}

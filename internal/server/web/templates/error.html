@@ -1,0 +1,7 @@
+{{define "content"}}
+<div class="card">
+  <h2>{{.D.Status}} · {{.D.Code}}</h2>
+  <p>{{.D.Message}}</p>
+  <p class="row">{{if .P}}<a class="btn" href="/">Back to dashboard</a>{{else}}<a class="btn primary" href="/login">Sign in</a>{{end}}</p>
+</div>
+{{end}}

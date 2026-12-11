@@ -1,0 +1,38 @@
+{{define "content"}}
+<div class="card">
+  <div class="row">
+    <form method="get" action="/snapshots/{{.D.Dest}}" class="row" role="search">
+      <label class="sr-only" for="q">Filter units</label>
+      <input id="q" name="q" type="search" placeholder="Filter repositories…" value="{{.D.Q}}">
+      <button class="btn" type="submit">Filter</button>
+    </form>
+    <span class="spacer"></span>
+    {{if .IsOperator}}<form method="post" action="/snapshots/{{.D.Dest}}/refresh" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn" type="submit">Refresh from storage</button></form>{{end}}
+  </div>
+  {{with .D.LoadError}}<div class="flash error" role="alert">Could not list snapshots: {{.}}</div>{{end}}
+</div>
+<div class="grid two">
+  <div class="card">
+    <h2>Units ({{len .D.Units}})</h2>
+    {{if .D.Units}}
+    <ul class="nav">{{range .D.Units}}<li><a href="/snapshots/{{$.D.Dest}}?unit={{.}}{{with $.D.Q}}&amp;q={{.}}{{end}}" {{if eq . $.D.Unit}}aria-current="page"{{end}}><span class="mono">{{.}}</span></a></li>{{end}}</ul>
+    {{else}}<p class="empty">No snapshots on this destination yet.</p>{{end}}
+  </div>
+  <div class="card">
+    <h2>{{if .D.Unit}}Snapshots of <span class="mono">{{.D.Unit}}</span>{{else}}Select a unit{{end}}</h2>
+    {{if .D.Snapshots}}
+    <ol class="timeline">
+    {{range .D.Snapshots}}
+      <li><a href="/snapshots/{{$.D.Dest}}/{{.ID}}"><time datetime="{{iso .Time}}">{{when .Time}}</time></a>
+        <span class="muted">· {{bytes .Size}}</span>
+        {{if .LegalHold}}<span class="badge warn">legal hold</span>{{end}}{{if not .RetainUntil.IsZero}}<span class="badge info">locked {{until .RetainUntil}}</span>{{end}}
+        {{if .Encrypted}}<span class="badge ok">encrypted</span>{{end}}
+        <div class="mono muted">{{.ID}}</div>
+        {{if $.IsOperator}}<a class="btn small" href="/restore?step=3&amp;dest={{$.D.Dest}}&amp;unit={{.UnitKey}}&amp;snapshot={{.ID}}">Restore…</a>{{end}}
+      </li>
+    {{end}}
+    </ol>
+    {{else if .D.Unit}}<p class="empty">No snapshots cached for this unit.</p>{{end}}
+  </div>
+</div>
+{{end}}

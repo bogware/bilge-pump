@@ -1,0 +1,59 @@
+{{define "content"}}
+{{$s := .D.S}}
+<div class="card">
+  <div class="row">
+    <h2>{{$s.Unit.DisplayName}}</h2>
+    {{if $s.LegalHold}}<span class="badge warn">legal hold</span>{{end}}
+    {{if not $s.RetainUntil.IsZero}}<span class="badge info">retained until <time datetime="{{iso $s.RetainUntil}}">{{when $s.RetainUntil}}</time></span>{{end}}
+    <span class="spacer"></span>
+    {{if .IsOperator}}<a class="btn primary" href="/restore?step=3&amp;dest={{.D.Dest}}&amp;unit={{$s.UnitKey}}&amp;snapshot={{$s.ID}}">Restore this snapshot</a>{{end}}
+  </div>
+  <dl class="kv">
+    <dt>Snapshot ID</dt><dd class="mono">{{$s.ID}} <button class="btn small" type="button" data-copy="#snapid">Copy</button><span id="snapid" hidden>{{$s.ID}}</span></dd>
+    <dt>Destination</dt><dd><a href="/snapshots/{{.D.Dest}}?unit={{$s.UnitKey}}">{{.D.Dest}}</a> ({{$s.Format}})</dd>
+    <dt>Unit key</dt><dd class="mono">{{$s.UnitKey}}</dd>
+    <dt>Time</dt><dd><time datetime="{{iso $s.Time}}">{{when $s.Time}}</time></dd>
+    <dt>Size</dt><dd>{{bytes $s.Size}}</dd>
+    <dt>Encrypted</dt><dd>{{if $s.Encrypted}}yes{{else}}<span class="badge warn">no</span>{{end}}</dd>
+    {{with $s.Parent}}<dt>Parent</dt><dd><a class="mono" href="/snapshots/{{$.D.Dest}}/{{.}}">{{.}}</a></dd>{{end}}
+  </dl>
+</div>
+<div class="grid two">
+  <div class="card">
+    <h2>Artifacts</h2>
+    {{if .D.Counts}}<table><thead><tr><th>Kind</th><th>Count</th></tr></thead><tbody>{{range .D.Counts}}<tr><td>{{.Kind}}</td><td>{{.Count}}</td></tr>{{end}}</tbody></table>{{else}}<p class="empty">Git data only.</p>{{end}}
+    {{if .D.Tags}}<h3>Tags</h3><dl class="kv">{{range .D.Tags}}<dt>{{.Name}}</dt><dd class="mono">{{.Target}}</dd>{{end}}</dl>{{end}}
+  </div>
+  <div class="card">
+    <h2>Refs ({{len .D.Refs}})</h2>
+    {{if .D.Refs}}<div class="table-wrap"><table><tbody>{{range .D.Refs}}<tr><td class="mono">{{.Name}}</td><td class="mono">{{short .Target}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="empty">No refs recorded.</p>{{end}}
+  </div>
+</div>
+{{if .IsOperator}}
+<div class="card">
+  <h2>Download a file</h2>
+  <form method="get" action="/api/v1/destinations/{{.D.Dest}}/snapshots/{{$s.ID}}/file" class="row">
+    <div><label for="ref">Ref</label><input id="ref" name="ref" type="text" placeholder="HEAD" value="HEAD"></div>
+    <div class="spacer"><label for="path">Path</label><input id="path" name="path" type="text" placeholder="README.md" required></div>
+    <div><label>&nbsp;</label><button class="btn" type="submit">Download</button></div>
+  </form>
+  <p class="hint">File downloads are recorded in the audit log.</p>
+</div>
+{{end}}
+{{if .IsAdmin}}
+<div class="card">
+  <h2>Protection</h2>
+  <div class="row">
+    <form method="post" action="/snapshots/{{.D.Dest}}/{{$s.ID}}/hold" class="inline-form">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{if $s.LegalHold}}<input type="hidden" name="on" value="false"><button class="btn" type="submit" data-confirm="Release the legal hold on this snapshot?">Release legal hold</button>
+      {{else}}<input type="hidden" name="on" value="true"><button class="btn" type="submit">Place legal hold</button>{{end}}
+    </form>
+    <form method="post" action="/snapshots/{{.D.Dest}}/{{$s.ID}}/forget" class="inline-form" data-confirm="Permanently delete this snapshot? This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="btn danger" type="submit" {{if .D.Locked}}disabled title="Protected by retention lock or legal hold"{{end}}>Delete snapshot</button>
+    </form>
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,21 @@
+{{define "content"}}
+<div class="card">
+  <h2>bilge-pump</h2>
+  <p>Enterprise backup, verification and recovery for git hosting platforms.</p>
+  <dl class="kv">
+    <dt>Version</dt><dd>{{.D.Build.Version}}</dd>
+    {{with .D.Build.Commit}}<dt>Commit</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .D.Build.Date}}<dt>Built</dt><dd>{{.}}</dd>{{end}}
+    <dt>Go</dt><dd>{{.D.Build.GoVersion}}</dd>
+    <dt>Platform</dt><dd>{{.D.Build.Platform}}</dd>
+    <dt>Instance</dt><dd class="mono">{{.D.Instance}}</dd>
+    <dt>State store</dt><dd>{{.D.Store}}</dd>
+    <dt>Configuration</dt><dd>{{.Mode}}{{if .D.ConfigVersion}} · version {{.D.ConfigVersion}}{{end}} · loaded <time datetime="{{iso .D.Loaded}}">{{when .D.Loaded}}</time></dd>
+  </dl>
+</div>
+<div class="card">
+  <h2>API</h2>
+  <p>The REST API is described by an OpenAPI 3.1 document at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>. Authenticate with an <a href="/tokens">API token</a>.</p>
+  <p class="muted">Licensed under the Apache License, Version 2.0.</p>
+</div>
+{{end}}

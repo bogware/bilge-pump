@@ -1,0 +1,12 @@
+{{define "content"}}
+{{with .D.EngineError}}<div class="flash error" role="alert">Engine unavailable: {{.}}</div>{{end}}
+{{with .D.Report}}
+<div class="card">
+  <div class="row"><h2>Diagnostics</h2><span class="spacer"></span>{{if .Failed}}<span class="badge failed">problems found</span>{{else}}<span class="badge ok">healthy</span>{{end}}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Category</th><th>Check</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>{{range .Checks}}<tr><td>{{.Category}}</td><td>{{.Name}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td class="mono">{{redact .Detail}}</td></tr>{{end}}</tbody>
+  </table></div>
+</div>
+{{end}}
+{{end}}

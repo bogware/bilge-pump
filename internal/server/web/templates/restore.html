@@ -1,0 +1,125 @@
+{{define "content"}}
+{{$q := .D.Q}}
+<ol class="steps" aria-label="Restore steps">
+  <li class="{{if gt .D.Step 1}}done{{else if eq .D.Step 1}}current{{end}}">Destination</li>
+  <li class="{{if gt .D.Step 2}}done{{else if eq .D.Step 2}}current{{end}}">Snapshot</li>
+  <li class="{{if gt .D.Step 3}}done{{else if eq .D.Step 3}}current{{end}}">Target</li>
+  <li class="{{if gt .D.Step 4}}done{{else if eq .D.Step 4}}current{{end}}">Options</li>
+  <li class="{{if eq .D.Step 5}}current{{end}}">Review</li>
+</ol>
+
+{{if eq .D.Step 1}}
+<div class="card">
+  <h2>Where is the backup?</h2>
+  <form method="get" action="/restore" class="stack">
+    <input type="hidden" name="step" value="2">
+    {{range $k, $vs := .D.Carry}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
+    {{if .D.Destinations}}
+    <div><label for="dest">Destination</label><select id="dest" name="dest" required>{{range .D.Destinations}}<option value="{{.Name}}" {{if eq ($q.Get "dest") .Name}}selected{{end}}>{{.Name}} ({{or .Format "kopia"}} on {{.Storage.Type}})</option>{{end}}</select></div>
+    <button class="btn primary" type="submit">Next</button>
+    {{else}}<p class="empty">No destinations configured.</p>{{end}}
+  </form>
+</div>
+{{end}}
+
+{{if eq .D.Step 2}}
+<div class="card">
+  <h2>What should be restored?</h2>
+  {{with .D.LoadError}}<div class="flash error">Could not list snapshots: {{.}}</div>{{end}}
+  <form method="get" action="/restore" class="stack">
+    <input type="hidden" name="step" value="2">
+    <input type="hidden" name="dest" value="{{$q.Get "dest"}}">
+    <div><label for="unit">Repository / unit</label>
+      <select id="unit" name="unit" required><option value="">Choose…</option>{{range .D.Units}}<option value="{{.}}" {{if eq ($q.Get "unit") .}}selected{{end}}>{{.}}</option>{{end}}</select></div>
+    <button class="btn" type="submit">Show snapshots</button>
+  </form>
+  {{if $q.Get "unit"}}
+  <form method="get" action="/restore" class="stack">
+    <input type="hidden" name="step" value="3">
+    <input type="hidden" name="dest" value="{{$q.Get "dest"}}">
+    <input type="hidden" name="unit" value="{{$q.Get "unit"}}">
+    <fieldset><legend>Snapshot</legend>
+      {{range $i, $s := .D.Snapshots}}<label class="inline"><input type="radio" name="snapshot" value="{{$s.ID}}" {{if eq $i 0}}checked{{end}}> <time datetime="{{iso $s.Time}}">{{when $s.Time}}</time> <span class="muted mono">{{short $s.ID}} · {{bytes $s.Size}}</span></label>{{else}}<p class="empty">No snapshots for this unit.</p>{{end}}
+      <label class="inline"><input type="radio" name="snapshot" value=""> Point in time (latest snapshot at or before):</label>
+      <input type="datetime-local" name="at" aria-label="Point in time">
+    </fieldset>
+    <button class="btn primary" type="submit">Next</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
+{{if eq .D.Step 3}}
+<div class="card">
+  <h2>Where should it go?</h2>
+  <form method="get" action="/restore" class="stack">
+    <input type="hidden" name="step" value="4">
+    {{range $k, $vs := .D.Carry}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
+    <div><label for="ttype">Target type</label>
+      <select id="ttype" name="ttype" data-toggle="ttype">
+        <option value="local" {{if eq ($q.Get "ttype") "local"}}selected{{end}}>Local directory on the server</option>
+        <option value="git" {{if eq ($q.Get "ttype") "git"}}selected{{end}}>Any git remote (push)</option>
+        <option value="provider" {{if eq ($q.Get "ttype") "provider"}}selected{{end}}>Provider repository (git + metadata)</option>
+      </select></div>
+    <div data-when-ttype="local">
+      <label for="path">Directory</label><input id="path" name="path" type="text" value="{{or ($q.Get "path") .D.RestoreDir}}">
+      <div class="hint">Operators may restore only below <code>{{.D.RestoreDir}}</code>.</div>
+      <label class="inline"><input type="checkbox" name="bare" value="1" {{if $q.Get "bare"}}checked{{end}}> Bare repository</label>
+      <label for="ref">Check out ref</label><input id="ref" name="ref" type="text" value="{{$q.Get "ref"}}" placeholder="default branch">
+    </div>
+    <div data-when-ttype="git">
+      <label for="url">Remote URL</label><input id="url" name="url" type="url" value="{{$q.Get "url"}}" placeholder="https://git.example.com/example-org/restored.git">
+      <label for="username">Username</label><input id="username" name="username" type="text" value="{{$q.Get "username"}}">
+      <label for="password">Password / token secret reference</label><input id="password" name="password" type="text" value="{{$q.Get "password"}}" placeholder="env:RESTORE_TOKEN">
+      <label for="sshKey">SSH key secret reference</label><input id="sshKey" name="sshKey" type="text" value="{{$q.Get "sshKey"}}" placeholder="file:/run/secrets/restore_key">
+      <div class="hint">Secret values are never entered here: give a reference (env:, file:, keyring:, vault:, aws-sm:, gcp-sm:, azure-kv:).</div>
+      <label class="inline"><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push (overwrite existing refs)</label>
+    </div>
+    <div data-when-ttype="provider">
+      <label for="source">Provider source</label><select id="source" name="source">{{range .D.Sources}}<option value="{{.Name}}" {{if eq ($q.Get "source") .Name}}selected{{end}}>{{.Name}} ({{.Type}})</option>{{end}}</select>
+      <label for="owner">Owner / organization (or org/project)</label><input id="owner" name="owner" type="text" value="{{$q.Get "owner"}}">
+      <label for="name">Repository name</label><input id="name" name="name" type="text" value="{{$q.Get "name"}}">
+      <label for="visibility">Visibility</label><select id="visibility" name="visibility"><option value="private">private</option><option value="internal">internal</option></select>
+      <div class="checks">
+        <label><input type="checkbox" name="create" value="1" checked> Create repository</label>
+        <label><input type="checkbox" name="allowExisting" value="1" {{if $q.Get "allowExisting"}}checked{{end}}> Allow existing (empty) repository</label>
+        <label><input type="checkbox" name="pullrefs" value="1" {{if $q.Get "pullrefs"}}checked{{end}}> Include pull-request refs</label>
+        <label><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push</label>
+      </div>
+      {{if .D.Sandboxes}}<div class="hint">Operators may restore only to drill sandboxes: {{join .D.Sandboxes ", "}}. Other targets need an admin.</div>{{else}}<div class="hint">Provider restores require an admin unless the target is a policy's drill sandbox.</div>{{end}}
+    </div>
+    <div class="row"><a class="btn" href="/restore?step=2&amp;dest={{$q.Get "dest"}}&amp;unit={{$q.Get "unit"}}">Back</a><button class="btn primary" type="submit">Next</button></div>
+  </form>
+</div>
+{{end}}
+
+{{if eq .D.Step 4}}
+<div class="card">
+  <h2>Options</h2>
+  <form method="get" action="/restore" class="stack">
+    <input type="hidden" name="step" value="5">
+    {{range $k, $vs := .D.Carry}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
+    <fieldset><legend>Artifacts to restore</legend>
+      <p class="hint">Leave all unchecked to restore everything in the snapshot that the target supports.</p>
+      <div class="checks">{{range .D.Kinds}}<label><input type="checkbox" name="kinds" value="{{.}}"> {{.}}</label>{{end}}</div>
+    </fieldset>
+    <div><label for="usermap">User mapping</label><textarea id="usermap" name="usermap" rows="4" placeholder="old-user=new-user"></textarea><div class="hint">One <code>source=target</code> pair per line, used when importing issues, comments and reviews.</div></div>
+    <label class="inline"><input type="checkbox" name="dryrun" value="1"> Dry run (validate everything, change nothing)</label>
+    <div class="row"><button class="btn primary" type="submit">Review</button></div>
+  </form>
+</div>
+{{end}}
+
+{{if eq .D.Step 5}}
+<div class="card">
+  <h2>Review and start</h2>
+  {{with .D.AuthError}}<div class="flash error" role="alert">{{.}}</div>{{end}}
+  <pre>{{json .D.Req}}</pre>
+  <form method="post" action="/restore" class="stack" data-confirm="Start this restore?">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range $k, $vs := $q}}{{if ne $k "step"}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}{{end}}
+    <div class="row"><a class="btn" href="/restore?step=1">Start over</a><button class="btn primary" type="submit" {{if .D.AuthError}}disabled{{end}}>Start restore</button></div>
+  </form>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,23 @@
+{{define "content"}}
+<div class="card">
+  <h2>Destinations</h2>
+  {{if .D.Destinations}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Destination</th><th>Format</th><th>Storage</th><th>Encryption</th><th>Immutability</th><th>Snapshots</th><th>Units</th><th>Size</th><th>Latest</th><th>Cache refreshed</th></tr></thead>
+    <tbody>
+    {{range .D.Destinations}}
+    <tr>
+      <td><a href="/snapshots/{{.Dest.Name}}"><strong>{{.Dest.Name}}</strong></a></td>
+      <td>{{or .Dest.Format "kopia"}}</td><td>{{.Dest.Storage.Type}}</td>
+      <td>{{if eq .Dest.Encryption.Mode "none"}}<span class="badge warn">off</span>{{else}}<span class="badge ok">{{or .Dest.Encryption.Mode "age"}}</span>{{end}}</td>
+      <td>{{or .Dest.Immutability.Mode "—"}}</td>
+      <td>{{.Summary.Snapshots}}</td><td>{{.Summary.Units}}</td><td>{{bytes .Summary.Bytes}}</td>
+      <td>{{if .Summary.Latest.IsZero}}—{{else}}<time datetime="{{iso .Summary.Latest}}">{{when .Summary.Latest}}</time>{{end}}</td>
+      <td>{{ago .Summary.Refreshed}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">No destinations configured. <a href="/config/new?kind=destination">Add one</a>.</p>{{end}}
+</div>
+{{end}}

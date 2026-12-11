@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$v := .D.View}}
+<div class="card">
+  <div class="row">
+    <span class="badge neutral">mode: {{$v.Mode}}</span>
+    {{if $v.Version}}<span class="badge info">active version {{$v.Version}}</span>{{end}}
+    {{if $v.ReadOnly}}<span class="muted">Read-only: this server loads its configuration from a file and reloads it automatically when the file changes.</span>{{end}}
+    <span class="spacer"></span>
+    <a class="btn" href="/config/new?kind=source">Add source</a>
+    <a class="btn" href="/config/new?kind=destination">Add destination</a>
+    <a class="btn" href="/config/new?kind=policy">Add policy</a>
+    <a class="btn" href="/config/new?kind=notification">Add notification</a>
+  </div>
+  {{with $v.ParseError}}<div class="flash error" role="alert"><strong>Configuration problem:</strong> {{.}}</div>{{end}}
+  {{with $v.EngineErr}}<div class="flash error" role="alert"><strong>Engine error:</strong> {{.}}</div>{{end}}
+</div>
+
+{{if .D.Validated}}
+<div class="card">
+  <h2>Validation</h2>
+  {{if .D.Problems}}<div class="flash error" role="alert"><ul>{{range .D.Problems}}<li>{{.}}</li>{{end}}</ul></div>{{else}}<div class="flash ok" role="status">The configuration is valid.</div>{{end}}
+</div>
+{{end}}
+
+<div class="card">
+  <h2>{{if $v.ReadOnly}}Current configuration{{else}}Editor{{end}}</h2>
+  <p class="hint">Secrets appear only as references (for example <code>env:GITHUB_TOKEN</code>); secret values are never stored or shown here.</p>
+  <form method="post" action="/config/validate" class="stack" id="cfgform">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="yaml" class="sr-only">Configuration YAML</label>
+    <textarea id="yaml" name="yaml" class="editor" spellcheck="false" {{if or $v.ReadOnly (not .IsAdmin)}}readonly{{end}}>{{.D.Editor}}</textarea>
+    {{if and (not $v.ReadOnly) .IsAdmin}}
+    <div><label for="comment">Change comment</label><input id="comment" name="comment" type="text" maxlength="500" placeholder="What changed and why"></div>
+    {{end}}
+    <div class="row">
+      {{if .IsOperator}}<button class="btn" type="submit">Validate</button>{{end}}
+      {{if and (not $v.ReadOnly) .IsAdmin}}<button class="btn primary" type="submit" formaction="/config" data-confirm="Save and activate this configuration?">Save &amp; activate</button>{{end}}
+    </div>
+  </form>
+</div>
+
+{{if .D.Versions}}
+<div class="card">
+  <h2>Version history</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Version</th><th>Author</th><th>Created</th><th>Comment</th><th></th></tr></thead>
+    <tbody>
+    {{range .D.Versions}}
+    <tr>
+      <td><a href="/config/versions/{{.ID}}">v{{.ID}}</a> {{if .Active}}<span class="badge ok">active</span>{{end}}</td>
+      <td>{{.Author}}</td><td><time datetime="{{iso .Created}}">{{when .Created}}</time></td><td>{{.Comment}}</td>
+      <td class="right">
+        <a class="btn small" href="/config/diff?from={{.ID}}&amp;to=active">Diff vs active</a>
+        {{if and $.IsAdmin (not .Active)}}<form method="post" action="/config/versions/{{.ID}}/activate" class="inline-form" data-confirm="Roll back to version {{.ID}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small" type="submit">Activate</button></form>{{end}}
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</div>
+{{end}}
+{{end}}

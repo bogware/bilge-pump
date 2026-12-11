@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="card">
+  <form method="get" action="/runs" class="row" aria-label="Filter runs">
+    <div><label for="type">Type</label><select id="type" name="type"><option value="">All</option>{{range $t := (split "backup restore verify drill prune")}}<option value="{{$t}}" {{if eq $.D.Type $t}}selected{{end}}>{{$t}}</option>{{end}}</select></div>
+    <div><label for="policy">Policy</label><select id="policy" name="policy"><option value="">All</option>{{range .D.Policies}}<option value="{{.Name}}" {{if eq $.D.Policy .Name}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+    <div><label for="status">Status</label><select id="status" name="status"><option value="">All</option>{{range $t := (split "queued running success partial failed cancelled")}}<option value="{{$t}}" {{if eq $.D.Status $t}}selected{{end}}>{{$t}}</option>{{end}}</select></div>
+    <div><label>&nbsp;</label><button class="btn" type="submit">Filter</button></div>
+  </form>
+</div>
+<div class="card">
+  {{if .D.Jobs}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Job</th><th>Type</th><th>Policy</th><th>Status</th><th>Trigger</th><th>By</th><th>Created</th><th>Duration</th></tr></thead>
+    <tbody>
+    {{range .D.Jobs}}
+    <tr>
+      <td><a class="mono" href="/runs/{{.ID}}">{{.ID}}</a></td><td>{{.Type}}</td><td>{{.Policy}}</td>
+      <td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{.Trigger}}</td><td>{{.CreatedBy}}</td>
+      <td><time datetime="{{iso .Created}}">{{when .Created}}</time></td>
+      <td>{{if not .Finished.IsZero}}{{secs (.Finished.Sub .Started).Seconds}}{{else if not .Started.IsZero}}running{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{with .D.Next}}<p><a class="btn" href="{{.}}">Older runs →</a></p>{{end}}
+  {{else}}<p class="empty">No runs match.</p>{{end}}
+</div>
+{{end}}

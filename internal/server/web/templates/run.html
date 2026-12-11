@@ -1,0 +1,140 @@
+{{define "content"}}
+{{$j := .D.Job}}
+<div class="card">
+  <div class="row">
+    <span class="badge {{status $j.Status}}">{{$j.Status}}</span>
+    <strong>{{$j.Type}}</strong>{{with $j.Policy}} · policy <strong>{{.}}</strong>{{end}}
+    <span class="spacer"></span>
+    {{if and $.IsOperator (or (eq $j.Status "queued") (eq $j.Status "running"))}}
+    <form method="post" action="/runs/{{$j.ID}}/cancel" class="inline-form" data-confirm="Cancel this job?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn danger small" type="submit">Cancel</button></form>
+    {{end}}
+  </div>
+  <dl class="kv">
+    <dt>Job ID</dt><dd class="mono">{{$j.ID}}</dd>
+    <dt>Trigger</dt><dd>{{$j.Trigger}} by {{$j.CreatedBy}}</dd>
+    <dt>Created</dt><dd><time datetime="{{iso $j.Created}}">{{when $j.Created}}</time></dd>
+    <dt>Started</dt><dd>{{if $j.Started.IsZero}}—{{else}}<time datetime="{{iso $j.Started}}">{{when $j.Started}}</time>{{end}}</dd>
+    <dt>Finished</dt><dd>{{if $j.Finished.IsZero}}—{{else}}<time datetime="{{iso $j.Finished}}">{{when $j.Finished}}</time>{{end}}</dd>
+    <dt>Attempts</dt><dd>{{$j.Attempts}}</dd>
+    {{with $j.Error}}<dt>Error</dt><dd class="mono">{{.}}</dd>{{end}}
+  </dl>
+</div>
+
+{{with .D.Backup}}
+<div class="card">
+  <h2>Backup result</h2>
+  <div class="grid tiles">
+    <div class="tile"><div class="label">Units</div><div class="value">{{.Stats.UnitsTotal}}</div><div class="sub">{{.Stats.UnitsSucceeded}} ok · {{.Stats.UnitsFailed}} failed · {{.Stats.UnitsSkipped}} skipped</div></div>
+    <div class="tile"><div class="label">Snapshots</div><div class="value">{{.Stats.Snapshots}}</div><div class="sub">{{bytes .Stats.BytesUploaded}} uploaded</div></div>
+    <div class="tile"><div class="label">Warnings</div><div class="value">{{.Stats.Warnings}}</div></div>
+  </div>
+  {{if .Errors}}<h3>Run errors</h3><ul>{{range .Errors}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}
+  {{if .Units}}
+  <h3>Units</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Unit</th><th>Status</th><th>Snapshots</th><th>Size</th><th>Duration</th><th>Details</th></tr></thead>
+    <tbody>
+    {{range .Units}}
+    <tr>
+      <td class="mono">{{.Unit.DisplayName}}<div class="muted">{{.UnitKey}}</div></td>
+      <td><span class="badge {{status .Status}}">{{.Status}}</span></td>
+      <td>{{range $d, $id := .Snapshots}}<div><a href="/snapshots/{{$d}}/{{$id}}">{{$d}}</a></div>{{end}}</td>
+      <td>{{bytes .Bytes}}</td><td>{{secs .DurationSec}}</td>
+      <td>{{with .Error}}<div class="mono">{{.}}</div>{{end}}{{with .SkipReason}}<div class="muted">{{.}}</div>{{end}}{{range .Warnings}}<div class="muted">⚠ {{.}}</div>{{end}}{{range .Skipped}}<div class="muted">skipped {{.Kind}}: {{.Reason}}</div>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+  {{if .Pruned}}<h3>Retention</h3><ul>{{range .Pruned}}<li>{{.Destination}}: kept {{len .Kept}}, deleted {{len .Deleted}}, locked {{len .Locked}}</li>{{end}}</ul>{{end}}
+</div>
+{{end}}
+
+{{with .D.Restore}}
+<div class="card">
+  <h2>Restore result</h2>
+  <dl class="kv">
+    <dt>Snapshot</dt><dd><a class="mono" href="/snapshots/{{.Snapshot.Destination}}/{{.Snapshot.ID}}">{{.Snapshot.ID}}</a> ({{.Snapshot.UnitKey}})</dd>
+    <dt>Target</dt><dd>{{.Target.Type}} {{.Target.Path}}{{.Target.URL}}{{with .Target.Source}}{{.}}: {{$.D.Restore.Target.Owner}}/{{$.D.Restore.Target.Name}}{{end}}</dd>
+    {{with .TargetURL}}<dt>Target URL</dt><dd class="mono">{{.}}</dd>{{end}}
+    {{with .Path}}<dt>Path</dt><dd class="mono">{{.}}</dd>{{end}}
+    <dt>Refs pushed</dt><dd>{{.RefsPushed}}</dd>
+    <dt>LFS objects</dt><dd>{{.LFSObjects}}</dd>
+    {{if .DryRun}}<dt>Mode</dt><dd><span class="badge warn">dry run</span></dd>{{end}}
+  </dl>
+  {{with .Import}}
+  <h3>Metadata import</h3>
+  <table><thead><tr><th>Kind</th><th>Created</th><th>Skipped</th></tr></thead><tbody>
+  {{range $k, $v := .Created}}<tr><td>{{$k}}</td><td>{{$v}}</td><td>{{index $.D.Restore.Import.Skipped $k}}</td></tr>{{end}}
+  </tbody></table>
+  {{if .PlaceholderSecrets}}
+  <div class="secret-box"><strong>Secrets created with placeholder values — set real values now:</strong>
+  <ul>{{range .PlaceholderSecrets}}<li class="mono">{{.}}</li>{{end}}</ul></div>
+  {{end}}
+  {{range .Warnings}}<div class="muted">⚠ {{.}}</div>{{end}}
+  {{end}}
+  {{if .ManualSteps}}<h3>Manual follow-up steps</h3><ol>{{range .ManualSteps}}<li>{{.}}</li>{{end}}</ol>{{end}}
+  {{range .Warnings}}<div class="muted">⚠ {{.}}</div>{{end}}
+</div>
+{{end}}
+
+{{with .D.Verify}}
+<div class="card">
+  <h2>Verification result</h2>
+  {{range .}}
+  <h3>{{.Destination}} <span class="badge {{status .Status}}">{{.Status}}</span></h3>
+  {{with .Error}}<p class="mono">{{.}}</p>{{end}}
+  {{with .Report}}<p>{{.Snapshots}} snapshots · {{.Objects}} objects · {{bytes .BytesRead}} read · {{secs .DurationSec}}</p>
+  {{range .Errors}}<div class="mono">✗ {{.}}</div>{{end}}{{range .Warnings}}<div class="muted">⚠ {{.}}</div>{{end}}{{end}}
+  {{if .Deep}}{{template "checks" .Deep}}{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{with .D.Drill}}
+<div class="card">
+  <h2>Drill result</h2>
+  {{range .Errors}}<div class="mono">✗ {{.}}</div>{{end}}
+  {{template "checks" .Checks}}
+  {{if .ReportFiles}}<h3>Reports</h3><ul>{{range .ReportFiles}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}
+</div>
+{{end}}
+
+{{with .D.Prune}}
+<div class="card">
+  <h2>Retention result</h2>
+  {{range .}}
+  <h3>{{.Destination}}{{if .DryRun}} <span class="badge warn">dry run</span>{{end}}</h3>
+  <p>Kept {{len .Kept}} · deleted {{len .Deleted}} · protected {{len .Locked}}</p>
+  {{range .Errors}}<div class="mono">✗ {{.}}</div>{{end}}
+  {{if .Deleted}}<details><summary>Deleted snapshots</summary><ul>{{range .Deleted}}<li class="mono">{{.UnitKey}} {{.SnapshotID}}</li>{{end}}</ul></details>{{end}}
+  {{if .Locked}}<details><summary>Protected (retention lock / legal hold)</summary><ul>{{range .Locked}}<li class="mono">{{.UnitKey}} {{.SnapshotID}}</li>{{end}}</ul></details>{{end}}
+  {{end}}
+</div>
+{{end}}
+
+<div class="card">
+  <div class="row"><h2>Log</h2><span class="spacer"></span>{{if not .D.Done}}<span class="badge running">live</span>{{end}}</div>
+  <div class="log" id="live-log" data-job="{{$j.ID}}" data-after="{{.D.After}}" data-done="{{.D.Done}}" role="log" aria-live="polite">
+    {{range .D.Events}}<div class="ev {{.Level}}"><span class="t"><time datetime="{{iso .Time}}">{{when .Time}}</time></span><span class="lvl">{{.Level}}</span><span>{{with .UnitKey}}[{{.}}] {{end}}{{.Message}}</span></div>{{else}}<div class="empty">No events yet.</div>{{end}}
+  </div>
+</div>
+
+<details class="card"><summary>Request</summary><pre>{{prettyjson $j.Request}}</pre></details>
+{{end}}
+
+{{define "checks"}}
+<div class="table-wrap"><table>
+  <thead><tr><th>Unit</th><th>Destination</th><th>Snapshot</th><th>Age</th><th>Materialized</th><th>fsck</th><th>Refs</th><th>Metadata</th><th>Provider</th><th>Error</th></tr></thead>
+  <tbody>
+  {{range .}}
+  <tr>
+    <td class="mono">{{.UnitKey}}</td><td>{{.Destination}}</td><td class="mono">{{short .SnapshotID}}</td><td>{{printf "%.1f" .AgeHours}}h</td>
+    <td><span class="badge {{status .Materialized}}">{{.Materialized}}</span></td><td><span class="badge {{status .FsckOK}}">{{.FsckOK}}</span></td>
+    <td><span class="badge {{status .RefsMatch}}">{{.RefsMatch}}</span></td><td><span class="badge {{status .MetadataOK}}">{{.MetadataOK}}</span></td>
+    <td>{{deref .ProviderRestored}}</td><td class="mono">{{.Error}}</td>
+  </tr>
+  {{end}}
+  </tbody>
+</table></div>
+{{end}}

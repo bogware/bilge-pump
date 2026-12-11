@@ -1,0 +1,14 @@
+{{define "content"}}
+{{$v := .D.V}}
+<div class="card">
+  <div class="row">
+    <strong>v{{$v.ID}}</strong> {{if $v.Active}}<span class="badge ok">active</span>{{end}}
+    <span class="muted">by {{$v.Author}} · <time datetime="{{iso $v.Created}}">{{when $v.Created}}</time></span>
+    <span class="spacer"></span>
+    <a class="btn" href="/config/diff?from={{$v.ID}}&amp;to=active">Diff vs active</a>
+    {{if and .IsAdmin (not $v.Active)}}<form method="post" action="/config/versions/{{$v.ID}}/activate" class="inline-form" data-confirm="Activate version {{$v.ID}}?"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn primary" type="submit">Activate</button></form>{{end}}
+  </div>
+  {{with $v.Comment}}<p>{{.}}</p>{{end}}
+  <pre>{{$v.YAML}}</pre>
+</div>
+{{end}}

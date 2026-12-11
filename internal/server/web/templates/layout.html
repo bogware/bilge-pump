@@ -1,0 +1,58 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+{{if .CSRF}}<meta name="csrf-token" content="{{.CSRF}}">{{end}}
+<title>{{.Title}} · bilge</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{{if and .P (not .P.User.MustChangePassword)}}
+<div class="app">
+  <nav class="sidebar" aria-label="Main">
+    <a class="brand" href="/"><span class="logo">bilge<span>.</span></span><small>{{.Version}}</small></a>
+    <ul class="nav">
+      <li><a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>Dashboard</a></li>
+      <li><a href="/runs" {{if eq .Nav "runs"}}aria-current="page"{{end}}>Runs</a></li>
+      {{if .IsOperator}}<li><a href="/backup" {{if eq .Nav "backup"}}aria-current="page"{{end}}>Run backup</a></li>{{end}}
+      <li><a href="/snapshots" {{if eq .Nav "snapshots"}}aria-current="page"{{end}}>Snapshots</a></li>
+      {{if .IsOperator}}<li><a href="/restore" {{if eq .Nav "restore"}}aria-current="page"{{end}}>Restore</a></li>{{end}}
+      <li><a href="/verify" {{if eq .Nav "verify"}}aria-current="page"{{end}}>Verify &amp; drills</a></li>
+      <li class="section">Settings</li>
+      <li><a href="/config" {{if eq .Nav "config"}}aria-current="page"{{end}}>Configuration</a></li>
+      {{if .IsOperator}}<li><a href="/keys" {{if eq .Nav "keys"}}aria-current="page"{{end}}>Encryption keys</a></li>{{end}}
+      <li><a href="/tokens" {{if eq .Nav "tokens"}}aria-current="page"{{end}}>API tokens</a></li>
+      {{if .IsAdmin}}<li><a href="/admin/users" {{if eq .Nav "users"}}aria-current="page"{{end}}>Users</a></li>
+      <li><a href="/audit" {{if eq .Nav "audit"}}aria-current="page"{{end}}>Audit log</a></li>{{end}}
+      {{if .IsOperator}}<li><a href="/doctor" {{if eq .Nav "doctor"}}aria-current="page"{{end}}>Doctor</a></li>{{end}}
+      <li><a href="/about" {{if eq .Nav "about"}}aria-current="page"{{end}}>About</a></li>
+    </ul>
+  </nav>
+  <main class="main" id="main">
+    <header class="topbar">
+      <h1>{{.Title}}</h1>
+      <div class="userbox">
+        <span>{{.P.User.Username}} · <span class="badge neutral">{{.P.Role}}</span></span>
+        <form method="post" action="/logout" class="inline-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small" type="submit">Sign out</button></form>
+      </div>
+    </header>
+    {{if .Flash}}<div class="flash {{.FlashKind}}" role="status">{{.Flash}}</div>{{end}}
+    {{template "content" .}}
+    <footer class="foot">bilge-pump {{.Version}} · configuration mode: {{.Mode}}</footer>
+  </main>
+</div>
+{{else}}
+<main class="auth-wrap" id="main">
+  <div class="auth-card">
+    <div class="brand center"><span class="logo">bilge<span>.</span></span></div>
+    {{if .Flash}}<div class="flash {{.FlashKind}}" role="status">{{.Flash}}</div>{{end}}
+    {{template "content" .}}
+  </div>
+</main>
+{{end}}
+</body>
+</html>{{end}}

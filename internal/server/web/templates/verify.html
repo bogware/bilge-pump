@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="grid two">
+  {{if .IsOperator}}
+  <div class="card">
+    <h2>Verify repository integrity</h2>
+    <form method="post" action="/verify" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div><label for="vpolicy">Policy</label><select id="vpolicy" name="policy"><option value="">All destinations</option>{{range .D.Policies}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>
+      <div class="checks">{{range .D.Destinations}}<label><input type="checkbox" name="destinations" value="{{.Name}}"> {{.Name}}</label>{{end}}</div>
+      <div><label for="pct">Read data (%)</label><input id="pct" name="readDataPercent" type="number" min="0" max="100" step="0.1" value="0"><div class="hint">Percentage of stored data to download and check. 0 checks structure only.</div></div>
+      <label class="inline"><input type="checkbox" name="deep" value="1"> Deep: materialize the latest snapshots and run <code>git fsck</code></label>
+      <button class="btn primary" type="submit">Queue verification</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Restore drill</h2>
+    <form method="post" action="/drill" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div><label for="dpolicy">Policy</label><select id="dpolicy" name="policy" required>{{range .D.Policies}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>
+      <div><label for="sample">Sample size</label><input id="sample" name="sampleSize" type="number" min="0" value="0"><div class="hint">0 uses the policy's configured sample.</div></div>
+      <button class="btn primary" type="submit">Queue drill</button>
+    </form>
+    <h3>Retention</h3>
+    <form method="post" action="/prune" class="stack">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div><label for="ppolicy">Policy</label><select id="ppolicy" name="policy" required>{{range .D.Policies}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></div>
+      <label class="inline"><input type="checkbox" name="dryRun" value="1" checked> Dry run</label>
+      <button class="btn" type="submit" data-confirm="Apply retention now? Unchecking dry run deletes snapshots.">Run retention</button>
+    </form>
+  </div>
+  {{end}}
+</div>
+<div class="grid two">
+  <div class="card"><h2>Recent verifications</h2>{{template "jobtable" .D.Verifies}}</div>
+  <div class="card"><h2>Recent drills</h2>{{template "jobtable" .D.Drills}}</div>
+</div>
+<div class="card"><h2>Recent retention runs</h2>{{template "jobtable" .D.Prunes}}</div>
+{{end}}
+
+{{define "jobtable"}}
+{{if .}}<table><thead><tr><th>Job</th><th>Policy</th><th>Status</th><th>When</th></tr></thead><tbody>
+{{range .}}<tr><td><a class="mono" href="/runs/{{.ID}}">{{short .ID}}</a></td><td>{{or .Policy "—"}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
+</tbody></table>{{else}}<p class="empty">None yet.</p>{{end}}
+{{end}}

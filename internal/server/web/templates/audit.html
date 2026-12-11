@@ -1,0 +1,30 @@
+{{define "content"}}
+{{with .D.Verify}}
+<div class="flash {{if .Intact}}ok{{else}}error{{end}}" role="status">
+  {{if .Intact}}Audit chain intact: {{.Checked}} entries verified.{{else}}Audit chain BROKEN at entry {{.BrokenAt}}: {{.Reason}} ({{.Checked}} entries checked).{{end}}
+</div>
+{{end}}
+<div class="card">
+  <div class="row">
+    <p class="hint">Every entry is chained to the previous one with SHA-256, so edits or deletions are detectable.</p>
+    <span class="spacer"></span>
+    <a class="btn" href="/audit/verify">Verify chain</a>
+    <a class="btn" href="/api/v1/audit/export">Export JSONL</a>
+  </div>
+  {{if .D.Entries}}
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>IP</th><th>Details</th></tr></thead>
+    <tbody>
+    {{range .D.Entries}}
+    <tr>
+      <td>{{.Seq}}</td><td><time datetime="{{iso .Time}}">{{when .Time}}</time></td><td>{{.Actor}}</td><td class="mono">{{.Action}}</td>
+      <td class="mono">{{.Target}}</td><td class="mono">{{.IP}}</td>
+      <td>{{if and .Details (ne .Details "{}") (ne .Details "null")}}<details><summary>view</summary><pre>{{prettyjson .Details}}</pre></details>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{with .D.Next}}<p><a class="btn" href="{{.}}">Older entries →</a></p>{{end}}
+  {{else}}<p class="empty">No audit entries.</p>{{end}}
+</div>
+{{end}}

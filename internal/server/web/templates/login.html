@@ -1,0 +1,19 @@
+{{define "content"}}
+<div class="card">
+  <h2>Sign in to bilge</h2>
+  {{with .D.Error}}<div class="flash error" role="alert">{{.}}</div>{{end}}
+  {{if .LocalAuth}}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="next" value="{{.D.Next}}">
+    <div><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" required value="{{.D.Username}}" autofocus></div>
+    <div><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+  {{end}}
+  {{if .OIDC}}
+  {{if .LocalAuth}}<p class="muted center-text">or</p>{{end}}
+  <a class="btn block" href="/api/v1/auth/oidc/login?next={{.D.Next}}">Sign in with SSO</a>
+  {{end}}
+  {{if and (not .LocalAuth) (not .OIDC)}}<p class="muted">No sign-in method is enabled. Configure <code>server.auth</code>.</p>{{end}}
+</div>
+{{end}}
