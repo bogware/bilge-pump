@@ -1,0 +1,97 @@
+# GitHub organizations -> Amazon S3 (kopia format), keyring wrapped by AWS KMS
+# with a break-glass age recipient, S3 Object Lock in compliance mode and
+# grandfather-father-son retention.
+#
+# Credentials: the S3 client uses the default AWS chain (instance profile,
+# ECS task role, IRSA, SSO profile...). The GitHub App key lives in AWS
+# Secrets Manager.
+version: 1
+
+sources:
+  - name: github-example
+    type: github
+    github:
+      organizations: [example-org, example-org-labs]
+      auth:
+        method: app
+        appId: 123456
+        privateKey: aws-sm:bilge/github-app#privateKey
+    scope:
+      exclude: ["example-org/scratch-*"]
+      includeForks: false
+
+destinations:
+  - name: s3-primary
+    format: kopia
+    storage:
+      type: s3
+      prefix: github
+      s3:
+        bucket: example-bilge-backups
+        region: us-east-1
+        storageClass: STANDARD_IA
+        sse: aws:kms
+        kmsKeyId: arn:aws:kms:us-east-1:111111111111:key/00000000-0000-0000-0000-000000000000
+    encryption:
+      mode: age
+      wrappers:
+        - type: aws-kms
+          keyId: arn:aws:kms:us-east-1:111111111111:key/00000000-0000-0000-0000-000000000000
+          region: us-east-1
+        # Break-glass recovery key, kept offline (public key only here).
+        - type: age
+          recipients:
+            - age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
+    compression:
+      algorithm: zstd
+    immutability:
+      mode: compliance
+      period: 35d
+      extendOnRetain: true
+
+policies:
+  - name: nightly
+    description: Full nightly backup of all GitHub orgs
+    sources: [github-example]
+    destinations: [s3-primary]
+    schedule:
+      cron: "30 1 * * *"
+      timezone: America/New_York
+      jitter: 15m
+    retention:
+      keepLast: 3
+      keepDaily: 30
+      keepWeekly: 12
+      keepMonthly: 24
+      keepYearly: 7
+      minKeep: 3
+    verify:
+      schedule: "0 6 * * 0"
+      readDataPercent: 10
+    drill:
+      enabled: true
+      schedule: "0 8 * * 1"
+      sampleSize: 10
+      maxAge: 36h
+    concurrency: 8
+    notifications: [ops-slack, oncall]
+
+notifications:
+  - name: ops-slack
+    type: slack
+    events: [failure, partial, drill-failure, verify-failure, success]
+    slack:
+      webhookUrl: aws-sm:bilge/slack-webhook
+  - name: oncall
+    type: pagerduty
+    events: [failure, drill-failure, verify-failure]
+    pagerduty:
+      routingKey: aws-sm:bilge/pagerduty#routingKey
+      severity: error
+
+telemetry:
+  log:
+    format: json
+  metrics:
+    enabled: true
+    textfileDir: /var/lib/node_exporter/textfile

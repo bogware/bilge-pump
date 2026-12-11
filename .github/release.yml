@@ -1,0 +1,17 @@
+# Categories for automatically generated release notes.
+changelog:
+  exclude:
+    labels: [skip-changelog]
+  categories:
+    - title: Breaking changes
+      labels: [breaking-change]
+    - title: Security
+      labels: [security]
+    - title: Features
+      labels: [kind/feature]
+    - title: Bug fixes
+      labels: [kind/bug]
+    - title: Documentation
+      labels: [kind/docs]
+    - title: Other changes
+      labels: ["*"]

@@ -1,0 +1,43 @@
+# TOML equivalent of bilge.yaml in this directory.
+version = 1
+
+[[sources]]
+name = "github"
+type = "github"
+
+  [sources.github]
+  organizations = ["example-org"]
+
+    [sources.github.auth]
+    method = "token"
+    token = "env:GITHUB_TOKEN"
+
+[[destinations]]
+name = "local"
+format = "kopia"
+
+  [destinations.storage]
+  type = "filesystem"
+
+    [destinations.storage.filesystem]
+    path = "${BILGE_BACKUP_DIR:-/srv/bilge-backups}"
+
+  [destinations.encryption]
+  mode = "age"
+
+    [[destinations.encryption.wrappers]]
+    type = "passphrase"
+    passphrase = "env:BILGE_PASSPHRASE"
+
+[[policies]]
+name = "daily"
+sources = ["github"]
+destinations = ["local"]
+
+  [policies.schedule]
+  cron = "0 2 * * *"
+
+  [policies.retention]
+  keepDaily = 14
+  keepWeekly = 8
+  keepMonthly = 12

@@ -1,0 +1,50 @@
+# Arbitrary git servers (self-hosted Gitea, cgit, an old Gerrit...) mirrored
+# over SSH and stored as self-contained tar.zst archives on an SFTP server.
+version: 1
+
+sources:
+  - name: legacy-git
+    type: plaingit
+    plaingit:
+      repositories:
+        - name: platform/firmware
+          url: ssh://git@git.example.com/platform/firmware.git
+          sshKey: file:/etc/bilge/keys/legacy-git
+          knownHosts: /etc/bilge/known_hosts
+        - name: platform/tools
+          url: https://git.example.com/platform/tools.git
+          username: bilge-backup
+          password: env:LEGACY_GIT_TOKEN
+
+destinations:
+  - name: sftp-archive
+    format: archive
+    storage:
+      type: sftp
+      sftp:
+        host: backup.example.com
+        port: 22
+        username: bilge
+        privateKey: file:/etc/bilge/keys/sftp
+        knownHosts: /etc/bilge/known_hosts
+        path: /srv/backups/bilge
+    encryption:
+      wrappers:
+        - type: age
+          recipients:
+            - age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
+          identity: file:/etc/bilge/keys/age-identity.txt
+    compression:
+      algorithm: zstd
+      level: 9
+
+policies:
+  - name: weekly-archive
+    sources: [legacy-git]
+    destinations: [sftp-archive]
+    schedule:
+      cron: "0 4 * * 0"
+    retention:
+      keepWeekly: 12
+      keepMonthly: 24
+      keepYearly: 10

@@ -1,0 +1,40 @@
+# Minimal setup: back up one GitHub organization to a local disk or NAS,
+# encrypted with a passphrase.
+#
+#   export GITHUB_TOKEN=...            # fine-grained PAT, read-only
+#   export BILGE_PASSPHRASE=...        # 12+ characters; store it safely!
+#   bilge backup --policy daily
+version: 1
+
+sources:
+  - name: github
+    type: github
+    github:
+      organizations: [example-org]
+      auth:
+        method: token
+        token: env:GITHUB_TOKEN
+
+destinations:
+  - name: local
+    format: kopia
+    storage:
+      type: filesystem
+      filesystem:
+        path: ${BILGE_BACKUP_DIR:-/srv/bilge-backups}
+    encryption:
+      mode: age
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PASSPHRASE
+
+policies:
+  - name: daily
+    sources: [github]
+    destinations: [local]
+    schedule:
+      cron: "0 2 * * *"
+    retention:
+      keepDaily: 14
+      keepWeekly: 8
+      keepMonthly: 12

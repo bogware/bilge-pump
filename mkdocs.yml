@@ -1,0 +1,100 @@
+site_name: bilge-pump
+site_description: Backup and disaster recovery for GitHub, Azure DevOps and other VCS platforms
+site_url: https://bogware.github.io/bilge-pump/
+repo_url: https://github.com/bogware/bilge-pump
+repo_name: bogware/bilge-pump
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 bogware — Apache License 2.0
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: install.md
+      - Quickstart: quickstart.md
+      - Concepts: concepts.md
+  - Guides:
+      - Backup: guides/backup.md
+      - Restore & disaster recovery: guides/restore.md
+      - Verification & drills: guides/verify-and-drills.md
+      - GitHub: guides/github.md
+      - Azure DevOps: guides/azure-devops.md
+      - Plain git: guides/plain-git.md
+      - Storage: guides/storage.md
+      - Encryption: guides/encryption.md
+      - Retention & immutability: guides/retention.md
+      - Server & web console: guides/server.md
+      - Notifications: guides/notifications.md
+  - Deployment:
+      - Docker: deployment/docker.md
+      - Kubernetes: deployment/kubernetes.md
+      - AWS ECS: deployment/aws-ecs.md
+      - Azure: deployment/azure.md
+  - Reference:
+      - CLI: reference/cli.md
+      - Configuration: reference/configuration.md
+      - Secret references: reference/secret-references.md
+      - Metrics: reference/metrics.md
+      - API: reference/api.md
+  - Operations:
+      - Security hardening: operations/security.md
+      - Monitoring: operations/monitoring.md
+      - Troubleshooting: operations/troubleshooting.md
+      - Upgrades & compatibility: operations/upgrades.md
+  - Architecture:
+      - Overview: architecture/overview.md
+      - "ADR 0001: Kopia as default format": architecture/decisions/0001-kopia-default-format.md
+      - "ADR 0002: age envelope keyring": architecture/decisions/0002-age-envelope-keyring.md
+      - "ADR 0003: Server-rendered console": architecture/decisions/0003-server-rendered-console.md
+      - "ADR 0004: System git by default": architecture/decisions/0004-system-git-default.md
+  - Maintainers:
+      - Public release checklist: maintainers/public-release-checklist.md

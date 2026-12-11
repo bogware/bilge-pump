@@ -1,0 +1,27 @@
+bilge has been deployed in {{ .Values.mode }} mode.
+{{- if eq .Values.mode "server" }}
+
+Web console:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  https://{{ .host }}
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "bilge.fullname" . }} 8080:{{ .Values.service.port }}
+  open http://localhost:8080
+{{- end }}
+
+Health:  /healthz (liveness), /readyz (readiness)
+Metrics: /metrics
+{{- else }}
+
+CronJobs:
+{{- range .Values.cronjobs }}
+  {{ .name }}: policy={{ .policy }} schedule="{{ .schedule }}"
+{{- end }}
+
+Run one now:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/<name> bilge-manual-$(date +%s)
+{{- end }}
+
+Docs: https://github.com/bogware/bilge-pump/tree/main/docs/deployment/kubernetes.md

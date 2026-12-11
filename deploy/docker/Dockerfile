@@ -1,0 +1,70 @@
+# syntax=docker/dockerfile:1.7
+#
+# bilge container image: CLI + server (web console, API, scheduler).
+#
+#   docker build -t bilge:dev -f deploy/docker/Dockerfile .
+#   docker run --rm -p 8080:8080 -v bilge-data:/data bilge:dev            # server
+#   docker run --rm -v bilge-data:/data bilge:dev backup --policy nightly  # one-shot
+#
+# No HEALTHCHECK is baked in: the same image runs one-shot CLI jobs and the
+# long-running server. Orchestrators should probe /healthz (liveness) and
+# /readyz (readiness) on the server port instead.
+#
+# rclone is not included to keep the image small. To use the rclone storage
+# backend, extend the image:
+#   FROM ghcr.io/bogware/bilge:<version>
+#   USER root
+#   RUN apk add --no-cache rclone
+#   USER 65532:65532
+
+ARG GO_VERSION=1.26
+# TODO(public-release): pin base images by digest, e.g. golang:1.26-alpine@sha256:<digest>
+FROM golang:${GO_VERSION}-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG DATE=unknown
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags "-s -w \
+      -X github.com/bogware/bilge-pump/internal/version.Version=${VERSION} \
+      -X github.com/bogware/bilge-pump/internal/version.Commit=${COMMIT} \
+      -X github.com/bogware/bilge-pump/internal/version.Date=${DATE}" \
+      -o /out/bilge ./cmd/bilge
+
+# TODO(public-release): pin by digest, e.g. alpine:3.22@sha256:<digest>
+FROM alpine:3.22
+ARG VERSION=dev
+ARG COMMIT=unknown
+ARG DATE=unknown
+LABEL org.opencontainers.image.title="bilge" \
+      org.opencontainers.image.description="Backup and disaster recovery for GitHub, Azure DevOps and other VCS platforms" \
+      org.opencontainers.image.source="https://github.com/bogware/bilge-pump" \
+      org.opencontainers.image.url="https://github.com/bogware/bilge-pump" \
+      org.opencontainers.image.documentation="https://github.com/bogware/bilge-pump/tree/main/docs" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="bogware" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${COMMIT}" \
+      org.opencontainers.image.created="${DATE}"
+
+RUN apk add --no-cache git git-lfs openssh-client ca-certificates tzdata \
+ && git lfs install --system --skip-repo \
+ && addgroup -g 65532 -S bilge \
+ && adduser -u 65532 -S -G bilge -h /home/bilge -s /sbin/nologin bilge \
+ && mkdir -p /data /etc/bilge \
+ && chown 65532:65532 /data
+
+COPY --from=build /out/bilge /usr/local/bin/bilge
+
+ENV BILGE_CACHE_DIR=/data \
+    HOME=/home/bilge
+VOLUME ["/data"]
+WORKDIR /data
+EXPOSE 8080
+USER 65532:65532
+ENTRYPOINT ["bilge"]
+CMD ["server"]

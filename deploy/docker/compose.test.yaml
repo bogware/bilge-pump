@@ -1,0 +1,106 @@
+# Storage and database emulators for integration tests.
+#
+#   docker compose -f deploy/docker/compose.test.yaml up -d --wait
+#   go test -tags integration ./...
+#   docker compose -f deploy/docker/compose.test.yaml down -v
+#
+# `go run ./tools/ci integration` does all of the above.
+#
+# All credentials below are throwaway values for local emulators only.
+# Images are pinned by tag; pin them by digest before the first public release.
+name: bilge-it
+
+services:
+  # Upstream MinIO no longer publishes community images; pgsty/minio is a
+  # community rebuild of the MinIO server (it also bundles `mc`).
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: bilge-test-access
+      MINIO_ROOT_PASSWORD: bilge-test-only-secret
+    ports:
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Creates the test buckets: a plain one and one with Object Lock enabled.
+  minio-init:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mc alias set local http://minio:9000 bilge-test-access bilge-test-only-secret &&
+        mc mb --ignore-existing local/bilge-it &&
+        mc mb --ignore-existing --with-lock local/bilge-it-lock &&
+        touch /tmp/ready && sleep infinity
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--loose", "--skipApiVersionCheck"]
+    ports:
+      - "127.0.0.1:10000:10000"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 10000"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  fake-gcs:
+    image: fsouza/fake-gcs-server:1.52.2
+    command: ["-scheme", "http", "-host", "0.0.0.0", "-port", "4443", "-public-host", "127.0.0.1:4443", "-backend", "memory"]
+    ports:
+      - "127.0.0.1:4443:4443"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4443/storage/v1/b || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  sftp:
+    image: atmoz/sftp:alpine
+    # user:password:uid:gid:dirs — /home/bilgetest/upload is writable.
+    command: ["bilgetest:bilge-test-only:1001:1001:upload"]
+    ports:
+      - "127.0.0.1:2222:22"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  webdav:
+    image: rclone/rclone:1.71.0
+    command: ["serve", "webdav", "/data", "--addr", ":8081", "--user", "bilgetest", "--pass", "bilge-test-only"]
+    ports:
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8081"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bilge
+      POSTGRES_PASSWORD: bilge-test-only
+      POSTGRES_DB: bilge
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bilge -d bilge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

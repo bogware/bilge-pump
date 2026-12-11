@@ -1,0 +1,22 @@
+# Runtime-only image used by GoReleaser; the binary is prebuilt by GoReleaser.
+# TODO(public-release): pin by digest, e.g. alpine:3.22@sha256:<digest>
+FROM alpine:3.22
+ARG TARGETPLATFORM
+LABEL org.opencontainers.image.title="bilge" \
+      org.opencontainers.image.source="https://github.com/bogware/bilge-pump" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="bogware"
+RUN apk add --no-cache git git-lfs openssh-client ca-certificates tzdata \
+ && git lfs install --system --skip-repo \
+ && addgroup -g 65532 -S bilge \
+ && adduser -u 65532 -S -G bilge -h /home/bilge -s /sbin/nologin bilge \
+ && mkdir -p /data /etc/bilge \
+ && chown 65532:65532 /data
+COPY ${TARGETPLATFORM}/bilge /usr/local/bin/bilge
+ENV BILGE_CACHE_DIR=/data HOME=/home/bilge
+VOLUME ["/data"]
+WORKDIR /data
+EXPOSE 8080
+USER 65532:65532
+ENTRYPOINT ["bilge"]
+CMD ["server"]

@@ -1,0 +1,26 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+.claude
+.vscode
+.idea
+bin/
+dist/
+coverage/
+site/
+docs/
+examples/
+deploy/helm/
+deploy/aws/
+**/.terraform/
+**/*.tfstate*
+*.db
+*.db-*
+.env
+.env.*
+bilge.yaml
+bilge.yml
+bilge.toml
+*.age
+*.key
+*.pem

@@ -1,0 +1,68 @@
+# Azure DevOps Services -> Azure Blob Storage with managed identity everywhere
+# (no stored credentials), version-level immutability and Key Vault-wrapped
+# encryption keys.
+version: 1
+
+sources:
+  - name: ado
+    type: azuredevops
+    azuredevops:
+      organizations: [contoso]
+      auth:
+        method: managed-identity
+        # clientId of a user-assigned identity (omit for system-assigned).
+        clientId: 00000000-0000-0000-0000-000000000000
+    scope:
+      exclude: ["contoso/Sandbox/**"]
+
+destinations:
+  - name: blob
+    format: kopia
+    storage:
+      type: azure
+      prefix: azure-devops
+      azure:
+        accountName: examplebilgebackups
+        container: bilge
+        accessTier: Cool
+        auth:
+          method: managed-identity
+          clientId: 00000000-0000-0000-0000-000000000000
+    encryption:
+      mode: age
+      wrappers:
+        - type: azure-keyvault
+          keyId: https://example-bilge-kv.vault.azure.net/keys/bilge-keyring
+          azure:
+            method: managed-identity
+            clientId: 00000000-0000-0000-0000-000000000000
+        - type: passphrase
+          passphrase: azure-kv:example-bilge-kv/bilge-recovery-passphrase
+    immutability:
+      mode: governance
+      period: 30d
+
+policies:
+  - name: nightly
+    sources: [ado]
+    destinations: [blob]
+    schedule:
+      cron: "0 3 * * *"
+      timezone: Europe/London
+    artifacts:
+      exclude: [packages]
+    retention:
+      keepDaily: 30
+      keepWeekly: 8
+      keepMonthly: 12
+      keepYearly: 3
+    drill:
+      enabled: true
+      schedule: "0 9 * * 1"
+    notifications: [teams-ops]
+
+notifications:
+  - name: teams-ops
+    type: teams
+    teams:
+      webhookUrl: azure-kv:example-bilge-kv/teams-webhook

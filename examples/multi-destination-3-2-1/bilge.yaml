@@ -1,0 +1,95 @@
+# 3-2-1: three copies, two media/providers, one offsite and immutable.
+#   1. s3-immutable  - kopia on S3 with Object Lock (offsite, immutable)
+#   2. azure-copy    - kopia on Azure Blob (second cloud)
+#   3. nas-bundles   - portable git bundles on a local NAS (restorable with plain git)
+version: 1
+
+sources:
+  - name: github
+    type: github
+    github:
+      enterprises: [example-enterprise]
+      auth:
+        method: app
+        appId: 123456
+        privateKey: file:/run/secrets/github-app.pem
+  - name: ado
+    type: azuredevops
+    azuredevops:
+      organizations: [fabrikam]
+      auth:
+        method: service-principal
+        tenantId: 00000000-0000-0000-0000-000000000000
+        clientId: 00000000-0000-0000-0000-000000000000
+        clientSecret: env:ADO_CLIENT_SECRET
+
+destinations:
+  - name: s3-immutable
+    format: kopia
+    storage:
+      type: s3
+      s3:
+        bucket: example-bilge-offsite
+        region: eu-west-1
+    encryption:
+      wrappers:
+        - type: aws-kms
+          keyId: alias/bilge-keyring
+          region: eu-west-1
+        - type: passphrase
+          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+    immutability:
+      mode: compliance
+      period: 90d
+      extendOnRetain: true
+
+  - name: azure-copy
+    format: kopia
+    storage:
+      type: azure
+      azure:
+        accountName: examplebilgecopy
+        container: bilge
+        auth:
+          method: service-principal
+          tenantId: 00000000-0000-0000-0000-000000000000
+          clientId: 00000000-0000-0000-0000-000000000000
+          clientSecret: env:AZURE_STORAGE_CLIENT_SECRET
+    encryption:
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+
+  - name: nas-bundles
+    format: bundle
+    storage:
+      type: filesystem
+      filesystem:
+        path: //nas.example.com/backups/bilge
+    encryption:
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+    bundle:
+      fullEvery: 14
+      fullInterval: 14d
+
+policies:
+  - name: everything
+    sources: [github, ado]
+    destinations: [s3-immutable, azure-copy, nas-bundles]
+    schedule:
+      cron: "0 */6 * * *"
+      jitter: 10m
+    retention:
+      keepHourly: 24
+      keepDaily: 14
+      keepWeekly: 8
+      keepMonthly: 12
+      keepYearly: 5
+    drill:
+      enabled: true
+      schedule: "0 7 * * *"
+      samplePercent: 2
+      reportDir: /var/lib/bilge/drills
+    concurrency: 12

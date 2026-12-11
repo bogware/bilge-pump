@@ -1,0 +1,32 @@
+name: Dependency review
+
+# Reviews dependency changes in pull requests (licenses and known
+# vulnerabilities). Dependency updates themselves are manual by policy.
+# Enable at public release (see docs/maintainers/public-release-checklist.md):
+#   pull_request:
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          # Licenses compatible with Apache-2.0 distribution.
+          allow-licenses: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, Unlicense, CC0-1.0, 0BSD, Zlib, BSL-1.0
+          comment-summary-in-pr: on-failure

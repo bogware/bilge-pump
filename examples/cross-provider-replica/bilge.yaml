@@ -1,0 +1,65 @@
+# Hot-standby replica: mirror every GitHub repository into Azure DevOps with
+# the git-remote format, creating missing repositories through the Azure
+# DevOps API. Pull request refs are kept under refs/bilge/pull/*.
+#
+# git-remote keeps only the latest state; pair it with a snapshot
+# destination for point-in-time recovery.
+version: 1
+
+sources:
+  - name: github
+    type: github
+    github:
+      organizations: [example-org]
+      auth:
+        method: token
+        token: env:GITHUB_TOKEN
+  # Target used to create repositories (and for provider restores).
+  - name: ado-standby
+    type: azuredevops
+    azuredevops:
+      projects: [contoso/github-standby]
+      auth:
+        method: pat
+        token: env:ADO_PAT
+
+destinations:
+  - name: ado-replica
+    format: git-remote
+    encryption:
+      mode: none
+    gitRemote:
+      urlTemplate: https://dev.azure.com/contoso/github-standby/_git/{owner_path}-{name}
+      username: bilge
+      password: env:ADO_PAT
+      createWith: ado-standby
+      targetOwner: contoso/github-standby
+      includePullRefs: true
+  - name: s3
+    format: kopia
+    storage:
+      type: s3
+      s3:
+        bucket: example-bilge-backups
+        region: us-east-1
+    encryption:
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PASSPHRASE
+
+policies:
+  - name: replicate
+    sources: [github]
+    destinations: [ado-replica]
+    schedule:
+      cron: "*/30 * * * *"
+    artifacts:
+      include: [git, pull-refs, lfs, wiki]
+  - name: snapshots
+    sources: [github]
+    destinations: [s3]
+    schedule:
+      cron: "0 2 * * *"
+    retention:
+      keepDaily: 30
+      keepMonthly: 12

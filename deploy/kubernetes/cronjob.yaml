@@ -1,0 +1,123 @@
+# Plain Kubernetes example: nightly `bilge backup` as a CronJob (no Helm, no server).
+#
+#   kubectl create namespace bilge
+#   kubectl -n bilge create secret generic bilge-secrets \
+#     --from-literal=GITHUB_TOKEN=... --from-literal=BILGE_PASSPHRASE=...
+#   kubectl -n bilge apply -f cronjob.yaml
+#
+# Edit the ConfigMap below (example names only). Secrets are referenced with
+# env: and supplied by the bilge-secrets Secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bilge-config
+  namespace: bilge
+data:
+  bilge.yaml: |
+    version: 1
+    sources:
+      - name: github
+        type: github
+        github:
+          organizations: [example-org]
+          auth:
+            method: token
+            token: env:GITHUB_TOKEN
+    destinations:
+      - name: s3
+        format: kopia
+        storage:
+          type: s3
+          s3:
+            bucket: example-bilge-backups
+            region: us-east-1
+        encryption:
+          wrappers:
+            - type: passphrase
+              passphrase: env:BILGE_PASSPHRASE
+    policies:
+      - name: nightly
+        sources: [github]
+        destinations: [s3]
+        retention:
+          keepDaily: 14
+          keepWeekly: 8
+          keepMonthly: 12
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bilge-cache
+  namespace: bilge
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bilge
+  namespace: bilge
+  # annotations:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bilge-nightly
+  namespace: bilge
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 86400
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: bilge
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: bilge
+              image: ghcr.io/bogware/bilge:0.1.0
+              args: ["backup", "--policy", "nightly", "--log-format", "json"]
+              env:
+                - name: BILGE_CONFIG
+                  value: /etc/bilge/bilge.yaml
+                - name: BILGE_CACHE_DIR
+                  value: /data
+              envFrom:
+                - secretRef:
+                    name: bilge-secrets
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+                limits: {memory: 8Gi}
+              volumeMounts:
+                - {name: config, mountPath: /etc/bilge, readOnly: true}
+                - {name: data, mountPath: /data}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: config
+              configMap: {name: bilge-config}
+            - name: data
+              persistentVolumeClaim: {claimName: bilge-cache}
+            - name: tmp
+              emptyDir: {sizeLimit: 20Gi}

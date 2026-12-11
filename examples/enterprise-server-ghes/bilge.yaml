@@ -1,0 +1,69 @@
+# GitHub Enterprise Server with a GitHub App, private CA bundle and API
+# rate limiting. Backs up all organizations of the instance (via the
+# enterprise slug) plus selected users' repositories and gists.
+version: 1
+
+sources:
+  - name: ghes
+    type: github
+    github:
+      apiUrl: https://ghe.example.com/api/v3
+      graphqlUrl: https://ghe.example.com/api/graphql
+      enterprises: [example-enterprise]
+      users: [octo-user]
+      gists: true
+      auth:
+        method: app
+        appId: 42
+        privateKey: vault:secret/bilge/ghes#private_key
+    http:
+      caBundle: /etc/ssl/certs/example-internal-ca.pem
+      requestsPerSecond: 10
+      burst: 20
+    scope:
+      includeArchived: true
+      maxSizeMB: 51200
+
+destinations:
+  - name: minio
+    format: kopia
+    storage:
+      type: s3
+      s3:
+        bucket: bilge
+        endpoint: https://minio.example.com
+        usePathStyle: true
+        region: us-east-1
+        accessKeyId: vault:secret/bilge/minio#access_key
+        secretAccessKey: vault:secret/bilge/minio#secret_key
+    encryption:
+      wrappers:
+        - type: vault-transit
+          vaultAddress: https://vault.example.com
+          vaultToken: env:VAULT_TOKEN
+          keyId: bilge-keyring
+        - type: passphrase
+          passphrase: vault:secret/bilge/recovery#passphrase
+
+policies:
+  - name: ghes-nightly
+    sources: [ghes]
+    destinations: [minio]
+    schedule:
+      cron: "0 1 * * *"
+    retention:
+      keepDaily: 21
+      keepWeekly: 10
+      keepMonthly: 18
+    notifications: [mail]
+
+notifications:
+  - name: mail
+    type: email
+    email:
+      host: smtp.example.com
+      port: 587
+      username: bilge
+      password: vault:secret/bilge/smtp#password
+      from: bilge@example.com
+      to: [scm-admins@example.com]

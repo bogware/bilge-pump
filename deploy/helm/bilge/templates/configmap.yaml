@@ -1,0 +1,11 @@
+{{- if .Values.config.create }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bilge.fullname" . }}
+  labels:
+    {{- include "bilge.labels" . | nindent 4 }}
+data:
+  bilge.yaml: |
+    {{- toYaml .Values.config.content | nindent 4 }}
+{{- end }}

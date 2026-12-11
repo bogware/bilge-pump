@@ -1,0 +1,16 @@
+apiVersion: v2
+name: bilge
+description: Backup and disaster recovery for GitHub, Azure DevOps and other VCS platforms (bilge-pump).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/bogware/bilge-pump
+sources:
+  - https://github.com/bogware/bilge-pump
+keywords: [backup, git, github, azure-devops, disaster-recovery]
+maintainers:
+  - name: bogware
+    url: https://github.com/bogware
+annotations:
+  artifacthub.io/license: Apache-2.0

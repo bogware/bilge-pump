@@ -1,0 +1,58 @@
+{
+  "family": "bilge",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "1024",
+  "memory": "4096",
+  "runtimePlatform": {"operatingSystemFamily": "LINUX", "cpuArchitecture": "ARM64"},
+  "ephemeralStorage": {"sizeInGiB": 100},
+  "executionRoleArn": "arn:aws:iam::111111111111:role/bilge-execution",
+  "taskRoleArn": "arn:aws:iam::111111111111:role/bilge-task",
+  "volumes": [
+    {
+      "name": "data",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "fs-0123456789abcdef0",
+        "transitEncryption": "ENABLED",
+        "authorizationConfig": {"accessPointId": "fsap-0123456789abcdef0", "iam": "ENABLED"}
+      }
+    },
+    {"name": "tmp"}
+  ],
+  "containerDefinitions": [
+    {
+      "name": "bilge",
+      "image": "ghcr.io/bogware/bilge:0.1.0",
+      "essential": true,
+      "user": "65532:65532",
+      "entryPoint": ["/bin/sh", "-c"],
+      "command": ["printf '%s' \"$BILGE_CONFIG_YAML\" > /tmp/bilge.yaml && exec bilge server --config /tmp/bilge.yaml"],
+      "portMappings": [{"containerPort": 8080, "protocol": "tcp", "name": "http"}],
+      "readonlyRootFilesystem": true,
+      "linuxParameters": {"initProcessEnabled": true, "capabilities": {"drop": ["ALL"]}},
+      "environment": [
+        {"name": "BILGE_CACHE_DIR", "value": "/data"},
+        {"name": "TMPDIR", "value": "/tmp"},
+        {"name": "AWS_REGION", "value": "us-east-1"},
+        {"name": "BILGE_CONFIG_YAML", "value": "version: 1\nserver:\n  listen: \":8080\"\n  publicUrl: https://bilge.example.com\n  configMode: database\n  store:\n    driver: postgres\n    dsn: env:BILGE_DATABASE_URL\ntelemetry:\n  log:\n    format: json\n  metrics:\n    enabled: true\n"}
+      ],
+      "secrets": [
+        {"name": "BILGE_DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge/database-url-AbCdEf"},
+        {"name": "BILGE_ADMIN_PASSWORD", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge/admin-AbCdEf"}
+      ],
+      "mountPoints": [
+        {"sourceVolume": "data", "containerPath": "/data", "readOnly": false},
+        {"sourceVolume": "tmp", "containerPath": "/tmp", "readOnly": false}
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"],
+        "interval": 30, "timeout": 5, "retries": 3, "startPeriod": 60
+      },
+      "stopTimeout": 120,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {"awslogs-group": "/ecs/bilge", "awslogs-region": "us-east-1", "awslogs-stream-prefix": "bilge"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{{- if eq .Values.mode "cronjob" }}
+{{- range .Values.cronjobs }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ printf "%s-%s" (include "bilge.fullname" $) .name | trunc 52 | trimSuffix "-" }}
+  labels:
+    {{- include "bilge.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .schedule | quote }}
+  {{- with .timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: {{ .concurrencyPolicy | default "Forbid" }}
+  successfulJobsHistoryLimit: {{ .successfulJobsHistoryLimit | default 3 }}
+  failedJobsHistoryLimit: {{ .failedJobsHistoryLimit | default 5 }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .backoffLimit | default 1 }}
+      activeDeadlineSeconds: {{ .activeDeadlineSeconds | default 86400 }}
+      template:
+        metadata:
+          labels:
+            {{- include "bilge.selectorLabels" $ | nindent 12 }}
+            app.kubernetes.io/component: backup
+            {{- with $.Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            checksum/config: {{ toYaml $.Values.config.content | sha256sum }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "bilge.serviceAccountName" $ }}
+          automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
+          {{- with $.Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml $.Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: bilge
+              image: {{ include "bilge.image" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              args:
+                - backup
+                - --policy
+                - {{ .policy | quote }}
+                {{- range .extraArgs }}
+                - {{ . | quote }}
+                {{- end }}
+              env:
+                {{- include "bilge.env" $ | nindent 16 }}
+              {{- with (include "bilge.envFrom" $) }}
+              envFrom:
+                {{- . | nindent 16 }}
+              {{- end }}
+              securityContext:
+                {{- toYaml $.Values.securityContext | nindent 16 }}
+              resources:
+                {{- toYaml .resources | nindent 16 }}
+              volumeMounts:
+                {{- include "bilge.volumeMounts" $ | nindent 16 }}
+          volumes:
+            {{- include "bilge.volumes" $ | nindent 12 }}
+{{- end }}
+{{- end }}

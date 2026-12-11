@@ -1,0 +1,13 @@
+{{- if and (eq .Values.mode "server") .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "bilge.fullname" . }}
+  labels:
+    {{- include "bilge.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "bilge.selectorLabels" . | nindent 6 }}
+{{- end }}

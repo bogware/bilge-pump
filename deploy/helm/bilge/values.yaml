@@ -1,0 +1,207 @@
+# Default values for the bilge chart.
+#
+# Two deployment modes:
+#   mode: server   -> Deployment running `bilge server` (web console, API, scheduler)
+#   mode: cronjob  -> CronJob(s) running `bilge backup --policy <name>` (no server)
+
+mode: server
+
+image:
+  repository: ghcr.io/bogware/bilge
+  # Defaults to the chart appVersion. Prefer pinning a digest in production.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# -- bilge configuration (internal/config). Rendered into a ConfigMap and
+# mounted at /etc/bilge/bilge.yaml. Never put secret values here: use secret
+# references (env:, file:, aws-sm:, azure-kv:, ...) and supply the values via
+# `envFromSecrets` / `extraEnv`.
+config:
+  # Set to false to supply your own ConfigMap via existingConfigMap.
+  create: true
+  existingConfigMap: ""
+  content:
+    version: 1
+    server:
+      listen: ":8080"
+      # file: configuration is read-only in the console (GitOps).
+      # database: configuration is edited in the console and stored in the DB.
+      configMode: database
+      store:
+        # sqlite needs a single replica and a persistent volume.
+        # postgres is required for replicas > 1.
+        driver: sqlite
+        # driver: postgres
+        # dsn: env:BILGE_DATABASE_URL
+      auth:
+        local:
+          bootstrapAdmin: admin
+          bootstrapAdminPassword: env:BILGE_ADMIN_PASSWORD
+    telemetry:
+      log:
+        format: json
+      metrics:
+        enabled: true
+
+# -- Existing Secrets exposed to the container as environment variables
+# (e.g. BILGE_DATABASE_URL, BILGE_ADMIN_PASSWORD, GITHUB_TOKEN, ...).
+envFromSecrets: []
+#  - bilge-secrets
+
+# -- Additional environment variables.
+extraEnv: []
+#  - name: AWS_REGION
+#    value: us-east-1
+#  - name: GITHUB_TOKEN
+#    valueFrom:
+#      secretKeyRef: {name: bilge-github, key: token}
+
+# -- Additional volumes / mounts (e.g. GitHub App private key, CA bundles).
+extraVolumes: []
+extraVolumeMounts: []
+
+serviceAccount:
+  create: true
+  name: ""
+  automountServiceAccountToken: false
+  # Workload identity examples:
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge      (IRSA)
+  #   azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
+  #   iam.gke.io/gcp-service-account: bilge@example-project.iam.gserviceaccount.com
+  annotations: {}
+
+# -- Extra pod labels (e.g. azure.workload.identity/use: "true").
+podLabels: {}
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# -- Persistent cache for unit workspaces (git mirrors, metadata) and the
+# sqlite database. Strongly recommended: without it every run re-clones.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes: ["ReadWriteOnce"]
+  size: 100Gi
+
+# -- Scratch space for restores and verification (mounted at /tmp).
+tmp:
+  sizeLimit: 20Gi
+
+server:
+  replicas: 1
+  port: 8080
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      memory: 4Gi
+  livenessProbe:
+    httpGet: {path: /healthz, port: http}
+    initialDelaySeconds: 10
+    periodSeconds: 20
+    timeoutSeconds: 5
+  readinessProbe:
+    httpGet: {path: /readyz, port: http}
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+  startupProbe:
+    httpGet: {path: /healthz, port: http}
+    failureThreshold: 30
+    periodSeconds: 5
+  # Deployments with an RWO volume must use Recreate.
+  strategy:
+    type: Recreate
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  terminationGracePeriodSeconds: 120
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: bilge.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: bilge-tls
+  #    hosts: [bilge.example.com]
+
+# -- Only meaningful with replicas > 1 (requires postgres).
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# -- Disabled by default. Scaling requires server.store.driver=postgres and
+# persistence with ReadWriteMany (or per-pod caches).
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 80
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}
+
+networkPolicy:
+  enabled: false
+  # Namespaces allowed to reach the console/API (ingress controller, monitoring).
+  ingressFrom: []
+  #  - namespaceSelector:
+  #      matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+  # Egress is needed to VCS APIs, storage and identity providers; restrict
+  # with CIDRs if your CNI supports it. Empty = allow all egress.
+  egress: []
+
+# -- CronJob mode: one CronJob per policy, running `bilge backup`.
+cronjobs:
+  - name: nightly
+    policy: nightly
+    schedule: "0 2 * * *"
+    timeZone: Etc/UTC
+    concurrencyPolicy: Forbid
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 5
+    backoffLimit: 1
+    activeDeadlineSeconds: 86400
+    extraArgs: []
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        memory: 8Gi

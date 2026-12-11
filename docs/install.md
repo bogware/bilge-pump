@@ -1,0 +1,104 @@
+# Install
+
+bilge ships as a single static binary for Linux, macOS and Windows
+(amd64 and arm64), and as a multi-arch container image.
+
+## Requirements
+
+- **git 2.40+** and **git-lfs 3.x** on the `PATH`, for the default *system*
+  git engine. Without them, bilge falls back to its built-in pure-Go engine,
+  which does not support LFS, bundles or `fsck --full`. See
+  [ADR 0004](architecture/decisions/0004-system-git-default.md).
+- **rclone**, only if you use the rclone storage backend.
+- Free disk space for the workspace cache. It holds a bare mirror of every
+  repository, so plan for roughly the total size of your repositories plus
+  LFS objects.
+
+`bilge doctor` checks all of the above.
+
+## Binaries
+
+Download the archive for your platform from the
+[releases page](https://github.com/bogware/bilge-pump/releases), verify it
+(see below), and put `bilge` on your `PATH`.
+
+```sh
+VERSION=0.1.0
+curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge_${VERSION}_linux_amd64.tar.gz
+curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt
+curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt.sigstore.json
+tar -xzf bilge_${VERSION}_linux_amd64.tar.gz bilge
+sudo install -m 0755 bilge /usr/local/bin/bilge
+bilge version
+```
+
+Homebrew, Scoop and winget packages will be published when the project goes
+public.
+
+### From source
+
+```sh
+git clone https://github.com/bogware/bilge-pump
+cd bilge-pump
+go run ./tools/ci build   # produces ./bin/bilge
+```
+
+## Container image
+
+```sh
+docker pull ghcr.io/bogware/bilge:0.1.0
+docker run --rm ghcr.io/bogware/bilge:0.1.0 version
+```
+
+The image runs as uid 65532, uses `/data` as its cache volume
+(`BILGE_CACHE_DIR=/data`), and starts `bilge server` by default. Pass any
+other command to run the CLI instead, for example
+`docker run ... ghcr.io/bogware/bilge backup --policy nightly`. See
+[Docker deployment](deployment/docker.md).
+
+## Helm
+
+```sh
+helm install bilge oci://ghcr.io/bogware/charts/bilge --version 0.1.0 -n bilge --create-namespace
+```
+
+Until the chart is published, install it from a checkout with
+`helm install bilge deploy/helm/bilge`. See
+[Kubernetes deployment](deployment/kubernetes.md).
+
+## Verifying releases
+
+Every release publishes a `checksums.txt` signed with
+[Sigstore cosign](https://docs.sigstore.dev/) (keyless), SBOMs for each
+archive, SLSA provenance and GitHub artifact attestations.
+
+```sh
+# 1. The checksum file was produced by the official release workflow:
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+# 2. Your download matches the signed checksums:
+sha256sum --ignore-missing -c checksums.txt
+
+# 3. (optional) Build provenance:
+gh attestation verify bilge_0.1.0_linux_amd64.tar.gz --repo bogware/bilge-pump
+```
+
+Container images are signed as well:
+
+```sh
+cosign verify ghcr.io/bogware/bilge:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Shell completion
+
+```sh
+bilge completion bash > /etc/bash_completion.d/bilge
+bilge completion zsh  > "${fpath[1]}/_bilge"
+bilge completion fish > ~/.config/fish/completions/bilge.fish
+bilge completion powershell | Out-String | Invoke-Expression
+```
