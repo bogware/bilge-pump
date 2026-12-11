@@ -1,0 +1,316 @@
+// Package keyring implements bilge's envelope encryption.
+//
+// Each encrypted destination owns a keyring: one or more age X25519
+// identities (the newest encrypts new data, older ones remain for reading old
+// data). Every identity is wrapped by one or more Wrappers (passphrase, age
+// recipients, cloud KMS, Vault Transit). Unlocking needs any single wrapper.
+//
+// Payloads are standard age files, so with an unwrapped identity they can be
+// decrypted with the age CLI and no bilge software (see `bilge keys export`).
+package keyring
+
+import (
+	"bytes"
+	"context"
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"filippo.io/age"
+)
+
+// FormatVersion of keyring.json.
+const FormatVersion = 1
+
+// ObjectKey is where the keyring is stored on a destination.
+const ObjectKey = "bilge/keyring.json"
+
+// ErrNoWrapper means none of the configured wrappers could unlock the keyring.
+var ErrNoWrapper = errors.New("none of the configured key wrappers can unlock this keyring")
+
+// Wrapper protects identity material.
+type Wrapper interface {
+	// Type is the wrapper type, e.g. "aws-kms".
+	Type() string
+	// ID identifies this wrapper instance stably across runs (e.g.
+	// "aws-kms:arn:aws:kms:..."). It is stored in the keyring file to pick
+	// the matching wrapped copy.
+	ID() string
+	// Wrap encrypts plaintext.
+	Wrap(ctx context.Context, plaintext []byte) ([]byte, error)
+	// Unwrap decrypts ciphertext produced by Wrap. Wrappers that can only
+	// wrap (age recipients without an identity) return ErrCannotUnwrap.
+	Unwrap(ctx context.Context, ciphertext []byte) ([]byte, error)
+}
+
+// ErrCannotUnwrap is returned by wrap-only wrappers.
+var ErrCannotUnwrap = errors.New("wrapper cannot unwrap (no private key configured)")
+
+// File is the persisted keyring document. It contains no plaintext keys.
+type File struct {
+	FormatVersion int              `json:"formatVersion"`
+	Created       time.Time        `json:"created"`
+	Updated       time.Time        `json:"updated"`
+	Identities    []IdentityRecord `json:"identities"`
+}
+
+// IdentityRecord is one generation of the data key.
+type IdentityRecord struct {
+	ID        string       `json:"id"`
+	Recipient string       `json:"recipient"` // age1... public key
+	Created   time.Time    `json:"created"`
+	Wraps     []WrapRecord `json:"wraps"`
+}
+
+// WrapRecord is one wrapped copy of an identity.
+type WrapRecord struct {
+	Type       string    `json:"type"`
+	ID         string    `json:"id"`
+	Ciphertext []byte    `json:"ciphertext"`
+	Created    time.Time `json:"created"`
+}
+
+// Keyring is an unlocked keyring.
+type Keyring struct {
+	file       File
+	identities map[string]*age.X25519Identity // by IdentityRecord.ID
+	order      []string                       // oldest first
+}
+
+func identityID(id *age.X25519Identity) string {
+	sum := sha256.Sum256([]byte(id.Recipient().String()))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Create generates a new keyring with one identity wrapped by all wrappers.
+func Create(ctx context.Context, wrappers []Wrapper) (*Keyring, error) {
+	if len(wrappers) == 0 {
+		return nil, errors.New("at least one key wrapper is required")
+	}
+	now := time.Now().UTC()
+	k := &Keyring{
+		file:       File{FormatVersion: FormatVersion, Created: now, Updated: now},
+		identities: map[string]*age.X25519Identity{},
+	}
+	if err := k.addIdentity(ctx, wrappers); err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+func (k *Keyring) addIdentity(ctx context.Context, wrappers []Wrapper) error {
+	id, err := age.GenerateX25519Identity()
+	if err != nil {
+		return fmt.Errorf("generating identity: %w", err)
+	}
+	rec := IdentityRecord{ID: identityID(id), Recipient: id.Recipient().String(), Created: time.Now().UTC()}
+	for _, w := range wrappers {
+		ct, err := w.Wrap(ctx, []byte(id.String()))
+		if err != nil {
+			return fmt.Errorf("wrapping identity with %s: %w", w.ID(), err)
+		}
+		rec.Wraps = append(rec.Wraps, WrapRecord{Type: w.Type(), ID: w.ID(), Ciphertext: ct, Created: time.Now().UTC()})
+	}
+	k.file.Identities = append(k.file.Identities, rec)
+	k.identities[rec.ID] = id
+	k.order = append(k.order, rec.ID)
+	k.file.Updated = time.Now().UTC()
+	return nil
+}
+
+// Unlock decrypts every identity in f using the first wrapper that works.
+func Unlock(ctx context.Context, f File, wrappers []Wrapper) (*Keyring, error) {
+	if f.FormatVersion > FormatVersion {
+		return nil, fmt.Errorf("keyring format version %d is newer than supported %d; upgrade bilge", f.FormatVersion, FormatVersion)
+	}
+	if len(f.Identities) == 0 {
+		return nil, errors.New("keyring has no identities")
+	}
+	k := &Keyring{file: f, identities: map[string]*age.X25519Identity{}}
+	var errs []error
+	for _, rec := range f.Identities {
+		id, err := unwrapRecord(ctx, rec, wrappers)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("identity %s: %w", rec.ID, err))
+			continue
+		}
+		k.identities[rec.ID] = id
+		k.order = append(k.order, rec.ID)
+	}
+	if len(k.identities) == 0 {
+		return nil, fmt.Errorf("%w: %v", ErrNoWrapper, errors.Join(errs...))
+	}
+	return k, nil
+}
+
+func unwrapRecord(ctx context.Context, rec IdentityRecord, wrappers []Wrapper) (*age.X25519Identity, error) {
+	var errs []error
+	for _, w := range wrappers {
+		for _, wr := range rec.Wraps {
+			if wr.ID != w.ID() {
+				continue
+			}
+			pt, err := w.Unwrap(ctx, wr.Ciphertext)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", w.ID(), err))
+				continue
+			}
+			id, err := age.ParseX25519Identity(strings.TrimSpace(string(pt)))
+			if err != nil {
+				return nil, fmt.Errorf("unwrapped identity is invalid: %w", err)
+			}
+			if id.Recipient().String() != rec.Recipient {
+				return nil, errors.New("unwrapped identity does not match recorded recipient (keyring tampered?)")
+			}
+			return id, nil
+		}
+	}
+	if len(errs) == 0 {
+		have := make([]string, 0, len(rec.Wraps))
+		for _, wr := range rec.Wraps {
+			have = append(have, wr.ID)
+		}
+		return nil, fmt.Errorf("%w (keyring is wrapped by: %s)", ErrNoWrapper, strings.Join(have, ", "))
+	}
+	return nil, errors.Join(errs...)
+}
+
+// File returns the persistable keyring document.
+func (k *Keyring) File() File { return k.file }
+
+// current returns the newest unlocked identity.
+func (k *Keyring) current() *age.X25519Identity {
+	// File order is creation order; pick the newest one that is unlocked.
+	for i := len(k.file.Identities) - 1; i >= 0; i-- {
+		if id, ok := k.identities[k.file.Identities[i].ID]; ok {
+			return id
+		}
+	}
+	return nil
+}
+
+// Recipient returns the public key new data is encrypted to.
+func (k *Keyring) Recipient() string { return k.current().Recipient().String() }
+
+// Encrypt returns a writer producing an age file encrypted to the current
+// identity. Extra recipients (escrow keys) may be supplied.
+func (k *Keyring) Encrypt(w io.Writer, extra ...age.Recipient) (io.WriteCloser, error) {
+	rs := append([]age.Recipient{k.current().Recipient()}, extra...)
+	return age.Encrypt(w, rs...)
+}
+
+// Decrypt returns a reader decrypting an age file with any unlocked identity.
+func (k *Keyring) Decrypt(r io.Reader) (io.Reader, error) {
+	ids := make([]age.Identity, 0, len(k.identities))
+	for _, id := range k.identities {
+		ids = append(ids, id)
+	}
+	return age.Decrypt(r, ids...)
+}
+
+// DerivedSecret derives a stable secret for a purpose (e.g. the kopia
+// repository password) from the genesis identity, so it survives rotation.
+func (k *Keyring) DerivedSecret(purpose string) (string, error) {
+	genesis := k.file.Identities[0].ID
+	id, ok := k.identities[genesis]
+	if !ok {
+		return "", errors.New("genesis identity is not unlocked; cannot derive repository secret")
+	}
+	key, err := hkdf.Key(sha256.New, []byte(id.String()), []byte("bilge-keyring-v1"), "bilge:"+purpose, 32)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(key), nil
+}
+
+// ExportIdentities returns the unlocked identities in age identity-file
+// format, for break-glass recovery with the age CLI. Handle with care.
+func (k *Keyring) ExportIdentities() string {
+	var b strings.Builder
+	b.WriteString("# bilge keyring identities — anyone holding this can decrypt the backups\n")
+	for _, rec := range k.file.Identities {
+		if id, ok := k.identities[rec.ID]; ok {
+			fmt.Fprintf(&b, "# id %s created %s recipient %s\n%s\n", rec.ID, rec.Created.Format(time.RFC3339), rec.Recipient, id.String())
+		}
+	}
+	return b.String()
+}
+
+// AddWrapper wraps every unlocked identity with w (replacing an existing wrap
+// with the same ID).
+func (k *Keyring) AddWrapper(ctx context.Context, w Wrapper) error {
+	for i := range k.file.Identities {
+		rec := &k.file.Identities[i]
+		id, ok := k.identities[rec.ID]
+		if !ok {
+			return fmt.Errorf("identity %s is not unlocked; unlock with a wrapper that covers all identities first", rec.ID)
+		}
+		ct, err := w.Wrap(ctx, []byte(id.String()))
+		if err != nil {
+			return fmt.Errorf("wrapping with %s: %w", w.ID(), err)
+		}
+		wraps := rec.Wraps[:0:0]
+		for _, wr := range rec.Wraps {
+			if wr.ID != w.ID() {
+				wraps = append(wraps, wr)
+			}
+		}
+		rec.Wraps = append(wraps, WrapRecord{Type: w.Type(), ID: w.ID(), Ciphertext: ct, Created: time.Now().UTC()})
+	}
+	k.file.Updated = time.Now().UTC()
+	return nil
+}
+
+// RemoveWrapper removes a wrapper by ID. It refuses to remove the last
+// wrapper of any identity.
+func (k *Keyring) RemoveWrapper(wrapperID string) error {
+	for i := range k.file.Identities {
+		rec := &k.file.Identities[i]
+		var kept []WrapRecord
+		for _, wr := range rec.Wraps {
+			if wr.ID != wrapperID {
+				kept = append(kept, wr)
+			}
+		}
+		if len(kept) == 0 {
+			return fmt.Errorf("refusing to remove %s: it is the only wrapper of identity %s", wrapperID, rec.ID)
+		}
+		rec.Wraps = kept
+	}
+	k.file.Updated = time.Now().UTC()
+	return nil
+}
+
+// Rotate adds a new identity (wrapped by wrappers) that encrypts all new
+// data. Existing identities stay readable.
+func (k *Keyring) Rotate(ctx context.Context, wrappers []Wrapper) error {
+	return k.addIdentity(ctx, wrappers)
+}
+
+// Wrappers lists wrapper IDs covering the current identity.
+func (k *Keyring) Wrappers() []string {
+	cur := k.file.Identities[len(k.file.Identities)-1]
+	out := make([]string, 0, len(cur.Wraps))
+	for _, w := range cur.Wraps {
+		out = append(out, w.ID)
+	}
+	return out
+}
+
+// Marshal encodes the keyring file as JSON.
+func Marshal(f File) ([]byte, error) { return json.MarshalIndent(f, "", "  ") }
+
+// Unmarshal decodes a keyring file.
+func Unmarshal(b []byte) (File, error) {
+	var f File
+	if err := json.NewDecoder(bytes.NewReader(b)).Decode(&f); err != nil {
+		return File{}, fmt.Errorf("parsing keyring: %w", err)
+	}
+	return f, nil
+}

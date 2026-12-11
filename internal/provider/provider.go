@@ -1,0 +1,205 @@
+// Package provider defines the interface implemented by VCS platforms
+// (GitHub, Azure DevOps, ...) and a registry to construct them from config.
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"sync"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/model"
+)
+
+// ErrNotImplemented is returned by stub providers and unsupported operations.
+var ErrNotImplemented = errors.New("not implemented by this provider")
+
+// Capabilities describes what a provider can back up and restore.
+type Capabilities struct {
+	// Backup lists artifact kinds the provider can export.
+	Backup model.ArtifactSet
+	// Restore lists artifact kinds the provider can import.
+	Restore model.ArtifactSet
+	// CreateRepos reports whether EnsureRepo can create repositories.
+	CreateRepos bool
+	// UnitTypes the provider discovers.
+	UnitTypes []model.UnitType
+}
+
+// Provider is a configured VCS platform instance.
+type Provider interface {
+	// Name is the configured source name.
+	Name() string
+	// Kind is the provider type, e.g. "github".
+	Kind() string
+	Capabilities() Capabilities
+
+	// Check verifies connectivity and credentials, returning a human readable
+	// description of the authenticated identity and any permission warnings.
+	Check(ctx context.Context) (CheckResult, error)
+
+	// Discover enumerates units within the configured scope. Scope filters
+	// (config.Scope) are applied by the caller through Filter; providers only
+	// need to honour the structural scope (orgs/projects/users/repositories).
+	// fn is called for each unit; returning an error stops discovery.
+	Discover(ctx context.Context, fn func(model.Unit) error) error
+
+	// GitCredentials returns credentials for cloning/pushing the unit's git
+	// repositories (main and wiki).
+	GitCredentials(ctx context.Context, u model.Unit) (gitx.Credentials, error)
+
+	// Export writes metadata for the requested kinds into w. Git kinds
+	// (git, pull-refs, lfs, wiki) are handled by the engine and must be
+	// ignored. Kinds the provider cannot export must be reported through
+	// w.Skip. A returned error fails the unit; partial problems should be
+	// reported with w.Warn instead.
+	Export(ctx context.Context, u model.Unit, kinds model.ArtifactSet, w MetadataWriter) error
+
+	// EnsureRepo makes sure a repository exists at target (creating it when
+	// allowed) and returns the resulting unit with clone URLs populated.
+	EnsureRepo(ctx context.Context, target RepoTarget, source *model.UnitManifest) (model.Unit, error)
+
+	// Import restores metadata kinds from r into the target unit.
+	Import(ctx context.Context, target model.Unit, kinds model.ArtifactSet, r MetadataReader, opts ImportOptions) (*ImportReport, error)
+}
+
+// CheckResult is returned by Provider.Check.
+type CheckResult struct {
+	Identity string   `json:"identity"`
+	Scopes   []string `json:"scopes,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	// RateLimit describes remaining API budget, when known.
+	RateLimit string `json:"rateLimit,omitempty"`
+}
+
+// RepoTarget identifies where to restore a repository.
+type RepoTarget struct {
+	Owner string // org/user (GitHub) or "organization/project" (Azure DevOps)
+	Name  string
+	// Visibility to use when creating ("" = same as source, or private).
+	Visibility string
+	// Create allows creating the repository when missing.
+	Create bool
+	// AllowExisting allows restoring into an existing non-empty repository.
+	AllowExisting bool
+}
+
+// ImportOptions control metadata restore behaviour.
+type ImportOptions struct {
+	// UserMap maps source logins/emails to target logins.
+	UserMap map[string]string
+	// Attribution adds "Originally created by X on DATE" notes (default true).
+	Attribution bool
+	// DryRun reports what would be done without changing the target.
+	DryRun bool
+	// SourceUnit is the unit the metadata was captured from.
+	SourceUnit model.Unit
+}
+
+// ImportReport summarises a metadata restore.
+type ImportReport struct {
+	Created  map[model.ArtifactKind]int `json:"created"`
+	Skipped  map[model.ArtifactKind]int `json:"skipped"`
+	Warnings []string                   `json:"warnings,omitempty"`
+	// PlaceholderSecrets lists secrets created with placeholder values that
+	// an operator must update. Format: "scope: NAME".
+	PlaceholderSecrets []string `json:"placeholderSecrets,omitempty"`
+	// ManualSteps lists follow-ups that could not be automated.
+	ManualSteps []string `json:"manualSteps,omitempty"`
+}
+
+// NewImportReport returns an initialized report.
+func NewImportReport() *ImportReport {
+	return &ImportReport{Created: map[model.ArtifactKind]int{}, Skipped: map[model.ArtifactKind]int{}}
+}
+
+// MetadataWriter receives exported metadata for a unit. Implementations
+// write into the unit workspace's metadata directory.
+type MetadataWriter interface {
+	// Records opens a JSONL stream for kind, stored as metadata/<name>.jsonl.
+	// One kind may produce several named streams (e.g. "issues",
+	// "issue_comments"). The returned writer must be closed.
+	Records(kind model.ArtifactKind, name string) (RecordWriter, error)
+	// Document stores a single JSON document as metadata/<name>.json.
+	Document(kind model.ArtifactKind, name string, v any) error
+	// Attachment stores a binary blob under metadata/attachments/<name>.
+	// Returns the workspace-relative path to reference from records.
+	Attachment(kind model.ArtifactKind, name string, r io.Reader) (string, error)
+	// Skip records that kind was requested but not captured.
+	Skip(kind model.ArtifactKind, reason string)
+	// Warn records a non-fatal problem.
+	Warn(format string, args ...any)
+}
+
+// RecordWriter writes JSON records one per line.
+type RecordWriter interface {
+	Write(v any) error
+	Close() error
+}
+
+// MetadataReader reads metadata from a materialized workspace.
+type MetadataReader interface {
+	// Records iterates metadata/<name>.jsonl, decoding each line into a new
+	// value via fn(decode). Missing streams are not an error.
+	Records(name string, fn func(decode func(v any) error) error) error
+	// Document decodes metadata/<name>.json into v. Returns os.ErrNotExist
+	// if missing.
+	Document(name string, v any) error
+	// Attachment opens a workspace-relative attachment path.
+	Attachment(path string) (io.ReadCloser, error)
+	// Has reports whether metadata/<name>.jsonl or .json exists.
+	Has(name string) bool
+}
+
+// Options are passed to provider factories.
+type Options struct {
+	// Secrets resolves secret references.
+	Secrets func(ctx context.Context, ref config.SecretRef) (string, error)
+	// UserAgent for API requests.
+	UserAgent string
+}
+
+// Factory constructs a provider from a source config.
+type Factory func(ctx context.Context, src config.Source, opts Options) (Provider, error)
+
+var (
+	mu        sync.RWMutex
+	factories = map[string]Factory{}
+)
+
+// Register makes a provider kind available. Called from init functions.
+func Register(kind string, f Factory) {
+	mu.Lock()
+	defer mu.Unlock()
+	if _, dup := factories[kind]; dup {
+		panic("provider: duplicate registration of " + kind)
+	}
+	factories[kind] = f
+}
+
+// Kinds returns registered provider kinds.
+func Kinds() []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	out := make([]string, 0, len(factories))
+	for k := range factories {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// New constructs the provider for src.
+func New(ctx context.Context, src config.Source, opts Options) (Provider, error) {
+	mu.RLock()
+	f, ok := factories[src.Type]
+	mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("unknown provider type %q (available: %v)", src.Type, Kinds())
+	}
+	return f(ctx, src, opts)
+}
