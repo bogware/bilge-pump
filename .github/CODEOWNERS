@@ -1,0 +1,9 @@
+# Default owners for everything in the repository.
+# The team must exist in the bogware organization (see the public release checklist).
+*                               @bogware/bilge-pump-maintainers
+
+# Changes to data formats, crypto and release plumbing need extra eyes.
+/internal/format/               @bogware/bilge-pump-maintainers
+/internal/crypto/               @bogware/bilge-pump-maintainers
+/.github/workflows/             @bogware/bilge-pump-maintainers
+/.goreleaser.yaml               @bogware/bilge-pump-maintainers

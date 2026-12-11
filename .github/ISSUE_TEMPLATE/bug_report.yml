@@ -1,0 +1,53 @@
+name: Bug report
+description: Something is not working as documented.
+labels: ["kind/bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report! **Do not include tokens, keys, passphrases,
+        private repository names, hostnames or personal data.** Security issues
+        must be reported privately (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: bilge version
+      description: Output of `bilge version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [CLI, Server / web console, Container, Helm / Kubernetes]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options: [Backup, Restore, Verify / drills, Wizard, Provider - GitHub, Provider - Azure DevOps, Provider - other, Storage, Encryption, Retention / immutability, Scheduling, Notifications, Web console, Docs]
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: A minimal, sanitized configuration helps a lot.
+      render: yaml
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Redacted `bilge doctor` output
+      render: text
+  - type: input
+    id: os
+    attributes:
+      label: OS / architecture
+      placeholder: linux/amd64, windows/arm64, ...

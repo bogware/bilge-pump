@@ -1,0 +1,44 @@
+# Build output
+/bin/
+/dist/
+/coverage/
+*.exe
+*.test
+*.out
+coverage.*
+*.prof
+
+# Local runtime state (never commit backups, caches or secrets)
+/.bilge/
+/.cache/
+/tmp/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+bilge.yaml
+bilge.yml
+bilge.toml
+!examples/**/bilge.yaml
+!examples/**/bilge.toml
+*.age
+*.key
+*.pem
+!**/testdata/**/*.pem
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docs site build
+/site/
+
+# Local AI-agent settings
+.claude/settings.local.json

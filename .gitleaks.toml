@@ -1,0 +1,18 @@
+# gitleaks configuration: default rules plus project allow-lists.
+title = "bilge-pump gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented fake credentials used in tests and docs"
+regexTarget = "match"
+regexes = [
+  '''EXAMPLE[A-Z0-9]*''',
+  '''example-(token|secret|passphrase)''',
+  '''BILGE_PLACEHOLDER_[A-Z0-9_]+''',
+]
+paths = [
+  '''go\.sum''',
+  '''(^|/)testdata/fake-''',
+]

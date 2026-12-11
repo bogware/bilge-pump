@@ -1,0 +1,17 @@
+# Normalize line endings; keep scripts and Go sources LF everywhere.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.ico binary
+*.gz binary
+*.zst binary
+*.bundle binary
+
+# Generated / vendored assets are excluded from language stats and diffs.
+internal/server/web/static/vendor/** linguist-vendored
+docs/** linguist-documentation
+**/testdata/** linguist-generated=false
+go.sum linguist-generated
