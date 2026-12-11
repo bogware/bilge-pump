@@ -7,26 +7,26 @@ import (
 
 // Event types emitted by the engine.
 const (
-	EvRunStart      = "run.start"
-	EvRunDone       = "run.done"
-	EvDiscover      = "discover"
-	EvUnitStart     = "unit.start"
-	EvUnitPhase     = "unit.phase" // Fields["phase"]: fetch | lfs | wiki | metadata | fsck | write
-	EvUnitProgress  = "unit.progress"
-	EvUnitDone      = "unit.done"
-	EvSnapshot      = "snapshot.written"
-	EvPrune         = "prune"
-	EvVerifyStart   = "verify.start"
-	EvVerifyDone    = "verify.done"
-	EvDrillStart    = "drill.start"
-	EvDrillCheck    = "drill.check"
-	EvDrillDone     = "drill.done"
-	EvRestoreStart  = "restore.start"
-	EvRestorePhase  = "restore.phase"
-	EvRestoreDone   = "restore.done"
-	EvLog           = "log"
-	EvWarning       = "warning"
-	EvError         = "error"
+	EvRunStart     = "run.start"
+	EvRunDone      = "run.done"
+	EvDiscover     = "discover"
+	EvUnitStart    = "unit.start"
+	EvUnitPhase    = "unit.phase" // Fields["phase"]: fetch | lfs | wiki | metadata | fsck | write
+	EvUnitProgress = "unit.progress"
+	EvUnitDone     = "unit.done"
+	EvSnapshot     = "snapshot.written"
+	EvPrune        = "prune"
+	EvVerifyStart  = "verify.start"
+	EvVerifyDone   = "verify.done"
+	EvDrillStart   = "drill.start"
+	EvDrillCheck   = "drill.check"
+	EvDrillDone    = "drill.done"
+	EvRestoreStart = "restore.start"
+	EvRestorePhase = "restore.phase"
+	EvRestoreDone  = "restore.done"
+	EvLog          = "log"
+	EvWarning      = "warning"
+	EvError        = "error"
 )
 
 // Event is a progress / audit event. Messages and fields are redacted

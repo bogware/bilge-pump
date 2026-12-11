@@ -553,9 +553,13 @@ type Notifier struct {
 	Name string `json:"name"`
 	// Type: slack | teams | email | webhook | pagerduty
 	Type string `json:"type" jsonschema:"enum=slack,enum=teams,enum=email,enum=webhook,enum=pagerduty"`
-	// On: events to send — success, failure, partial, warning, drill-success,
-	// drill-failure, verify-failure (default: failure, partial, drill-failure, verify-failure).
-	On        []string         `json:"on,omitempty"`
+	// On lists the events to send: success, failure, partial, warning,
+	// drill-success, drill-failure, verify-failure, restore-success,
+	// restore-failure (default: failure, partial, drill-failure,
+	// verify-failure). Written as "events" in config files; "on" is accepted
+	// as an alias (a bare YAML `on:` key, which YAML 1.1 reads as boolean
+	// true, is handled too).
+	On        []string         `json:"events,omitempty"`
 	Slack     *SlackNotifier   `json:"slack,omitempty"`
 	Teams     *TeamsNotifier   `json:"teams,omitempty"`
 	Email     *EmailNotifier   `json:"email,omitempty"`

@@ -1,0 +1,649 @@
+// Package mirror implements the "mirror" backup format: the unit's bare
+// repository is stored file-by-file so the destination holds a browsable git
+// mirror, and every snapshot records which files and refs it consists of.
+//
+// Layout:
+//
+//	units/<unitKey>/mirror/repo/<path>                    bare repository files
+//	units/<unitKey>/mirror/wiki/<path>                    bare wiki repository files
+//	units/<unitKey>/mirror/lfs/objects/aa/bb/<oid>        LFS objects
+//	units/<unitKey>/snapshots/<id>/files.json<ext>        file index of the snapshot
+//	units/<unitKey>/snapshots/<id>/metadata.tar<ext>      exported metadata
+//	units/<unitKey>/snapshots/<id>/manifest.json<ext>     manifest (encrypted destinations only)
+//	units/<unitKey>/snapshots/<id>/snapshot.json          snapshot document
+//
+// Git object files (packs, loose objects) are immutable and shared by all
+// snapshots; they are only removed by a full Maintenance run once no
+// remaining snapshot references them, so point-in-time restore works for
+// every retained snapshot. A restore rebuilds the repository from the
+// snapshot's object files and sets refs from its manifest.
+//
+// Mutable repository files (refs, packed-refs, HEAD, config) are written
+// only when no immutability is configured; they make the mirror browsable
+// (e.g. `git clone` from a mounted filesystem destination) but are not used
+// for restore.
+//
+// Encryption: when enabled, every file is sealed with age individually and
+// the mirror is no longer browsable. Mirror files are never compressed (git
+// data is already compressed); metadata archives use the destination's
+// compression setting.
+package mirror
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/format/internal/common"
+	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/storage"
+)
+
+// Kind is the format name.
+const Kind = "mirror"
+
+const (
+	objFiles    = "files.json"
+	objMetadata = "metadata.tar"
+	partRepo    = "repo"
+	partWiki    = "wiki"
+	partLFS     = "lfs"
+)
+
+func init() { format.Register(Kind, New) }
+
+// FileEntry describes one mirrored file.
+type FileEntry struct {
+	Key         string    `json:"key"`
+	Size        int64     `json:"size"`   // local (plaintext) size
+	SHA256      string    `json:"sha256"` // local (plaintext) digest
+	Stored      int64     `json:"stored"` // stored size
+	StoredSHA   string    `json:"storedSha256"`
+	Codec       string    `json:"codec"`
+	RetainUntil time.Time `json:"retainUntil,omitzero"`
+}
+
+// FileIndex lists the files making up a snapshot, per part.
+type FileIndex struct {
+	FormatVersion int                             `json:"formatVersion"`
+	Parts         map[string]map[string]FileEntry `json:"parts"`
+}
+
+// Format is the mirror format.
+type Format struct {
+	*common.Base
+	git   gitx.Engine
+	files *common.Store // raw (uncompressed) sealing for mirror files
+}
+
+// New constructs the mirror format.
+func New(_ context.Context, opts format.Options) (format.Format, error) {
+	if opts.Git == nil {
+		return nil, errors.New("mirror format requires a git engine")
+	}
+	b, err := common.NewBase(opts, Kind)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := format.NewSealer(config.Compression{Algorithm: format.StageNone}, b.Store.Keyring)
+	if err != nil {
+		return nil, err
+	}
+	files := *b.Store
+	files.Sealer = raw
+	return &Format{Base: b, git: opts.Git, files: &files}, nil
+}
+
+// Kind implements format.Format.
+func (f *Format) Kind() string { return Kind }
+
+var immutablePath = regexp.MustCompile(`^objects/(pack/pack-[0-9a-f]+\.(pack|idx|rev|bitmap|mtimes)|[0-9a-f]{2}/[0-9a-f]{38,62})$`)
+
+// skipPath reports repository files never mirrored.
+func skipPath(rel string) bool {
+	if strings.HasPrefix(rel, "hooks/") || strings.HasPrefix(rel, "logs/") || strings.HasSuffix(rel, ".lock") ||
+		strings.HasSuffix(rel, ".tmp") || rel == "FETCH_HEAD" || strings.HasPrefix(rel, "objects/pack/tmp_") ||
+		strings.HasPrefix(rel, "objects/incoming-") || strings.HasPrefix(rel, "lfs/") {
+		return true
+	}
+	return false
+}
+
+func (f *Format) mirrorKey(unitKey, part, rel string) string {
+	return common.UnitsPrefix + unitKey + "/mirror/" + part + "/" + rel
+}
+
+func hashFile(p string) (string, int64, error) {
+	fh, err := os.Open(p)
+	if err != nil {
+		return "", 0, err
+	}
+	defer fh.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, fh)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+type syncer struct {
+	f        *Format
+	ctx      context.Context
+	unitKey  string
+	prev     *FileIndex
+	ret      common.Retention
+	locked   bool // retention requested: shared files get (extended) retention
+	progress func(int64)
+}
+
+// fileRetention is the retention given to shared files: the snapshot's
+// retain-until plus 25% slack so locks are not extended on every run.
+func (s *syncer) fileRetention() time.Time {
+	if s.ret.Until.IsZero() {
+		return time.Time{}
+	}
+	slack := time.Until(s.ret.Until) / 4
+	if slack < 0 {
+		slack = 0
+	}
+	return s.ret.Until.Add(slack)
+}
+
+func (s *syncer) syncDir(part, root string, mutable bool) (map[string]FileEntry, error) {
+	out := map[string]FileEntry{}
+	if !common.DirExists(root) {
+		return out, nil
+	}
+	var prev map[string]FileEntry
+	if s.prev != nil {
+		prev = s.prev.Parts[part]
+	}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := s.ctx.Err(); err != nil {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		relOS, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		rel := filepath.ToSlash(relOS)
+		if part != partLFS && skipPath(rel) {
+			return nil
+		}
+		isImmutable := part == partLFS || immutablePath.MatchString(rel)
+		if !isImmutable && !mutable {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if pe, ok := prev[rel]; ok && isImmutable && pe.Size == info.Size() {
+			e, err := s.ensureRetention(pe)
+			if err != nil {
+				return err
+			}
+			out[rel] = e
+			return nil
+		}
+		sum, size, err := hashFile(p)
+		if err != nil {
+			return err
+		}
+		if pe, ok := prev[rel]; ok && pe.SHA256 == sum {
+			e, err := s.ensureRetention(pe)
+			if err != nil {
+				return err
+			}
+			out[rel] = e
+			return nil
+		}
+		e, err := s.upload(part, rel, p, sum, size, isImmutable)
+		if err != nil {
+			return err
+		}
+		if isImmutable {
+			// Mutable files are rewritten in place by later runs, so they are
+			// not part of the (point-in-time) snapshot index.
+			out[rel] = e
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (s *syncer) ensureRetention(e FileEntry) (FileEntry, error) {
+	if !s.locked || !e.RetainUntil.Before(s.ret.Until) {
+		return e, nil
+	}
+	imm, ok := s.f.Store.B.(storage.Immutable)
+	if !ok {
+		return e, fmt.Errorf("storage %q cannot extend retention: %w", s.f.Store.B.Name(), storage.ErrNotSupported)
+	}
+	until := s.fileRetention()
+	mode := s.ret.Mode
+	if mode == storage.RetentionNone {
+		mode = storage.RetentionGovernance
+	}
+	if err := imm.SetRetention(s.ctx, e.Key, mode, until); err != nil {
+		return e, fmt.Errorf("extending retention of %s: %w", e.Key, err)
+	}
+	e.RetainUntil = until
+	return e, nil
+}
+
+func (s *syncer) upload(part, rel, path, sum string, size int64, immutable bool) (FileEntry, error) {
+	key := s.f.mirrorKey(s.unitKey, part, rel)
+	r := common.Retention{}
+	if immutable && s.locked {
+		r = common.Retention{Until: s.fileRetention(), Mode: s.ret.Mode}
+		if r.Mode == storage.RetentionNone {
+			r.Mode = storage.RetentionGovernance
+		}
+	}
+	ref, err := s.f.files.PutSealedFile(s.ctx, rel, key, path, r)
+	if err != nil {
+		if errors.Is(err, storage.ErrImmutable) && immutable {
+			// Uploaded by an interrupted earlier run and already locked; the
+			// path is content addressed, so the stored copy is identical.
+			st, serr := s.f.Store.B.Stat(s.ctx, key)
+			if serr == nil {
+				return FileEntry{Key: key, Size: size, SHA256: sum, Stored: st.Size, Codec: s.f.files.Sealer.Codec(), RetainUntil: st.RetainUntil}, nil
+			}
+		}
+		return FileEntry{}, err
+	}
+	if s.progress != nil {
+		s.progress(ref.Size)
+	}
+	return FileEntry{Key: key, Size: size, SHA256: sum, Stored: ref.Size, StoredSHA: ref.SHA256, Codec: ref.Codec, RetainUntil: r.Until}, nil
+}
+
+func (f *Format) loadIndex(ctx context.Context, doc *common.SnapshotDoc) (*FileIndex, error) {
+	ref, ok := doc.Object(objFiles)
+	if !ok {
+		return nil, fmt.Errorf("snapshot %s has no file index", doc.ID)
+	}
+	rc, err := f.Store.Open(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	var idx FileIndex
+	if err := json.NewDecoder(rc).Decode(&idx); err != nil {
+		return nil, fmt.Errorf("reading file index of %s: %w", doc.ID, err)
+	}
+	if _, err := io.Copy(io.Discard, rc); err != nil {
+		return nil, err
+	}
+	return &idx, nil
+}
+
+// Write implements format.Format.
+func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.SnapshotInfo, error) {
+	if req.Manifest == nil {
+		return model.SnapshotInfo{}, errors.New("write request has no manifest")
+	}
+	ret := common.FromRequest(req)
+	if err := f.Store.CheckRetention(ret); err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	doc := f.NewDoc(req)
+	doc.Full = true
+	release, err := f.Store.AcquireUnitLease(ctx, doc.UnitKey, common.Owner(f.Opts.Hostname))
+	if err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	defer release()
+
+	var prev *FileIndex
+	if docs, err := f.Store.ListDocs(ctx, model.SnapshotFilter{UnitKey: doc.UnitKey}); err != nil {
+		return model.SnapshotInfo{}, err
+	} else if len(docs) > 0 {
+		if prev, err = f.loadIndex(ctx, docs[len(docs)-1]); err != nil {
+			prev = nil // fall back to re-uploading changed files
+		}
+	}
+	s := &syncer{f: f, ctx: ctx, unitKey: doc.UnitKey, prev: prev, ret: ret, locked: !ret.Until.IsZero(), progress: req.Progress}
+	mutable := !s.locked && !req.LegalHold
+	idx := &FileIndex{FormatVersion: 1, Parts: map[string]map[string]FileEntry{}}
+	for _, p := range []struct{ part, dir string }{
+		{partRepo, model.WorkspaceRepoDir}, {partWiki, model.WorkspaceWikiDir}, {partLFS, model.WorkspaceLFSDir},
+	} {
+		entries, err := s.syncDir(p.part, filepath.Join(req.Workspace, p.dir), mutable)
+		if err != nil {
+			return model.SnapshotInfo{}, fmt.Errorf("mirroring %s: %w", p.part, err)
+		}
+		if len(entries) > 0 {
+			idx.Parts[p.part] = entries
+		}
+		for _, e := range entries {
+			doc.Size += e.Stored
+		}
+	}
+	prefix := common.SnapshotPrefix(doc.UnitKey, doc.ID)
+	ext := format.CodecExt(f.Store.Sealer.Codec())
+	ref, err := f.Store.PutSealed(ctx, objFiles, prefix+objFiles+ext, ret, func(w io.Writer) error {
+		return json.NewEncoder(w).Encode(idx)
+	})
+	if err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	doc.Objects = append(doc.Objects, ref)
+	ref, err = f.Store.PutSealed(ctx, objMetadata, prefix+objMetadata+ext, ret, func(w io.Writer) error {
+		return common.WriteMetadataTar(w, req.Workspace)
+	})
+	if err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	doc.Objects = append(doc.Objects, ref)
+	doc.Size += ref.Size
+	if err := f.Store.SaveManifest(ctx, doc, req.Manifest, ret); err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	if err := f.Store.CommitDoc(ctx, doc, ret); err != nil {
+		return model.SnapshotInfo{}, err
+	}
+	info := f.Store.Info(doc)
+	info.Refs = req.Manifest.Refs
+	if info.Unit.Repo == nil {
+		info.Unit = req.Manifest.Unit
+	}
+	return info, nil
+}
+
+func (f *Format) download(ctx context.Context, e FileEntry, dst string) error {
+	ref := common.ObjectRef{Key: e.Key, Size: e.Stored, SHA256: e.StoredSHA, Codec: e.Codec}
+	if err := f.files.DownloadTo(ctx, ref, dst); err != nil {
+		return err
+	}
+	if e.SHA256 != "" {
+		sum, _, err := hashFile(dst)
+		if err != nil {
+			return err
+		}
+		if sum != e.SHA256 {
+			return fmt.Errorf("%s: %w", e.Key, common.ErrChecksum)
+		}
+	}
+	return nil
+}
+
+// Materialize implements format.Format.
+func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds model.ArtifactSet) error {
+	doc, err := f.Store.LoadDoc(ctx, id)
+	if err != nil {
+		return err
+	}
+	m, err := f.Store.LoadManifest(ctx, doc)
+	if err != nil {
+		return err
+	}
+	idx, err := f.loadIndex(ctx, doc)
+	if err != nil {
+		return err
+	}
+	if err := common.PrepareTarget(dir); err != nil {
+		return err
+	}
+	k := common.NewKinds(kinds)
+	restoreRepo := func(part, sub string, refs map[string]string, head string) error {
+		files := idx.Parts[part]
+		if len(files) == 0 && len(refs) == 0 && (part != partRepo || m.Unit.Type != model.UnitRepo) {
+			return nil
+		}
+		repoDir := filepath.Join(dir, sub)
+		if err := f.git.InitBare(ctx, repoDir, m.GitObjectFormat); err != nil {
+			return err
+		}
+		rels := make([]string, 0, len(files))
+		for rel := range files {
+			if strings.HasPrefix(rel, "objects/") {
+				rels = append(rels, rel)
+			}
+		}
+		sort.Strings(rels)
+		for _, rel := range rels {
+			if _, err := common.SafeRel(rel); err != nil {
+				return err
+			}
+			if err := f.download(ctx, files[rel], filepath.Join(repoDir, filepath.FromSlash(rel))); err != nil {
+				return err
+			}
+		}
+		want := make([]gitx.Ref, 0, len(refs))
+		for name, target := range refs {
+			if kinds != nil && !kinds[model.ArtifactPullRefs] && strings.HasPrefix(name, "refs/pull/") {
+				continue
+			}
+			want = append(want, gitx.Ref{Name: name, Target: target})
+		}
+		sort.Slice(want, func(i, j int) bool { return want[i].Name < want[j].Name })
+		if err := f.git.UpdateRefs(ctx, repoDir, want, true); err != nil {
+			return fmt.Errorf("restoring refs: %w", err)
+		}
+		if head != "" {
+			return f.git.SetHead(ctx, repoDir, head)
+		}
+		return nil
+	}
+	if k.Git() {
+		if err := restoreRepo(partRepo, model.WorkspaceRepoDir, m.Refs, m.HeadRef); err != nil {
+			return err
+		}
+	}
+	if k.Wiki() {
+		if err := restoreRepo(partWiki, model.WorkspaceWikiDir, m.WikiRefs, ""); err != nil {
+			return err
+		}
+	}
+	if k.LFS() {
+		for rel, e := range idx.Parts[partLFS] {
+			if _, err := common.SafeRel(rel); err != nil {
+				return err
+			}
+			if err := f.download(ctx, e, filepath.Join(dir, model.WorkspaceLFSDir, filepath.FromSlash(rel))); err != nil {
+				return err
+			}
+		}
+	}
+	if k.Metadata() {
+		if ref, ok := doc.Object(objMetadata); ok {
+			rc, err := f.Store.Open(ctx, ref)
+			if err != nil {
+				return err
+			}
+			err = common.Extract(rc, dir, nil)
+			if err == nil {
+				_, err = io.Copy(io.Discard, rc)
+			}
+			rc.Close()
+			if err != nil {
+				return fmt.Errorf("extracting metadata: %w", err)
+			}
+		}
+	}
+	return model.WriteManifest(dir, m)
+}
+
+// Delete implements format.Format. Shared mirror files are reclaimed by a
+// full Maintenance run.
+func (f *Format) Delete(ctx context.Context, id string) error {
+	doc, err := f.Store.LoadDoc(ctx, id)
+	if err != nil {
+		return err
+	}
+	return f.Store.DeleteDoc(ctx, doc)
+}
+
+// Verify implements format.Format.
+func (f *Format) Verify(ctx context.Context, opts format.VerifyOptions) (*format.VerifyReport, error) {
+	start := time.Now()
+	rep := &format.VerifyReport{}
+	docs, err := f.Store.ListDocs(ctx, opts.Filter)
+	if err != nil {
+		return nil, err
+	}
+	checked := map[string]bool{}
+	for _, d := range docs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		rep.Snapshots++
+		objs := append([]common.ObjectRef(nil), d.Objects...)
+		if d.ManifestObject != nil {
+			objs = append(objs, *d.ManifestObject)
+		}
+		for _, o := range objs {
+			rep.Objects++
+			if st, err := f.Store.B.Stat(ctx, o.Key); err != nil {
+				rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: object %s: %v", d.ID, o.Key, err))
+				continue
+			} else if st.Size != o.Size {
+				rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: object %s has size %d, expected %d", d.ID, o.Key, st.Size, o.Size))
+				continue
+			}
+			if common.Sampled(o.Key, opts.ReadDataPercent) {
+				n, err := f.Store.VerifyObject(ctx, o)
+				rep.BytesRead += n
+				if err != nil {
+					rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: object %s: %v", d.ID, o.Key, err))
+				}
+			}
+		}
+		idx, err := f.loadIndex(ctx, d)
+		if err != nil {
+			rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: %v", d.ID, err))
+			continue
+		}
+		for _, part := range idx.Parts {
+			for _, e := range part {
+				if checked[e.Key] {
+					continue
+				}
+				checked[e.Key] = true
+				rep.Objects++
+				st, err := f.Store.B.Stat(ctx, e.Key)
+				if err != nil {
+					rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: mirror file %s: %v", d.ID, e.Key, err))
+					continue
+				}
+				if e.Stored > 0 && st.Size != e.Stored {
+					rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: mirror file %s has size %d, expected %d", d.ID, e.Key, st.Size, e.Stored))
+					continue
+				}
+				if common.Sampled(e.Key, opts.ReadDataPercent) {
+					n, err := f.verifyFile(ctx, e)
+					rep.BytesRead += n
+					if err != nil {
+						rep.Errors = append(rep.Errors, fmt.Sprintf("snapshot %s: mirror file %s: %v", d.ID, e.Key, err))
+					}
+				}
+			}
+		}
+	}
+	rep.DurationSec = time.Since(start).Seconds()
+	return rep, nil
+}
+
+func (f *Format) verifyFile(ctx context.Context, e FileEntry) (int64, error) {
+	ref := common.ObjectRef{Key: e.Key, Size: e.Stored, SHA256: e.StoredSHA, Codec: e.Codec}
+	rc, err := f.files.Open(ctx, ref)
+	if err != nil {
+		return 0, err
+	}
+	defer rc.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, rc)
+	if err != nil {
+		return n, err
+	}
+	if e.SHA256 != "" && hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
+		return n, common.ErrChecksum
+	}
+	return n, nil
+}
+
+// Maintenance implements format.Format. A full run deletes mirror files no
+// longer referenced by any snapshot (older than 24h, so files uploaded by a
+// write still in progress are kept) and leftovers of interrupted writes.
+func (f *Format) Maintenance(ctx context.Context, full bool) error {
+	if !full {
+		return nil
+	}
+	if _, err := common.CleanupOrphans(ctx, f.Store, 24*time.Hour); err != nil {
+		return err
+	}
+	docs, err := f.Store.ListDocs(ctx, model.SnapshotFilter{})
+	if err != nil {
+		return err
+	}
+	referenced := map[string]bool{}
+	units := map[string]bool{}
+	// Units with an unreadable snapshot index are not swept at all: their
+	// references are unknown, so deleting anything could break a restore.
+	unsafe := map[string]bool{}
+	for _, d := range docs {
+		units[d.UnitKey] = true
+		idx, err := f.loadIndex(ctx, d)
+		if err != nil {
+			unsafe[d.UnitKey] = true
+			continue
+		}
+		for _, part := range idx.Parts {
+			for _, e := range part {
+				referenced[e.Key] = true
+			}
+		}
+	}
+	cutoff := time.Now().Add(-24 * time.Hour)
+	var garbage []string
+	err = f.Store.B.List(ctx, common.UnitsPrefix, func(oi storage.ObjectInfo) error {
+		if !strings.Contains(oi.Key, "/mirror/") || referenced[oi.Key] || oi.ModTime.After(cutoff) {
+			return nil
+		}
+		garbage = append(garbage, oi.Key)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, k := range garbage {
+		// Mutable browsable files of units that still have snapshots are kept.
+		unitKey := strings.TrimPrefix(k[:strings.Index(k, "/mirror/")], common.UnitsPrefix)
+		rel := k[strings.Index(k, "/mirror/")+len("/mirror/"):]
+		if unsafe[unitKey] {
+			continue
+		}
+		if units[unitKey] && strings.HasPrefix(rel, partRepo+"/") && !immutablePath.MatchString(strings.TrimPrefix(rel, partRepo+"/")) {
+			continue
+		}
+		if err := f.Store.B.Delete(ctx, k); err != nil && !errors.Is(err, storage.ErrImmutable) {
+			return fmt.Errorf("deleting %s: %w", k, err)
+		}
+	}
+	return nil
+}
+
+var _ format.Format = (*Format)(nil)

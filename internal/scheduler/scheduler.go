@@ -138,7 +138,7 @@ func (s *Scheduler) fire(name string, e *entry, job Job) {
 			s.mu.Unlock()
 		}()
 		if e.jitter > 0 {
-			d := time.Duration(rand.Int64N(int64(e.jitter)))
+			d := time.Duration(rand.Int64N(int64(e.jitter))) //nolint:gosec // schedule jitter, not security-sensitive
 			select {
 			case <-time.After(d):
 			case <-s.ctx.Done():

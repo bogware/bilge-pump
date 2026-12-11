@@ -73,12 +73,12 @@ func NewAgeWrapper(recipients []string, identities string) (*AgeWrapper, error) 
 	}
 	w := &AgeWrapper{}
 	for _, r := range recipients {
-		rec, err := age.ParseX25519Recipient(strings.TrimSpace(r))
+		rec, key, err := parseRecipient(strings.TrimSpace(r))
 		if err != nil {
 			return nil, fmt.Errorf("invalid age recipient %q: %w", r, err)
 		}
 		w.recipients = append(w.recipients, rec)
-		w.keys = append(w.keys, rec.String())
+		w.keys = append(w.keys, key)
 	}
 	sort.Strings(w.keys)
 	if strings.TrimSpace(identities) != "" {
@@ -134,4 +134,17 @@ func ageOpen(ct []byte, ids ...age.Identity) ([]byte, error) {
 		return nil, err
 	}
 	return io.ReadAll(r)
+}
+
+// parseRecipient accepts post-quantum hybrid recipients (age1pq1...) and,
+// for compatibility with existing escrow keys, classic X25519 recipients.
+func parseRecipient(s string) (age.Recipient, string, error) {
+	if h, err := age.ParseHybridRecipient(s); err == nil {
+		return h, h.String(), nil
+	}
+	x, err := age.ParseX25519Recipient(s) //nolint:staticcheck // classic escrow keys are still accepted; new keyring identities are post-quantum
+	if err != nil {
+		return nil, "", err
+	}
+	return x, x.String(), nil
 }

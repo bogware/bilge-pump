@@ -16,6 +16,10 @@ var ErrUnsupported = errors.New("operation not supported by this git engine")
 // ErrEmptyRepository is returned when the remote has no refs.
 var ErrEmptyRepository = errors.New("remote repository is empty")
 
+// ErrEmptyBundle is returned by BundleCreate when there is nothing to bundle
+// (no refs, or every ref is already contained in the basis).
+var ErrEmptyBundle = errors.New("nothing to bundle")
+
 // Credentials authenticate git operations. Exactly one mechanism is used:
 // HTTP basic (Username/Password), HTTP bearer (Bearer), or SSH key.
 type Credentials struct {
@@ -132,6 +136,9 @@ type Engine interface {
 	LFSFetchAll(ctx context.Context, dir, url, lfsDir string, creds Credentials) (LFSStats, error)
 	// LFSPushAll uploads all LFS objects from lfsDir to url.
 	LFSPushAll(ctx context.Context, dir, url, lfsDir string, creds Credentials) error
+	// LFSCheckout populates LFS files in a working tree created by Checkout
+	// using objects already present in lfsDir (no network access).
+	LFSCheckout(ctx context.Context, worktree, lfsDir string) error
 
 	// CatFile streams the contents of path at rev.
 	CatFile(ctx context.Context, dir, rev, path string, w io.Writer) error

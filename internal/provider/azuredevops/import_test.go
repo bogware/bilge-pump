@@ -1,0 +1,224 @@
+package azuredevops
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/provider"
+)
+
+// writeWorkspace builds a materialized workspace with metadata files.
+func writeWorkspace(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		p := filepath.Join(dir, "metadata", filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func workItemsWorkspace(t *testing.T) string {
+	wi10 := `{"workItem":{"id":10,"rev":3,"fields":{"System.WorkItemType":"Epic","System.Title":"Parent","System.State":"Active","System.TeamProject":"Legacy","System.AreaPath":"Legacy\\Team A","System.IterationPath":"Legacy","System.CreatedBy":{"displayName":"Octo User","uniqueName":"octo-user@example.com"},"System.CreatedDate":"2024-01-02T03:04:05Z","System.AssignedTo":{"displayName":"Octo User","uniqueName":"octo-user@example.com"}},"relations":[{"rel":"System.LinkTypes.Hierarchy-Forward","url":"https://dev.azure.com/legacy/_apis/wit/workItems/11"},{"rel":"Hyperlink","url":"https://example.com/spec"}]}}`
+	wi11 := `{"workItem":{"id":11,"rev":1,"fields":{"System.WorkItemType":"Task","System.Title":"Child","System.AreaPath":"Legacy","System.IterationPath":"Legacy"},"relations":[{"rel":"System.LinkTypes.Hierarchy-Reverse","url":"https://dev.azure.com/legacy/_apis/wit/workItems/10"},{"rel":"System.LinkTypes.Related","url":"https://dev.azure.com/legacy/_apis/wit/workItems/999"},{"rel":"AttachedFile","url":"https://dev.azure.com/legacy/_apis/wit/attachments/g1"}]},"attachments":[{"url":"https://dev.azure.com/legacy/_apis/wit/attachments/g1","name":"log.txt","path":"metadata/attachments/work-items/11/g1-log.txt"}]}`
+	dir := writeWorkspace(t, map[string]string{
+		"work_items.jsonl":                     wi11 + "\n" + wi10 + "\n",
+		"work_item_comments.jsonl":             `{"workItemId":10,"text":"first!","createdBy":{"displayName":"Octo User","uniqueName":"octo-user@example.com"},"createdDate":"2024-01-03T00:00:00Z"}` + "\n",
+		"attachments/work-items/11/g1-log.txt": "log contents",
+	})
+	return dir
+}
+
+func TestImportWorkItemsRemapsRelations(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	var mu sync.Mutex
+	next := 100
+	created := map[string]int{} // title -> new id
+	var createBodies []string
+	f.on("POST", `/contoso/Fabrikam/_apis/wit/workitems/\$(\w+)`, func(w http.ResponseWriter, r *http.Request, m []string, body []byte) {
+		if r.Header.Get("Content-Type") != "application/json-patch+json" {
+			t.Errorf("content type = %s", r.Header.Get("Content-Type"))
+		}
+		if r.URL.Query().Get("bypassRules") != "true" {
+			t.Errorf("bypassRules not requested")
+		}
+		var ops []patchOp
+		_ = json.Unmarshal(body, &ops)
+		mu.Lock()
+		defer mu.Unlock()
+		createBodies = append(createBodies, string(body))
+		id := next
+		next++
+		for _, op := range ops {
+			if op.Path == "/fields/System.Title" {
+				created[op.Value.(string)] = id
+			}
+		}
+		writeJSON(w, map[string]any{"id": id})
+	})
+	f.on("POST", `/contoso/Fabrikam/_apis/wit/classificationnodes/.*`, func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
+		writeJSON(w, map[string]any{"id": 1})
+	})
+	f.json("POST", "/contoso/Fabrikam/_apis/wit/attachments", map[string]any{"id": "new-att", "url": f.srv.URL + "/contoso/_apis/wit/attachments/new-att"})
+	f.json("POST", `/contoso/Fabrikam/_apis/wit/workItems/\d+/comments`, map[string]any{"id": 1})
+	var patches []string
+	f.on("PATCH", `/contoso/_apis/wit/workitems/(\d+)`, func(w http.ResponseWriter, _ *http.Request, m []string, body []byte) {
+		mu.Lock()
+		patches = append(patches, m[1]+":"+string(body))
+		mu.Unlock()
+		writeJSON(w, map[string]any{"id": m[1]})
+	})
+
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	dir := workItemsWorkspace(t)
+	target := model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}
+	opts := provider.ImportOptions{Attribution: true, SourceUnit: model.Unit{Type: model.UnitOrg, Owner: "legacy/Legacy"}, UserMap: map[string]string{"octo-user@example.com": "example-user@example.com"}}
+	rep, err := p.Import(context.Background(), target, model.NewArtifactSet(model.ArtifactWorkItems, model.ArtifactAttachments), provider.NewWorkspaceReader(dir), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Created[model.ArtifactWorkItems] != 2 || rep.Created[model.ArtifactAttachments] != 1 {
+		t.Fatalf("report = %+v", rep)
+	}
+	if created["Parent"] != 100 || created["Child"] != 101 {
+		t.Fatalf("creation order/ids = %v", created)
+	}
+	all := strings.Join(createBodies, "\n")
+	for _, want := range []string{`Fabrikam\\Team A`, "example-user@example.com", "Restored by bilge-pump", "new-att", "https://example.com/spec"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("create bodies missing %q:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "System.TeamProject") || strings.Contains(all, "Legacy\\\\") {
+		t.Errorf("source project leaked into create bodies:\n%s", all)
+	}
+	// Exactly one hierarchy link (reciprocal pair deduplicated), from the new parent to the new child.
+	if len(patches) != 1 || !strings.HasPrefix(patches[0], "100:") || !strings.Contains(patches[0], "Hierarchy-Forward") || !strings.Contains(patches[0], "/_apis/wit/workItems/101") {
+		t.Fatalf("patches = %v", patches)
+	}
+	if f.count("POST /contoso/Fabrikam/_apis/wit/workItems/100/comments") != 1 {
+		t.Fatalf("comment not restored: %v", f.mutations())
+	}
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "999") {
+		t.Errorf("expected warning about unrestored link target, got %v", rep.Warnings)
+	}
+	if !strings.Contains(fmt.Sprint(f.mutations()), "classificationnodes/Areas") {
+		t.Errorf("area path not created: %v", f.mutations())
+	}
+}
+
+func TestImportDryRunMakesNoMutations(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	dir := workItemsWorkspace(t)
+	vg := `{"name":"Prod","variables":{"A":{"value":"1"},"B":{"isSecret":true}}}`
+	if err := os.WriteFile(filepath.Join(dir, "metadata", "variable_groups.jsonl"), []byte(vg+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opts := provider.ImportOptions{DryRun: true, Attribution: true, SourceUnit: model.Unit{Owner: "legacy/Legacy"}}
+	kinds := model.NewArtifactSet(model.ArtifactWorkItems, model.ArtifactAttachments, model.ArtifactVariables, model.ArtifactSecrets, model.ArtifactBoards)
+	rep, err := p.Import(context.Background(), model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, kinds, provider.NewWorkspaceReader(dir), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := f.mutations(); len(m) != 0 {
+		t.Fatalf("dry run made mutating calls: %v", m)
+	}
+	if rep.Created[model.ArtifactWorkItems] != 2 || rep.Created[model.ArtifactVariables] != 1 || len(rep.PlaceholderSecrets) != 1 {
+		t.Fatalf("report = %+v", rep)
+	}
+}
+
+func TestVariableGroupImportUsesPlaceholders(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	var body string
+	f.on("POST", "/contoso/_apis/distributedtask/variablegroups", func(w http.ResponseWriter, _ *http.Request, _ []string, b []byte) {
+		body = string(b)
+		writeJSON(w, map[string]any{"id": 1})
+	})
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	dir := writeWorkspace(t, map[string]string{"variable_groups.jsonl": `{"name":"Prod","variables":{"DB_PASS":{"isSecret":true}}}` + "\n"})
+	rep, err := p.Import(context.Background(), model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactVariables, model.ArtifactSecrets), provider.NewWorkspaceReader(dir), provider.ImportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, model.SecretPlaceholder("DB_PASS")) || !strings.Contains(body, `"p-fab"`) {
+		t.Fatalf("body = %s", body)
+	}
+	if len(rep.PlaceholderSecrets) != 1 || rep.PlaceholderSecrets[0] != "variable group Prod: DB_PASS" {
+		t.Fatalf("placeholders = %v", rep.PlaceholderSecrets)
+	}
+}
+
+func TestEnsureRepoAndDeleteRepo(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	exists := map[string]bool{}
+	f.on("GET", `/contoso/Fabrikam/_apis/git/repositories/([^/]+)`, func(w http.ResponseWriter, _ *http.Request, m []string, _ []byte) {
+		if !exists[m[1]] {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		writeJSON(w, map[string]any{"id": "id-" + m[1], "name": m[1], "remoteUrl": "https://example.com/" + m[1]})
+	})
+	f.on("POST", "/contoso/Fabrikam/_apis/git/repositories", func(w http.ResponseWriter, _ *http.Request, _ []string, b []byte) {
+		var req struct{ Name string }
+		_ = json.Unmarshal(b, &req)
+		exists[req.Name] = true
+		writeJSON(w, map[string]any{"id": "id-" + req.Name, "name": req.Name, "remoteUrl": "https://example.com/" + req.Name})
+	})
+	f.on("DELETE", `/contoso/Fabrikam/_apis/git/(repositories|recycleBin/repositories)/.*`, func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	ctx := context.Background()
+
+	if _, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets"}, nil); err == nil {
+		t.Fatal("expected error when creation is not allowed")
+	}
+	u, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets-bilge-drill-1", Create: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Repo.CloneURL != "https://example.com/widgets-bilge-drill-1" || u.Repo.Extra[extraRepoID] != "id-widgets-bilge-drill-1" {
+		t.Fatalf("unit = %+v", u.Repo)
+	}
+	if err := p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "widgets"}); err == nil || !strings.Contains(err.Error(), "refusing") {
+		t.Fatalf("safety rail not enforced: %v", err)
+	}
+	if f.count("DELETE") != 0 {
+		t.Fatal("DELETE issued for a non-drill repository")
+	}
+	if err := p.DeleteRepo(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if f.count("DELETE /contoso/Fabrikam/_apis/git/repositories/id-widgets-bilge-drill-1") != 1 {
+		t.Fatalf("calls = %v", f.mutations())
+	}
+}
+
+func TestEnsureRepoMissingProject(t *testing.T) {
+	f := newFake(t)
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	_, err := p.EnsureRepo(context.Background(), provider.RepoTarget{Owner: "contoso/Nope", Name: "x", Create: true}, nil)
+	if err == nil || !strings.Contains(err.Error(), "create it in Azure DevOps first") {
+		t.Fatalf("err = %v", err)
+	}
+}

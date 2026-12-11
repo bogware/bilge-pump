@@ -42,9 +42,20 @@ func NewWorkspaceWriter(workspace string) (*WorkspaceWriter, error) {
 	return &WorkspaceWriter{root: workspace, entries: map[string]*model.ArtifactEntry{}}, nil
 }
 
+// safeName validates a workspace-relative name. Absolute paths, drive
+// letters and ".." segments are rejected rather than silently clamped.
 func safeName(name string) (string, error) {
-	clean := path.Clean("/" + strings.ReplaceAll(name, "\\", "/"))[1:]
-	if clean == "" || clean == "." || strings.HasPrefix(clean, "..") {
+	n := strings.ReplaceAll(name, "\\", "/")
+	if n == "" || strings.HasPrefix(n, "/") || strings.Contains(n, ":") {
+		return "", fmt.Errorf("invalid metadata name %q", name)
+	}
+	for _, seg := range strings.Split(n, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("invalid metadata name %q: parent directory references are not allowed", name)
+		}
+	}
+	clean := path.Clean(n)
+	if clean == "." {
 		return "", fmt.Errorf("invalid metadata name %q", name)
 	}
 	return clean, nil
@@ -72,7 +83,7 @@ type hashWriter struct {
 
 func (h *hashWriter) Write(p []byte) (int, error) {
 	n, err := h.w.Write(p)
-	h.h.Write(p[:n])
+	_, _ = h.h.Write(p[:n]) // hash.Hash.Write never returns an error
 	h.n += int64(n)
 	return n, err
 }

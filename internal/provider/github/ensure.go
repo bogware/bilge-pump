@@ -1,0 +1,167 @@
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/provider"
+)
+
+// EnsureRepo implements provider.Provider. source may be nil (git-remote
+// replica creation), in which case a private repository with no description
+// is created. Gist sources create a new gist with a placeholder file whose
+// history the engine then replaces with a forced push.
+func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, source *model.UnitManifest) (model.Unit, error) {
+	if source != nil && source.Unit.Type == model.UnitGist {
+		return p.ensureGist(ctx, target, source)
+	}
+	if target.Owner == "" || target.Name == "" {
+		return model.Unit{}, errors.New("github: restore target needs owner and name")
+	}
+	a, err := p.auth.forOwner(ctx, target.Owner)
+	if err != nil {
+		return model.Unit{}, err
+	}
+	var raw json.RawMessage
+	ok, err := a.exists(ctx, esc("repos", target.Owner, target.Name), &raw)
+	if err != nil {
+		return model.Unit{}, fmt.Errorf("checking %s/%s: %w", target.Owner, target.Name, err)
+	}
+	if ok {
+		o, err := decodeObj(raw)
+		if err != nil {
+			return model.Unit{}, err
+		}
+		if !target.AllowExisting {
+			empty, err := p.repoEmpty(ctx, a, target.Owner, target.Name)
+			if err != nil {
+				return model.Unit{}, err
+			}
+			if !empty {
+				return model.Unit{}, fmt.Errorf("github: repository %s/%s already exists and is not empty (use --allow-existing to restore into it)", target.Owner, target.Name)
+			}
+		}
+		return p.repoUnit(o), nil
+	}
+	if !target.Create {
+		return model.Unit{}, fmt.Errorf("github: repository %s/%s does not exist (enable creation to create it)", target.Owner, target.Name)
+	}
+
+	body := map[string]any{"name": target.Name, "auto_init": false}
+	vis := target.Visibility
+	var info *model.RepoInfo
+	if source != nil {
+		info = source.Unit.Repo
+	}
+	if info != nil {
+		if vis == "" {
+			vis = info.Visibility
+		}
+		body["description"] = info.Description
+		if hp := info.Extra["homepage"]; hp != "" {
+			body["homepage"] = hp
+		}
+		body["has_wiki"] = info.HasWiki || info.WikiURL != ""
+		body["is_template"] = info.Template
+		if v := info.Extra["hasIssues"]; v != "" {
+			body["has_issues"] = v == "true"
+		}
+		if v := info.Extra["hasProjects"]; v != "" {
+			body["has_projects"] = v == "true"
+		}
+		if v := info.Extra["hasDiscussions"]; v != "" {
+			body["has_discussions"] = v == "true"
+		}
+	}
+	if vis == "" {
+		vis = "private"
+	}
+	isUser, err := p.isAuthenticatedUser(ctx, a, target.Owner)
+	if err != nil {
+		return model.Unit{}, err
+	}
+	if vis == "internal" && isUser {
+		vis = "private" // internal visibility exists only for enterprise organizations
+	}
+	body["visibility"] = vis
+	body["private"] = vis != "public"
+	path := esc("orgs", target.Owner, "repos")
+	if isUser {
+		path = "user/repos"
+	}
+	var created json.RawMessage
+	if _, err := a.do(ctx, http.MethodPost, path, body, &created); err != nil {
+		return model.Unit{}, fmt.Errorf("creating %s/%s: %w", target.Owner, target.Name, err)
+	}
+	o, err := decodeObj(created)
+	if err != nil {
+		return model.Unit{}, err
+	}
+	return p.repoUnit(o), nil
+}
+
+func (p *Provider) repoEmpty(ctx context.Context, a *api, owner, name string) (bool, error) {
+	var branches []json.RawMessage
+	_, err := a.get(ctx, withQuery(esc("repos", owner, name, "branches"), "per_page", "1"), &branches)
+	if err != nil {
+		// 409 "Git Repository is empty".
+		if statusOf(err) == http.StatusConflict {
+			return true, nil
+		}
+		return false, err
+	}
+	return len(branches) == 0, nil
+}
+
+func (p *Provider) isAuthenticatedUser(ctx context.Context, a *api, owner string) (bool, error) {
+	if p.auth.method == authApp {
+		// Apps cannot create repositories for users; owners are organizations.
+		return false, nil
+	}
+	var me struct {
+		Login string `json:"login"`
+	}
+	if _, err := a.get(ctx, "user", &me); err != nil {
+		return false, fmt.Errorf("identifying authenticated user: %w", err)
+	}
+	return strings.EqualFold(me.Login, owner), nil
+}
+
+func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, source *model.UnitManifest) (model.Unit, error) {
+	if p.auth.method == authApp {
+		return model.Unit{}, errors.New("github: gists cannot be created with GitHub App authentication; use a token")
+	}
+	a := p.auth.tokAPI
+	public := source.Unit.Repo != nil && source.Unit.Repo.Visibility == "public"
+	if target.Visibility != "" {
+		public = target.Visibility == "public"
+	}
+	desc := ""
+	if source.Unit.Repo != nil {
+		desc = source.Unit.Repo.Description
+	}
+	body := map[string]any{
+		"description": desc,
+		"public":      public,
+		"files":       map[string]any{"bilge-restore-placeholder.md": map[string]any{"content": "Restoring gist history with bilge…"}},
+	}
+	var created json.RawMessage
+	if _, err := a.do(ctx, http.MethodPost, "gists", body, &created); err != nil {
+		return model.Unit{}, fmt.Errorf("creating gist: %w", err)
+	}
+	o, err := decodeObj(created)
+	if err != nil {
+		return model.Unit{}, err
+	}
+	u := p.gistUnit(o)
+	// The gist starts with a placeholder commit: its history must be
+	// replaced, so pushes use the push URL with force.
+	u.Repo.CloneURL = str(o, "git_push_url")
+	u.Repo.Extra["requiresForcePush"] = "true"
+	return u, nil
+}

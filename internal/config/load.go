@@ -92,6 +92,9 @@ func Parse(data []byte, enc Encoding) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if jsonDoc, err = normalizeAliases(jsonDoc); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(jsonDoc))
 	dec.DisallowUnknownFields()
 	var cfg Config
@@ -197,4 +200,44 @@ func ExpandEnv(s string, lookup func(string) (string, bool)) (string, error) {
 		return "", fmt.Errorf("config references unset environment variables: %s", strings.Join(missing, ", "))
 	}
 	return b.String(), nil
+}
+
+// normalizeAliases rewrites deprecated or ambiguous keys before strict
+// decoding. Currently: notifications[].on (and the boolean key "true" that a
+// YAML 1.1 parser produces for a bare `on:`) become "events".
+func normalizeAliases(doc []byte) ([]byte, error) {
+	var root map[string]json.RawMessage
+	if json.Unmarshal(doc, &root) != nil {
+		return doc, nil //nolint:nilerr // the strict decoder reports the real problem
+	}
+	raw, ok := root["notifications"]
+	if !ok {
+		return doc, nil
+	}
+	var items []map[string]json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		return doc, nil //nolint:nilerr // the strict decoder reports the real problem
+	}
+	changed := false
+	for _, it := range items {
+		for _, alias := range []string{"on", "true"} {
+			if v, ok := it[alias]; ok {
+				if _, dup := it["events"]; dup {
+					return nil, fmt.Errorf("notification has both %q and \"events\"; use \"events\"", alias)
+				}
+				it["events"] = v
+				delete(it, alias)
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return doc, nil
+	}
+	nb, err := json.Marshal(items)
+	if err != nil {
+		return nil, err
+	}
+	root["notifications"] = nb
+	return json.Marshal(root)
 }

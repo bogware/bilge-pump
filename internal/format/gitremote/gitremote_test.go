@@ -1,0 +1,135 @@
+package gitremote_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/format/gitremote"
+	"github.com/bogware/bilge-pump/internal/format/internal/formattest"
+	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/storage"
+)
+
+func TestGitRemoteReplica(t *testing.T) {
+	ctx := context.Background()
+	fx := formattest.NewFixture(t)
+	head := fx.Run("rev-parse", "HEAD")
+	fx.Run("update-ref", "refs/pull/3/head", head)
+	fx.Run("tag", "v1")
+
+	targetRoot := t.TempDir()
+	tmpl := "file:///" + strings.TrimPrefix(filepath.ToSlash(targetRoot), "/") + "/{owner}/{name}.git"
+	created := 0
+	format.EnsureRepoHook = func(_ context.Context, _ config.Destination, u model.Unit) error {
+		p := filepath.Join(targetRoot, u.Owner, u.Name+".git")
+		if _, err := os.Stat(p); err == nil {
+			return nil
+		}
+		created++
+		return exec.Command("git", "init", "-q", "--bare", p).Run()
+	}
+	defer func() { format.EnsureRepoHook = nil }()
+
+	opts := formattest.Options(t, gitremote.Kind, nil, nil, fx.Git)
+	opts.Destination.GitRemote = &config.GitRemote{URLTemplate: tmpl, CreateWith: "example-target", IncludePullRefs: true}
+	fm, err := format.Open(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fm.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c1 := fx.Capture(map[string]string{"issues.jsonl": "{}\n"}, nil)
+	info, err := fm.Write(ctx, fx.Request(c1, time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created != 1 {
+		t.Fatalf("hook called %d times", created)
+	}
+	target := filepath.Join(targetRoot, "example-org", "widgets.git")
+	out, err := exec.Command("git", "-C", target, "for-each-ref", "--format=%(refname)").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(out)
+	if !strings.Contains(got, "refs/heads/main") || !strings.Contains(got, "refs/tags/v1") || !strings.Contains(got, "refs/bilge/pull/3/head") || strings.Contains(got, "refs/pull/3/head\n") {
+		t.Fatalf("target refs:\n%s", got)
+	}
+
+	// Branch deletion propagates (mirror semantics).
+	fx.Run("branch", "-q", "doomed")
+	if _, err := fm.Write(ctx, fx.Request(fx.Capture(nil, nil), time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	fx.Run("branch", "-q", "-D", "doomed")
+	if _, err := fm.Write(ctx, fx.Request(fx.Capture(nil, nil), time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = exec.Command("git", "-C", target, "for-each-ref", "--format=%(refname)").Output()
+	if strings.Contains(string(out), "doomed") {
+		t.Fatal("deleted branch not pruned on replica")
+	}
+
+	list, err := fm.List(ctx, model.SnapshotFilter{})
+	if err != nil || len(list) != 1 || list[0].ID != info.ID {
+		t.Fatalf("list: %v %v", list, err)
+	}
+	rep, err := fm.Verify(ctx, format.VerifyOptions{ReadDataPercent: 0})
+	if err != nil || !rep.OK() {
+		t.Fatalf("verify (ls-remote): %+v %v", rep, err)
+	}
+	rep, err = fm.Verify(ctx, format.VerifyOptions{ReadDataPercent: 100})
+	if err != nil || !rep.OK() {
+		t.Fatalf("verify (deep): %+v %v", rep, err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "restore")
+	if err := fm.Materialize(ctx, info.ID, dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	m, err := model.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Refs["refs/heads/main"] != head || len(m.Skipped) == 0 {
+		t.Fatalf("materialized manifest: %+v", m)
+	}
+
+	// Divergence on the replica is detected.
+	if err := exec.Command("git", "-C", target, "update-ref", "-d", "refs/tags/v1").Run(); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ = fm.Verify(ctx, format.VerifyOptions{})
+	if rep.OK() {
+		t.Fatal("verify did not detect replica divergence")
+	}
+
+	if err := fm.Delete(ctx, info.ID); !errors.Is(err, storage.ErrNotSupported) {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := fm.Get(ctx, "git-remote:nope"); !errors.Is(err, format.ErrSnapshotNotFound) {
+		t.Fatalf("get missing: %v", err)
+	}
+	org := *c1.Manifest
+	org.Unit.Type = model.UnitOrg
+	if _, err := fm.Write(ctx, format.WriteRequest{Workspace: fx.WS, Manifest: &org}); !errors.Is(err, storage.ErrNotSupported) {
+		t.Fatalf("org unit: %v", err)
+	}
+}
+
+func TestTargetURL(t *testing.T) {
+	u := model.Unit{Provider: "azuredevops", Host: "dev.azure.com", Owner: "contoso/fabrikam", Name: "app"}
+	got := gitremote.TargetURL("https://git.example.com/{owner_path}/{name}.git", u)
+	if got != "https://git.example.com/contoso-fabrikam/app.git" {
+		t.Fatal(got)
+	}
+}

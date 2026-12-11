@@ -11,6 +11,7 @@ regexes = [
   '''EXAMPLE[A-Z0-9]*''',
   '''example-(token|secret|passphrase)''',
   '''BILGE_PLACEHOLDER_[A-Z0-9_]+''',
+  '''-0123456789abcdef0''',  # AWS documentation placeholder resource IDs
 ]
 paths = [
   '''go\.sum''',

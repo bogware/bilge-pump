@@ -1,0 +1,301 @@
+// Package kopia implements bilge's default backup format on top of a Kopia
+// repository (https://kopia.io), used as a Go library.
+//
+// # Layout
+//
+// Kopia blobs live under "<destination prefix>/kopia/". The destination
+// prefix also holds bilge's keyring at "<prefix>/bilge/keyring.json", which
+// the engine manages. Every unit is a kopia snapshot source
+// {host: "bilge", user: "bilge", path: "/<unit key>"}; a snapshot's kopia
+// manifest ID is the bilge snapshot ID. A compact JSON summary (unit, refs,
+// artifact counts, tags) is stored in the manifest description so snapshots
+// can be listed without reading content, and the repository remains readable
+// with the stock kopia CLI.
+//
+// # Encryption
+//
+// Kopia always encrypts. With bilge encryption enabled the repository
+// password is derived from the destination keyring
+// (keyring.DerivedSecret("kopia-repository")). With `encryption: none` the
+// password is the public constant UnencryptedPassword, which means the data
+// is effectively unencrypted: anyone with storage access can read it.
+//
+// # Immutability
+//
+// When the destination's immutability mode is governance or compliance,
+// kopia blob retention (S3 Object Lock; Azure version-level immutability, which
+// kopia always applies in "Locked" mode) is configured at repository creation
+// and kopia maintains rolling retention of its blobs. With
+// immutability.extendOnRetain, full maintenance extends object locks. GCS and
+// filesystem storage do not support kopia blob retention.
+//
+// Legal hold and per-snapshot retain-until are tracked logically in small
+// "bilge-snapshot-state" manifests: Delete refuses to remove snapshots that
+// are on hold or within their retain-until date (format.ErrLocked). They do
+// not add storage-level WORM locks beyond kopia's rolling blob retention.
+//
+// # Credentials
+//
+// Kopia's connection config (which contains resolved storage credentials) is
+// written to a per-process file only for as long as it takes to open the
+// repository and is removed immediately afterwards; caches persist under
+// Options.CacheDir.
+package kopia
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/kopia/kopia/repo"
+	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/content"
+	"github.com/kopia/kopia/repo/format"
+	"github.com/kopia/kopia/snapshot/policy"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	bformat "github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/redact"
+)
+
+// Kind is the format name.
+const Kind = "kopia"
+
+// UnencryptedPassword is the documented repository password used when bilge
+// encryption is disabled (`encryption: none`). Kopia always encrypts, but with
+// a public password the data is effectively unencrypted.
+const UnencryptedPassword = "bilge-pump-unencrypted-repository-v1" //nolint:gosec // G101: intentionally public, documented password for encryption: none
+
+// Kopia client identity. All bilge instances share it so that any instance
+// may run maintenance; the engine serializes maintenance per destination.
+const (
+	clientHost = "bilge"
+	clientUser = "bilge"
+)
+
+// Cache sizes for kopia's local content/metadata caches.
+const (
+	contentCacheBytes  = 512 << 20
+	metadataCacheBytes = 512 << 20
+)
+
+func init() {
+	bformat.Register(Kind, New)
+}
+
+// Format is a kopia-backed bilge format. It is safe for concurrent use.
+type Format struct {
+	opts     bformat.Options
+	dest     config.Destination
+	log      *slog.Logger
+	password string
+	policy   *policy.Tree
+
+	mu  sync.Mutex
+	rep repo.Repository
+}
+
+// New constructs the kopia format. The repository is opened lazily by Init.
+func New(_ context.Context, opts bformat.Options) (bformat.Format, error) {
+	f := &Format{opts: opts, dest: opts.Destination, log: opts.Logger}
+	if f.log == nil {
+		f.log = slog.Default()
+	}
+	f.log = f.log.With("format", Kind, "destination", f.dest.Name)
+	if opts.CacheDir == "" {
+		return nil, errors.New("kopia format: CacheDir is required")
+	}
+	pt, err := buildPolicyTree(f.dest.Compression)
+	if err != nil {
+		return nil, err
+	}
+	f.policy = pt
+	return f, nil
+}
+
+// Kind implements format.Format.
+func (f *Format) Kind() string { return Kind }
+
+func (f *Format) repoPassword() (string, error) {
+	if f.opts.Keyring != nil {
+		pw, err := f.opts.Keyring.DerivedSecret("kopia-repository")
+		if err != nil {
+			return "", fmt.Errorf("deriving kopia repository password: %w", err)
+		}
+		return pw, nil
+	}
+	if f.dest.Encrypted() {
+		return "", errors.New("destination has encryption enabled but no unlocked keyring was provided")
+	}
+	f.log.Warn("encryption is disabled for this destination: kopia data is protected only by a public password and is effectively unencrypted")
+	return UnencryptedPassword, nil
+}
+
+// Init connects to (creating if needed) the kopia repository. Idempotent.
+func (f *Format) Init(ctx context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rep != nil {
+		return nil
+	}
+	pw, err := f.repoPassword()
+	if err != nil {
+		return err
+	}
+	f.password = pw
+	redact.Register(pw)
+
+	base := filepath.Join(f.opts.CacheDir, "kopia")
+	cacheDir := filepath.Join(base, "cache")
+	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+		return fmt.Errorf("creating kopia cache dir: %w", err)
+	}
+
+	sr, err := openStorage(ctx, f.dest, f.opts.Secrets, true)
+	if err != nil {
+		return errors.New(redact.Error(err))
+	}
+	for _, w := range sr.warnings {
+		f.log.Warn(w)
+	}
+	st := sr.st
+	defer st.Close(ctx) //nolint:errcheck // storage is re-opened by repo.Open from the connection info
+
+	configFile := filepath.Join(base, "repository-"+randomSuffix()+".config")
+	// Never leave resolved credentials on disk.
+	defer removeQuietly(configFile)
+
+	connOpts := &repo.ConnectOptions{
+		ClientOptions: repo.ClientOptions{
+			Hostname:    clientHost,
+			Username:    clientUser,
+			Description: "bilge-pump destination " + f.dest.Name,
+		},
+		CachingOptions: content.CachingOptions{
+			CacheDirectory:         cacheDir,
+			ContentCacheSizeBytes:  contentCacheBytes,
+			MetadataCacheSizeBytes: metadataCacheBytes,
+		},
+	}
+
+	err = repo.Connect(ctx, configFile, st, pw, connOpts)
+	if errors.Is(err, repo.ErrRepositoryNotInitialized) {
+		if ierr := f.initialize(ctx, st, pw); ierr != nil {
+			return ierr
+		}
+		err = repo.Connect(ctx, configFile, st, pw, connOpts)
+	}
+	if err != nil {
+		return f.wrapOpenErr("connecting to kopia repository", err)
+	}
+
+	rep, err := repo.Open(ctx, configFile, pw, &repo.Options{
+		OnFatalError: func(err error) {
+			f.log.Error("kopia reported a fatal repository error", "error", redact.Error(err))
+		},
+	})
+	if err != nil {
+		return f.wrapOpenErr("opening kopia repository", err)
+	}
+	f.rep = rep
+	return nil
+}
+
+func (f *Format) wrapOpenErr(what string, err error) error {
+	if errors.Is(err, repo.ErrInvalidPassword) {
+		return fmt.Errorf("%s: the repository password does not match — the destination keyring differs from the one used to create this kopia repository, or encryption mode changed: %w", what, err)
+	}
+	return fmt.Errorf("%s: %s", what, redact.Error(err))
+}
+
+// initialize creates a new kopia repository.
+func (f *Format) initialize(ctx context.Context, st blob.Storage, pw string) error {
+	k := f.dest.Kopia
+	opt := &repo.NewRepositoryOptions{
+		BlockFormat: format.ContentFormat{
+			Hash:               k.Hash,
+			Encryption:         k.Encryption,
+			ECCOverheadPercent: k.ECCOverheadPercent,
+		},
+		ObjectFormat: format.ObjectFormat{Splitter: k.Splitter},
+	}
+	im := f.dest.Immutability
+	if im.Mode == "governance" || im.Mode == "compliance" {
+		switch f.dest.Storage.Type {
+		case "s3", "azure":
+		default:
+			return fmt.Errorf("immutability mode %s is not supported by the kopia format on %s storage (supported: s3, azure); use the bundle or archive format", im.Mode, f.dest.Storage.Type)
+		}
+		if im.Period <= 0 {
+			return errors.New("immutability.period must be set")
+		}
+		opt.RetentionMode = blob.Governance
+		if im.Mode == "compliance" {
+			opt.RetentionMode = blob.Compliance
+		}
+		opt.RetentionPeriod = im.Period.D()
+	}
+	f.log.Info("initializing new kopia repository")
+	if err := repo.Initialize(ctx, st, opt, pw); err != nil {
+		if errors.Is(err, repo.ErrAlreadyInitialized) {
+			// Another process won the race; connect to theirs.
+			return nil
+		}
+		return fmt.Errorf("initializing kopia repository: %s", redact.Error(err))
+	}
+	return nil
+}
+
+func (f *Format) repository(ctx context.Context) (repo.Repository, error) {
+	f.mu.Lock()
+	r := f.rep
+	f.mu.Unlock()
+	if r != nil {
+		return r, nil
+	}
+	if err := f.Init(ctx); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.rep, nil
+}
+
+// Close implements format.Format.
+func (f *Format) Close() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rep == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if dr, ok := f.rep.(repo.DirectRepository); ok {
+		defer removeQuietly(dr.ConfigFilename() + ".mlock")
+	}
+	err := f.rep.Close(ctx)
+	f.rep = nil
+	if err != nil {
+		return fmt.Errorf("closing kopia repository: %s", redact.Error(err))
+	}
+	return nil
+}
+
+func randomSuffix() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%d-%s", os.Getpid(), hex.EncodeToString(b[:]))
+}
+
+func removeQuietly(p string) {
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Default().Warn("could not remove temporary kopia config file", "path", p, "error", err)
+	}
+}

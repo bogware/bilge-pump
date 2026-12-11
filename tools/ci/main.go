@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -20,7 +21,7 @@ import (
 
 // Pinned tool versions (bump manually and deliberately).
 const (
-	govulncheckVersion = "v1.1.4"
+	govulncheckVersion = "v1.11.0"
 	golangciMinMajor   = "2."
 )
 
@@ -34,20 +35,24 @@ var targets map[string]target
 func init() {
 	targets = map[string]target{
 		"fmt":         {"check gofmt formatting", fmtCheck},
-		"fmt-fix":     {"apply gofmt", func() error { return run("gofmt", "-w", "-s", ".") }},
+		"fmt-fix":     {"apply gofmt", func() error { return gofmt("-w") }},
 		"tidy":        {"verify go.mod/go.sum are tidy", tidyCheck},
 		"vet":         {"go vet", func() error { return run("go", "vet", "./...") }},
 		"lint":        {"golangci-lint", lint},
 		"test":        {"unit tests (race detector when available)", test},
 		"cover":       {"unit tests with coverage report in ./coverage", cover},
 		"integration": {"integration tests against storage emulators (Docker)", integration},
-		"vuln":        {"govulncheck", func() error { return run("go", "run", "golang.org/x/vuln/cmd/govulncheck@"+govulncheckVersion, "./...") }},
-		"secrets":     {"gitleaks over working tree and git history", secrets},
-		"build":       {"build ./bin/bilge for the host platform", build},
-		"cross":       {"cross-compile all release platforms into ./dist (smoke test)", cross},
-		"docker":      {"build the container image (bilge:dev)", func() error { return run("docker", "build", "-t", "bilge:dev", "-f", "deploy/docker/Dockerfile", ".") }},
-		"schema":      {"regenerate the config JSON Schema", func() error { return run("go", "run", "./cmd/bilge", "config", "schema", "--output", "schema/bilge.schema.json") }},
-		"all":         {"fmt tidy vet lint test vuln secrets build", all},
+		"vuln": {"govulncheck", func() error {
+			return run("go", "run", "golang.org/x/vuln/cmd/govulncheck@"+govulncheckVersion, "./...")
+		}},
+		"secrets": {"gitleaks over working tree and git history", secrets},
+		"build":   {"build ./bin/bilge for the host platform", build},
+		"cross":   {"cross-compile all release platforms into ./dist (smoke test)", cross},
+		"docker":  {"build the container image (bilge:dev)", func() error { return run("docker", "build", "-t", "bilge:dev", "-f", "deploy/docker/Dockerfile", ".") }},
+		"schema": {"regenerate the config JSON Schema", func() error {
+			return run("go", "run", "./cmd/bilge", "config", "schema", "--output", "schema/bilge.schema.json")
+		}},
+		"all": {"fmt tidy vet lint test vuln secrets build", all},
 	}
 }
 
@@ -87,13 +92,13 @@ func usage() {
 }
 
 func run(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	cmd := exec.CommandContext(context.Background(), name, args...)
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()
 }
 
 func output(name string, args ...string) (string, error) {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	out, err := exec.CommandContext(context.Background(), name, args...).CombinedOutput()
 	return string(out), err
 }
 
@@ -113,9 +118,13 @@ func all() error {
 }
 
 func fmtCheck() error {
-	out, err := output("gofmt", "-l", "-s", ".")
+	dirs, err := goDirs()
 	if err != nil {
-		return fmt.Errorf("%v: %s", err, out)
+		return err
+	}
+	out, err := output("gofmt", append([]string{"-l", "-s"}, dirs...)...)
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, out)
 	}
 	if s := strings.TrimSpace(out); s != "" {
 		return fmt.Errorf("files need gofmt (run `go run ./tools/ci fmt-fix`):\n%s", s)
@@ -212,7 +221,19 @@ func secrets() error {
 	if !have("gitleaks") {
 		return errors.New("gitleaks not found; install: https://github.com/gitleaks/gitleaks#installing")
 	}
-	if err := run("gitleaks", "dir", ".", "--redact", "--no-banner", "--config", ".gitleaks.toml"); err != nil {
+	// Scan exactly what git would commit (tracked plus untracked, not
+	// ignored files), so local caches, build output and test scratch data
+	// under ignored directories are not reported.
+	stage, err := stageCommittable()
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
+	cfg, err := filepath.Abs(".gitleaks.toml")
+	if err != nil {
+		return err
+	}
+	if err := run("gitleaks", "dir", stage, "--redact", "--no-banner", "--config", cfg); err != nil {
 		return fmt.Errorf("working tree: %w", err)
 	}
 	if err := run("gitleaks", "git", ".", "--redact", "--no-banner", "--config", ".gitleaks.toml"); err != nil {
@@ -254,7 +275,7 @@ func cross() error {
 			out += ".exe"
 		}
 		fmt.Printf("  building %s\n", p)
-		cmd := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge")
+		cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge")
 		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -262,4 +283,59 @@ func cross() error {
 		}
 	}
 	return nil
+}
+
+// goDirs lists the project's package directories. Unlike walking ".", it
+// skips hidden and underscore directories such as .cache (a local module
+// cache may live there) and testdata.
+func goDirs() ([]string, error) {
+	out, err := output("go", "list", "-e", "-f", "{{.Dir}}", "./...")
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w: %s", err, out)
+	}
+	return strings.Fields(out), nil
+}
+
+func gofmt(flag string) error {
+	dirs, err := goDirs()
+	if err != nil {
+		return err
+	}
+	return run("gofmt", append([]string{flag, "-s"}, dirs...)...)
+}
+
+// stageCommittable copies every file git would commit into a temporary
+// directory and returns its path.
+func stageCommittable() (string, error) {
+	out, err := output("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return "", fmt.Errorf("git ls-files: %w: %s", err, out)
+	}
+	dir, err := os.MkdirTemp("", "bilge-secrets-")
+	if err != nil {
+		return "", err
+	}
+	for _, name := range strings.Split(out, "\x00") {
+		if name == "" {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue // deleted in the working tree
+		}
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		dst := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			_ = os.RemoveAll(dir)
+			return "", err
+		}
+	}
+	return dir, nil
 }
