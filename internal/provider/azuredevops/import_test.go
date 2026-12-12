@@ -232,3 +232,74 @@ func TestEnsureRepoMissingProject(t *testing.T) {
 		t.Fatalf("mutating requests sent: %v", w)
 	}
 }
+
+// Restored text credits people by display name: an Entra ID unique name is
+// an email address that must not spread into another organization.
+func TestCreditUser(t *testing.T) {
+	im := &importer{opts: provider.ImportOptions{UserMap: map[string]string{"mapped@example.com": "target-user@example.com"}}}
+	for _, c := range []struct{ unique, display, want string }{
+		{"octo-user@example.com", "Octo User", "Octo User"},
+		{"octo-user@example.com", "", "octo-user"},
+		{"mapped@example.com", "Mapped User", "target-user@example.com"},
+		{`CONTOSO\octo`, "", `CONTOSO\octo`},
+	} {
+		if got := im.creditUser(c.unique, c.display); got != c.want {
+			t.Errorf("creditUser(%q, %q) = %q, want %q", c.unique, c.display, got, c.want)
+		}
+	}
+}
+
+// Release stages refer to agent queues by ID, which differ per project:
+// they are mapped by name (falling back to the hosted queue).
+func TestImportReleaseDefinitionRemapsQueues(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	f.on("GET", `/contoso/Fabrikam/_apis/distributedtask/queues`, func(w http.ResponseWriter, r *http.Request, _ []string, _ []byte) {
+		ids := map[string]int{"Azure Pipelines": 42, "Self Hosted": 43}
+		if id, ok := ids[r.URL.Query().Get("queueName")]; ok {
+			writeJSON(w, map[string]any{"value": []any{map[string]any{"id": id}}})
+			return
+		}
+		writeJSON(w, map[string]any{"value": []any{}})
+	})
+	var mu sync.Mutex
+	var posted []map[string]any
+	f.on("POST", `/contoso/Fabrikam/_apis/release/definitions`, func(w http.ResponseWriter, _ *http.Request, _ []string, body []byte) {
+		var d map[string]any
+		_ = json.Unmarshal(body, &d)
+		mu.Lock()
+		posted = append(posted, d)
+		mu.Unlock()
+		writeJSON(w, map[string]any{"id": 1})
+	})
+	stage := func(name string, queue int) string {
+		return fmt.Sprintf(`{"name":%q,"deployPhases":[{"phaseType":"agentBasedDeployment","deploymentInput":{"queueId":%d}}]}`, name, queue)
+	}
+	dir := writeWorkspace(t, map[string]string{
+		"pipelines/release_definitions.jsonl": `{"id":5,"name":"Deploy","environments":[` + stage("hosted", 9) + `,` + stage("own", 7) + `,` + stage("gone", 8) + `]}` + "\n",
+		"pipelines/agent_queues.json":         `[{"id":7,"name":"Self Hosted"},{"id":8,"name":"Retired Pool"}]`,
+		"pipelines/build_definitions.jsonl":   `{"id":1,"name":"ci","queue":{"id":9,"name":"Azure Pipelines"}}` + "\n",
+	})
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	ctx, _ := ownedProjectCtx(t, p, "contoso", "Fabrikam", "p-fab")
+	rep, err := p.Import(ctx, model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactPipelines),
+		provider.NewWorkspaceReader(dir), provider.ImportOptions{SourceUnit: model.Unit{Type: model.UnitOrg, Owner: "legacy/Legacy"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(posted) != 1 {
+		t.Fatalf("release definitions posted: %d (report %+v)", len(posted), rep)
+	}
+	got := map[string]float64{}
+	for _, e := range posted[0]["environments"].([]any) {
+		em := e.(map[string]any)
+		ph := em["deployPhases"].([]any)[0].(map[string]any)
+		got[em["name"].(string)] = ph["deploymentInput"].(map[string]any)["queueId"].(float64)
+	}
+	if got["hosted"] != 42 || got["own"] != 43 || got["gone"] != 42 {
+		t.Errorf("queue IDs = %v, want hosted 42, own 43, gone 42 (fallback)", got)
+	}
+	if !strings.Contains(strings.Join(rep.ManualSteps, "\n"), `"Retired Pool"`) {
+		t.Errorf("fallback not reported: %q", rep.ManualSteps)
+	}
+}

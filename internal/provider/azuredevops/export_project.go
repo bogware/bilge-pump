@@ -33,6 +33,7 @@ const workItemBatchSize = 200
 //	pipelines/build_definitions.jsonl all build definitions (secrets removed)
 //	pipelines/release_definitions.jsonl classic release definitions (secrets removed)
 //	pipelines/task_groups.json, pipelines/environments.jsonl, pipelines/deployment_groups.json
+//	pipelines/agent_queues.json         agent queue IDs and names (release stages refer to queues by ID)
 //	variable_groups.jsonl             variable groups (secret values removed)
 //	secrets.jsonl                     secretRecord: names of secret variables (never values)
 //	service_connections.jsonl         service endpoints without authorization parameters
@@ -544,6 +545,19 @@ func (p *Provider) exportProjectPipelines(ctx context.Context, org string, pr *p
 			return err
 		}
 		if err := w.Document(model.ArtifactPipelines, "pipelines/task_groups", v); err != nil {
+			return err
+		}
+	} else if !isNotFound(err) && !isForbidden(err) {
+		return err
+	}
+	var queues struct {
+		Value []struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+		} `json:"value"`
+	}
+	if _, err := p.c.getJSON(ctx, p.c.api(svcCore, org, pp+"/_apis/distributedtask/queues", nil, "-preview.1"), &queues); err == nil {
+		if err := w.Document(model.ArtifactPipelines, "pipelines/agent_queues", queues.Value); err != nil {
 			return err
 		}
 	} else if !isNotFound(err) && !isForbidden(err) {

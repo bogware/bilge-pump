@@ -624,6 +624,24 @@ func (im *importer) mapUser(unique, display string) string {
 	return display
 }
 
+// creditUser names a source user in restored text (attribution notes,
+// pull request history): the mapped target user, else the display name. The
+// unique name of an Entra ID user is an email address, which restored text
+// must not spread into another organization; it is used only when there is
+// no display name, and then without its domain.
+func (im *importer) creditUser(unique, display string) string {
+	if v, ok := im.mappedUser(unique, display); ok {
+		return v
+	}
+	if display != "" {
+		return display
+	}
+	if local, _, ok := strings.Cut(unique, "@"); ok {
+		return local
+	}
+	return unique
+}
+
 // neutralize disables @mentions in restored text unless the restore may
 // notify people: work item HTML mentions (data-vss-mention) and pull
 // request markdown mentions (@<identity>) keep their text but no longer

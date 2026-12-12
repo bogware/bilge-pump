@@ -218,6 +218,8 @@ func (im *importer) importProjectPipelines(ctx context.Context) error {
 		}
 	}
 	if im.r.Has("pipelines/release_definitions") {
+		srcQueues := im.sourceQueueNames()
+		queues := map[string]int{}
 		err := im.r.Records("pipelines/release_definitions", func(dec func(any) error) error {
 			var def map[string]any
 			if err := dec(&def); err != nil {
@@ -234,6 +236,7 @@ func (im *importer) importProjectPipelines(ctx context.Context) error {
 						delete(em, "id")
 						delete(em, "currentRelease")
 						im.placeholderVars(em, "release "+name+"/"+str(em, "name"))
+						im.remapReleaseQueues(ctx, em, srcQueues, queues, name)
 					}
 				}
 			}
@@ -402,7 +405,7 @@ func (im *importer) importWorkItems(ctx context.Context) error {
 		im.rep.Created[model.ArtifactWorkItems]++
 		for _, c := range comments[it.wi.ID] {
 			u, d := identity(c.CreatedBy)
-			text := htmlNote(im.attribution("comment", im.mapUser(u, d), c.CreatedDate)) + im.neutralize(c.Text)
+			text := htmlNote(im.attribution("comment", im.creditUser(u, d), c.CreatedDate)) + im.neutralize(c.Text)
 			if _, err := im.mutate(ctx, request{method: http.MethodPost, url: im.api(fmt.Sprintf("%s/_apis/wit/workItems/%d/comments", im.pp(), newID), nil, "-preview.4"), body: map[string]string{"text": text}}, nil); err != nil {
 				im.warn("work item %d comment: %v", it.wi.ID, err)
 			}
@@ -549,7 +552,7 @@ func (im *importer) createWorkItem(ctx context.Context, wi workItem, atts []atta
 			}
 			ops = append(ops, patchOp{Op: "add", Path: "/fields/" + k, Value: v})
 		}
-		if note := im.attribution(fmt.Sprintf("work item #%d", wi.ID), im.mapUser(createdBy, createdByName), createdDate); note != "" {
+		if note := im.attribution(fmt.Sprintf("work item #%d", wi.ID), im.creditUser(createdBy, createdByName), createdDate); note != "" {
 			ops = append(ops, patchOp{Op: "add", Path: "/fields/System.History", Value: htmlNote(note)})
 		}
 		ops = append(ops, attOps...)
@@ -630,4 +633,72 @@ func (im *importer) uploadAttachment(ctx context.Context, a attachmentRef) (stri
 		return "", err
 	}
 	return resp.URL, nil
+}
+
+// defaultQueue is the Microsoft-hosted agent queue every project has.
+const defaultQueue = "Azure Pipelines"
+
+// sourceQueueNames maps the source project's agent queue IDs to names, from
+// pipelines/agent_queues or, for older snapshots, the queues named by build
+// definitions.
+func (im *importer) sourceQueueNames() map[int]string {
+	out := map[int]string{}
+	if im.r.Has("pipelines/agent_queues") {
+		var qs []struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+		}
+		if im.r.Document("pipelines/agent_queues", &qs) == nil {
+			for _, q := range qs {
+				out[q.ID] = q.Name
+			}
+		}
+	}
+	if im.r.Has("pipelines/build_definitions") {
+		_ = im.r.Records("pipelines/build_definitions", func(dec func(any) error) error {
+			var d struct {
+				Queue struct {
+					ID   int    `json:"id"`
+					Name string `json:"name"`
+				} `json:"queue"`
+			}
+			if dec(&d) == nil && d.Queue.ID > 0 && d.Queue.Name != "" && out[d.Queue.ID] == "" {
+				out[d.Queue.ID] = d.Queue.Name
+			}
+			return nil
+		})
+	}
+	return out
+}
+
+// remapReleaseQueues points the agent phases of a release stage at the
+// target project's queues: queue IDs are per project, so the source IDs are
+// mapped by queue name, falling back to the hosted queue.
+func (im *importer) remapReleaseQueues(ctx context.Context, stage map[string]any, src map[int]string, cache map[string]int, def string) {
+	phases, _ := stage["deployPhases"].([]any)
+	for _, ph := range phases {
+		pm, _ := ph.(map[string]any)
+		di, _ := pm["deploymentInput"].(map[string]any)
+		qf, ok := di["queueId"].(float64)
+		if !ok || qf <= 0 {
+			continue
+		}
+		name := src[int(qf)]
+		id := 0
+		if name != "" {
+			id, _ = im.queueID(ctx, cache, name)
+		}
+		if id == 0 {
+			if id, _ = im.queueID(ctx, cache, defaultQueue); id != 0 {
+				what := "an unknown agent queue"
+				if name != "" {
+					what = fmt.Sprintf("agent queue %q, which the target project does not have", name)
+				}
+				im.manual("Release %q stage %q used %s; it now runs on %q. Review the stage's agent pool.", def, str(stage, "name"), what, defaultQueue)
+			}
+		}
+		if id != 0 {
+			di["queueId"] = id
+		}
+	}
 }

@@ -264,7 +264,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 		}
 		h := rec.PullRequest
 		by, byName := identity(h.CreatedBy)
-		note := im.attribution(fmt.Sprintf("pull request !%d", h.ID), im.mapUser(by, byName), h.CreationDate)
+		note := im.attribution(fmt.Sprintf("pull request !%d", h.ID), im.creditUser(by, byName), h.CreationDate)
 		if strings.EqualFold(h.Status, "active") && im.refExists(ctx, refCache, base, h.SourceRefName) && im.refExists(ctx, refCache, base, h.TargetRefName) {
 			desc := im.neutralize(h.Description)
 			if note != "" {
@@ -290,7 +290,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 				for i, c := range cs {
 					u, d := identity(c.Author)
 					text := im.neutralize(c.Content)
-					if n := im.attribution("comment", im.mapUser(u, d), c.PublishedAt); n != "" {
+					if n := im.attribution("comment", im.creditUser(u, d), c.PublishedAt); n != "" {
 						text = "_" + n + "_\n\n" + text
 					}
 					parent := 0
@@ -323,7 +323,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 		var b strings.Builder
 		b.WriteString(htmlNote(note))
 		fmt.Fprintf(&b, "<p><b>Status:</b> %s<br><b>Source:</b> %s<br><b>Target:</b> %s<br><b>Created:</b> %s by %s",
-			html.EscapeString(h.Status), html.EscapeString(h.SourceRefName), html.EscapeString(h.TargetRefName), html.EscapeString(h.CreationDate), html.EscapeString(im.mapUser(by, byName)))
+			html.EscapeString(h.Status), html.EscapeString(h.SourceRefName), html.EscapeString(h.TargetRefName), html.EscapeString(h.CreationDate), html.EscapeString(im.creditUser(by, byName)))
 		if h.ClosedDate != "" {
 			fmt.Fprintf(&b, "<br><b>Closed:</b> %s", html.EscapeString(h.ClosedDate))
 		}
@@ -334,7 +334,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 		if len(h.Reviewers) > 0 {
 			b.WriteString("<p><b>Reviewers:</b><ul>")
 			for _, r := range h.Reviewers {
-				fmt.Fprintf(&b, "<li>%s (vote %d)</li>", html.EscapeString(im.mapUser(r.UniqueName, r.DisplayName)), r.Vote)
+				fmt.Fprintf(&b, "<li>%s (vote %d)</li>", html.EscapeString(im.creditUser(r.UniqueName, r.DisplayName)), r.Vote)
 			}
 			b.WriteString("</ul></p>")
 		}
@@ -342,7 +342,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 		for _, t := range rec.Threads {
 			for _, c := range t.textComments() {
 				u, d := identity(c.Author)
-				fmt.Fprintf(&b, "<hr><p><b>%s</b> (%s):</p><div>%s</div>", html.EscapeString(im.mapUser(u, d)), html.EscapeString(c.PublishedAt), html.EscapeString(c.Content))
+				fmt.Fprintf(&b, "<hr><p><b>%s</b> (%s):</p><div>%s</div>", html.EscapeString(im.creditUser(u, d)), html.EscapeString(c.PublishedAt), html.EscapeString(c.Content))
 			}
 		}
 		title := truncate(fmt.Sprintf("[PR !%d] %s", h.ID, h.Title), 255)
