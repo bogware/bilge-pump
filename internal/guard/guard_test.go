@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -350,4 +351,25 @@ func TestTransportDeleteNeedsCreated(t *testing.T) {
 	req2, _ := http.NewRequestWithContext(ctx, http.MethodDelete, "https://api.github.com/repos/example-sandbox/made", nil)
 	// Created but the request carries no ID: deletion cannot be confirmed.
 	mustDeny(t, Check(req2, cls("made")))
+}
+
+// TestLedgerSeesRapidUpdates: another handle (process) must see every
+// update, even when writes land within the file system's timestamp
+// granularity.
+func TestLedgerSeesRapidUpdates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	a, err := OpenLedger(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := OpenLedger(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 50 {
+		r := repo("example-org", fmt.Sprintf("r%d", i), "")
+		mustAllow(t, a.Protect("b", r))
+		gb := New(Write, b, "x")
+		mustDeny(t, gb.CheckCreate(r))
+	}
 }

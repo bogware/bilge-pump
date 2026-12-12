@@ -270,10 +270,7 @@ func (e *Engine) claimGitTarget(ctx context.Context, url string, creds gitx.Cred
 // disaster-recovery host whose ledger has no history.
 func (e *Engine) protectDestinationUnits(ctx context.Context, g *guard.Guard, d *destination, snap model.SnapshotInfo) error {
 	rs := e.configuredScopes()
-	add := func(u model.Unit) {
-		r := guard.FromUnit(u)
-		rs = append(append(rs, r), guard.Containers(r)...)
-	}
+	add := func(u model.Unit) { rs = append(rs, guard.FromUnit(u)) }
 	add(snap.Unit)
 	all, err := d.format.List(ctx, model.SnapshotFilter{})
 	if err != nil {

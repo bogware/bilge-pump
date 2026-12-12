@@ -9,6 +9,21 @@ unable to damage them. The rule is simple:
 Protection always wins: a repository that was ever backed up can't be
 written to, even if something also marks it as owned.
 
+## What counts as a source
+
+Everything a configured source covers, and every unit a backup has read:
+
+- An organization, user account or Azure DevOps organization listed in a
+  source is protected **with everything in it**: bilge won't change it and
+  won't add to it (a new repository or project there would become part of
+  the next backup).
+- An Azure DevOps project listed under `projects:` is protected with
+  everything in it, but the rest of its organization isn't. Backing up two
+  projects of an organization still lets bilge create a separate restore
+  project there.
+- A single repository listed or discovered is protected; a new repository
+  next to it is not part of any source and may be created.
+
 ## What that means in practice
 
 | Operation | What bilge may change |

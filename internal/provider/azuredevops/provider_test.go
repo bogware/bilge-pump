@@ -34,7 +34,7 @@ func TestDiscoverWithContinuation(t *testing.T) {
 	))
 	f.json("GET", "/contoso/Tailwind/_apis/git/repositories", list(map[string]any{"id": "r3", "name": "site", "remoteUrl": "https://example.com/r3"}))
 	f.json("GET", "/contoso/Fabrikam/_apis/wiki/wikis", map[string]any{"value": []any{
-		map[string]any{"id": "w1", "name": "Fabrikam.wiki", "type": "projectWiki", "repositoryId": "rw", "remoteUrl": "https://example.com/wiki"},
+		map[string]any{"id": "w1", "name": "Fabrikam.wiki", "type": "projectWiki", "repositoryId": "rw", "remoteUrl": "https://dev.azure.com/contoso/p-fab/_wiki/wikis/w1"}, // a web URL, not clonable
 		map[string]any{"id": "w2", "name": "Docs", "type": "codeWiki", "repositoryId": "r1"},
 	}})
 	f.on("GET", "/contoso/Tailwind/_apis/wiki/wikis", func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
@@ -71,7 +71,7 @@ func TestDiscoverWithContinuation(t *testing.T) {
 	if e := units[want[3]]; !e.Repo.Disabled || !e.Repo.Empty {
 		t.Errorf("empty = %+v", e.Repo)
 	}
-	if wk := units[want[4]]; wk.Repo.Extra[extraKind] != kindWiki || wk.Repo.CloneURL != "https://example.com/wiki" {
+	if wk := units[want[4]]; wk.Repo.Extra[extraKind] != kindWiki || !strings.HasSuffix(wk.Repo.CloneURL, "/contoso/Fabrikam/_git/Fabrikam.wiki") {
 		t.Errorf("wiki = %+v", wk.Repo)
 	}
 }

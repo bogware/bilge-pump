@@ -304,8 +304,12 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 			lvl = "warn"
 		}
 	}
+	msg := fmt.Sprintf("backup run %s finished: %s (%d/%d units ok, %d snapshots, %s)", res.RunID, res.Status, res.Stats.UnitsSucceeded, res.Stats.UnitsTotal, res.Stats.Snapshots, dur.Round(time.Second))
+	if res.DryRun {
+		msg = fmt.Sprintf("backup dry run %s finished: %d units would be backed up, nothing written (%s)", res.RunID, res.Stats.UnitsTotal, dur.Round(time.Second))
+	}
 	e.emit(Event{Type: EvRunDone, Level: lvl, RunID: res.RunID, Policy: res.Policy,
-		Message: fmt.Sprintf("backup run %s finished: %s (%d/%d units ok, %d snapshots, %s)", res.RunID, res.Status, res.Stats.UnitsSucceeded, res.Stats.UnitsTotal, res.Stats.Snapshots, dur.Round(time.Second)),
+		Message: msg,
 		Fields: map[string]any{
 			"status": string(res.Status), "durationSec": dur.Seconds(), "unitsTotal": res.Stats.UnitsTotal,
 			"unitsSucceeded": res.Stats.UnitsSucceeded, "unitsFailed": res.Stats.UnitsFailed, "bytesUploaded": res.Stats.BytesUploaded,
@@ -694,12 +698,14 @@ func (e *Engine) protectUnits(ctx context.Context, ds []discovered) error {
 	if g == nil || len(ds) == 0 {
 		return nil
 	}
-	rs := make([]guard.Resource, 0, 2*len(ds))
+	// Each unit is an input; so is everything inside it (a protected org or
+	// project protects what it contains). What a unit merely sits in is an
+	// input only when it is itself backed up or configured as a source
+	// scope (configuredScopes): backing up two projects of an organization
+	// does not make the rest of that organization off-limits.
+	rs := make([]guard.Resource, 0, len(ds))
 	for _, d := range ds {
-		r := guard.FromUnit(d.unit)
-		// The unit and everything containing it (organization, user
-		// account, project) are inputs.
-		rs = append(append(rs, r), guard.Containers(r)...)
+		rs = append(rs, guard.FromUnit(d.unit))
 	}
 	if err := g.Protect(true, rs...); err != nil {
 		return fmt.Errorf("recording backup sources in the write-guard ledger: %w", err)

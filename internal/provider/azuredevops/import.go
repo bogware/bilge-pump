@@ -296,10 +296,7 @@ func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *projec
 	} else if !target.AllowExisting {
 		return model.Unit{}, fmt.Errorf("project %s already has a project wiki (%s); allow restoring into existing repositories to overwrite it", pr.Name, found.Name)
 	}
-	remote := found.RemoteURL
-	if remote == "" {
-		remote = p.webBase(org) + "/" + escapeSeg(pr.Name) + "/_git/" + escapeSeg(found.Name)
-	}
+	remote := p.wikiGitURL(org, pr, *found)
 	res := guard.Resource{Provider: Kind, Host: p.guardHost(), Kind: guard.KindRepo, Owner: org + "/" + pr.Name, Name: found.Name, ID: found.RepositoryID, URLs: []string{remote}}
 	if created {
 		err = g.Created(res)

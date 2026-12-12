@@ -144,19 +144,19 @@ func (e *Engine) configuredScopes() []guard.Resource {
 			}
 		case s.AzureDevOps != nil:
 			host := adoHost(s.AzureDevOps.URL)
+			// Every listed organization is backed up whole (all its
+			// projects); listed projects only themselves.
 			for _, o := range s.AzureDevOps.Organizations {
-				org := lastSegment(o)
-				if len(s.AzureDevOps.Projects) == 0 {
-					rs = append(rs, guard.Resource{Provider: "azuredevops", Host: host, Kind: guard.KindOrg, Owner: org})
-				}
+				rs = append(rs, guard.Resource{Provider: "azuredevops", Host: host, Kind: guard.KindOrg, Owner: lastSegment(o)})
 			}
 			for _, p := range s.AzureDevOps.Projects {
 				if org, project, ok := strings.Cut(strings.Trim(p, "/"), "/"); ok {
 					rs = append(rs, guard.Resource{Provider: "azuredevops", Host: host, Kind: guard.KindProject, Owner: lastSegment(org), Name: project})
-					continue
 				}
-				for _, o := range s.AzureDevOps.Organizations {
-					rs = append(rs, guard.Resource{Provider: "azuredevops", Host: host, Kind: guard.KindProject, Owner: lastSegment(o), Name: p})
+			}
+			for _, r := range s.AzureDevOps.Repositories {
+				if parts := strings.SplitN(strings.Trim(r, "/"), "/", 3); len(parts) == 3 {
+					rs = append(rs, guard.Resource{Provider: "azuredevops", Host: host, Kind: guard.KindRepo, Owner: lastSegment(parts[0]) + "/" + parts[1], Name: parts[2]})
 				}
 			}
 		case s.PlainGit != nil:

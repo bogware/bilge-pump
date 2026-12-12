@@ -100,9 +100,10 @@ type Ledger struct {
 
 	mu      sync.Mutex
 	entries []Entry
-	modTime time.Time
-	owned   index
-	prot    index
+	// loaded is the file the entries were read from (see loadLocked).
+	loaded os.FileInfo
+	owned  index
+	prot   index
 }
 
 type ledgerFile struct {
@@ -152,14 +153,18 @@ func (l *Ledger) loadLocked() error {
 	}
 	fi, err := os.Stat(l.path)
 	if errors.Is(err, os.ErrNotExist) {
-		l.entries, l.modTime = nil, time.Time{}
+		l.entries, l.loaded = nil, nil
 		l.rebuild()
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if fi.ModTime().Equal(l.modTime) && l.owned.byName != nil {
+	// Every write replaces the file by rename, so a changed file is a
+	// different file. Modification times alone are not enough: on Linux
+	// two writes in quick succession can get the same timestamp.
+	if l.loaded != nil && os.SameFile(fi, l.loaded) && fi.Size() == l.loaded.Size() &&
+		fi.ModTime().Equal(l.loaded.ModTime()) && l.owned.byName != nil {
 		return nil
 	}
 	data, err := os.ReadFile(l.path)
@@ -173,7 +178,7 @@ func (l *Ledger) loadLocked() error {
 	if f.Version != 1 {
 		return fmt.Errorf("guard ledger %s has unsupported version %d", l.path, f.Version)
 	}
-	l.entries, l.modTime = f.Entries, fi.ModTime()
+	l.entries, l.loaded = f.Entries, pin(fi)
 	l.rebuild()
 	return nil
 }
@@ -192,7 +197,7 @@ func (l *Ledger) update(fn func([]Entry) []Entry) error {
 		return fmt.Errorf("locking guard ledger: %w", err)
 	}
 	defer func() { _ = fl.Unlock() }()
-	l.modTime = time.Time{} // force reload under the lock
+	l.loaded = nil // force reload under the lock
 	if err := l.loadLocked(); err != nil {
 		return err
 	}
@@ -211,7 +216,9 @@ func (l *Ledger) update(fn func([]Entry) []Entry) error {
 	}
 	l.entries = entries
 	if fi, err := os.Stat(l.path); err == nil {
-		l.modTime = fi.ModTime()
+		l.loaded = pin(fi)
+	} else {
+		l.loaded = nil
 	}
 	l.rebuild()
 	return nil
@@ -370,4 +377,12 @@ func (l *Ledger) Entries() []Entry {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return append([]Entry(nil), l.entries...)
+}
+
+// pin resolves fi's file identity now. On Windows os.SameFile looks the
+// identity up by path on first use, which for a stored FileInfo would
+// silently resolve to whatever file has that path by then.
+func pin(fi os.FileInfo) os.FileInfo {
+	_ = os.SameFile(fi, fi)
+	return fi
 }

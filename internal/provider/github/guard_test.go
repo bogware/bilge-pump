@@ -813,3 +813,22 @@ func TestWriteAccess(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// TestDiscoverProtectsAuthenticatedUserAccount: with authenticatedUser, the
+// whole account is a backup scope, so nothing may later be created in it.
+func TestDiscoverProtectsAuthenticatedUserAccount(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.json(http.MethodGet, "/user", 200, map[string]any{"login": "octo-user"})
+	f.list("/user/repos", repoJSON(f, "octo-user", "dotfiles", nil))
+	p := newTestProvider(t, f, config.GitHubSource{AuthenticatedUser: true}, nil)
+	l := guard.NewMemoryLedger()
+	ctx := guard.WithGuard(context.Background(), guard.NewCapture(l, "r"))
+	if err := p.Discover(ctx, func(model.Unit) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	g := guard.New(guard.Write, l, "r2")
+	err := g.CheckCreate(guard.Resource{Provider: Kind, Host: "127.0.0.1", Kind: guard.KindRepo, Owner: "octo-user", Name: "dotfiles-restored"})
+	if !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("creating a repository in the backed-up account: %v, want refusal", err)
+	}
+}

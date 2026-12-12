@@ -114,10 +114,7 @@ func (p *Provider) discoverProject(ctx context.Context, org, proj string, emit f
 		if w.Type != kindWiki {
 			continue // code wikis live inside their repositories
 		}
-		remote := w.RemoteURL
-		if remote == "" {
-			remote = p.webBase(org) + "/" + escapeSeg(pr.Name) + "/_git/" + escapeSeg(w.Name)
-		}
+		remote := p.wikiGitURL(org, pr, w)
 		if err := emit(model.Unit{
 			Type: model.UnitRepo, Provider: Kind, Source: p.name, Host: p.hostName(),
 			Owner: org + "/" + pr.Name, Name: w.Name, ID: w.RepositoryID,
@@ -178,4 +175,16 @@ func (p *Provider) repoUnit(org string, pr *project, r repository) model.Unit {
 			Extra:         extra,
 		},
 	}
+}
+
+// wikiGitURL returns the git URL of a project wiki's backing repository. The
+// wiki API's remoteUrl is the web address (/_wiki/wikis/...), which git
+// can't clone: without credentials up front the server answers it with a
+// redirect to the sign-in page.
+func (p *Provider) wikiGitURL(org string, pr *project, w wiki) string {
+	name := w.Name
+	if name == "" {
+		name = pr.Name + ".wiki"
+	}
+	return p.webBase(org) + "/" + escapeSeg(pr.Name) + "/_git/" + escapeSeg(name)
 }

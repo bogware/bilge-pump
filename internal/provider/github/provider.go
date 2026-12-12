@@ -303,6 +303,15 @@ func (p *Provider) Discover(ctx context.Context, fn func(model.Unit) error) erro
 		}
 	}
 	if p.cfg.AuthenticatedUser && p.auth.method != authApp {
+		// The whole account is a backup scope: a repository added to it
+		// would be part of the next backup, so bilge must never create one
+		// there (configured organizations/users are protected by the
+		// engine; this login is only known here).
+		if g := guard.FromContext(ctx); g != nil && login != "" {
+			if err := g.Protect(true, guard.Resource{Provider: Kind, Host: strings.ToLower(p.ep.WebHost), Kind: guard.KindOrg, Owner: login}); err != nil {
+				return fmt.Errorf("recording backup source: %w", err)
+			}
+		}
 		if err := p.auth.tokAPI.list(ctx, withQuery("user/repos", "affiliation", "owner", "visibility", "all"), "", func(r json.RawMessage) error {
 			return p.emitRepo(r, emit)
 		}); err != nil {
