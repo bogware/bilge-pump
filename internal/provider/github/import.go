@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/gitrefs"
 	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
@@ -238,7 +239,17 @@ var mentionRE = regexp.MustCompile("(^|[^A-Za-z0-9_`/])@([A-Za-z0-9][A-Za-z0-9-]
 
 // neutralize prevents restored text from notifying every mentioned user by
 // inserting a word joiner after "@" (rendered invisibly).
-func neutralize(s string) string { return mentionRE.ReplaceAllString(s, "${1}@\u2060${2}") }
+func (im *importer) neutralize(s string) string {
+	s = mentionRE.ReplaceAllString(s, "${1}@\u2060${2}")
+	return im.neutralizeRefs(s)
+}
+
+// neutralizeRefs stops references to other repositories in restored text
+// from adding events to (or closing) their issues: restored text often
+// points at the source repository, which must not be written to.
+func (im *importer) neutralizeRefs(s string) string {
+	return gitrefs.NeutralizeGitHub(im.p.ep.WebHost, im.t.Owner, im.t.Name, s)
+}
 
 // header returns the attribution line for restored content.
 func (im *importer) header(login, created string) string {
@@ -485,7 +496,7 @@ func (im *importer) issuesAndPulls(ctx context.Context) error {
 		// Conversation, in chronological order.
 		var conv []timed
 		for _, c := range comments[th.number] {
-			conv = append(conv, timed{str(c, "created_at"), im.header(str(c, "user", "login"), str(c, "created_at")) + neutralize(str(c, "body"))})
+			conv = append(conv, timed{str(c, "created_at"), im.header(str(c, "user", "login"), str(c, "created_at")) + im.neutralize(str(c, "body"))})
 		}
 		if th.isPR {
 			for _, rv := range reviews[th.number] {
@@ -495,7 +506,7 @@ func (im *importer) issuesAndPulls(ctx context.Context) error {
 					continue
 				}
 				at := str(rv, "submitted_at")
-				conv = append(conv, timed{at, im.header(str(rv, "user", "login"), at) + fmt.Sprintf("**Review: %s**\n\n", strings.ReplaceAll(strings.ToLower(state), "_", " ")) + neutralize(body)})
+				conv = append(conv, timed{at, im.header(str(rv, "user", "login"), at) + fmt.Sprintf("**Review: %s**\n\n", strings.ReplaceAll(strings.ToLower(state), "_", " ")) + im.neutralize(body)})
 			}
 			for _, rc := range reviewComments[th.number] {
 				loc := str(rc, "path")
@@ -505,7 +516,7 @@ func (im *importer) issuesAndPulls(ctx context.Context) error {
 					loc += ":" + l
 				}
 				at := str(rc, "created_at")
-				conv = append(conv, timed{at, im.header(str(rc, "user", "login"), at) + fmt.Sprintf("**Review comment on `%s`** (commit `%s`)\n\n", loc, shortSHA(str(rc, "original_commit_id"))) + neutralize(str(rc, "body"))})
+				conv = append(conv, timed{at, im.header(str(rc, "user", "login"), at) + fmt.Sprintf("**Review comment on `%s`** (commit `%s`)\n\n", loc, shortSHA(str(rc, "original_commit_id"))) + im.neutralize(str(rc, "body"))})
 			}
 		}
 		sort.SliceStable(conv, func(i, j int) bool { return conv[i].at < conv[j].at })
@@ -584,8 +595,8 @@ func (im *importer) createIssue(ctx context.Context, body obj) (int64, error) {
 }
 
 func (im *importer) restoreIssue(ctx context.Context, o obj) (int64, error) {
-	body := im.header(str(o, "user", "login"), str(o, "created_at")) + neutralize(str(o, "body")) + marker(str(o, "html_url"))
-	req := obj{"title": str(o, "title"), "body": body}
+	body := im.header(str(o, "user", "login"), str(o, "created_at")) + im.neutralize(str(o, "body")) + marker(str(o, "html_url"))
+	req := obj{"title": im.neutralizeRefs(str(o, "title")), "body": body}
 	if l := labelNames(o); len(l) > 0 {
 		req["labels"] = l
 	}
@@ -607,7 +618,7 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 	srcFull := strings.ToLower(im.opts.SourceUnit.Owner + "/" + im.opts.SourceUnit.Name)
 	sameRepo := strings.ToLower(str(o, "head", "repo", "full_name")) == srcFull || im.opts.SourceUnit.Name == ""
 	merged := str(o, "merged_at") != ""
-	body := im.header(str(o, "user", "login"), str(o, "created_at")) + neutralize(str(o, "body")) + marker(str(o, "html_url"))
+	body := im.header(str(o, "user", "login"), str(o, "created_at")) + im.neutralize(str(o, "body")) + marker(str(o, "html_url"))
 	if base != "" && branches[base] && !merged {
 		useHead := ""
 		if sameRepo && head != base && branches[head] {
@@ -627,7 +638,7 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 			// reviews; drafts do not. Without NotifyUsers, open as a draft.
 			draft := boolean(o, "draft") || !im.opts.NotifyUsers
 			err := im.send(ctx, http.MethodPost, im.repoPath("pulls"), obj{
-				"title": str(o, "title"), "head": useHead, "base": base, "body": body,
+				"title": im.neutralizeRefs(str(o, "title")), "head": useHead, "base": base, "body": body,
 				"draft": draft, "maintainer_can_modify": false,
 			}, &out)
 			if err == nil {
@@ -650,8 +661,8 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 	if merged {
 		meta += fmt.Sprintf("| Merged | %s by `%s` as `%s` |\n", str(o, "merged_at"), str(o, "merged_by", "login"), shortSHA(str(o, "merge_commit_sha")))
 	}
-	fallback := im.header(str(o, "user", "login"), str(o, "created_at")) + "_Pull request restored as an issue._\n\n" + meta + "\n" + neutralize(str(o, "body")) + marker(str(o, "html_url"))
-	req := obj{"title": str(o, "title"), "body": fallback, "labels": append(labelNames(o), "bilge:restored-pr")}
+	fallback := im.header(str(o, "user", "login"), str(o, "created_at")) + "_Pull request restored as an issue._\n\n" + meta + "\n" + im.neutralize(str(o, "body")) + marker(str(o, "html_url"))
+	req := obj{"title": im.neutralizeRefs(str(o, "title")), "body": fallback, "labels": append(labelNames(o), "bilge:restored-pr")}
 	if as := im.assignees(o); len(as) > 0 {
 		req["assignees"] = as
 	}

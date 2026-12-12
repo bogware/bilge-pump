@@ -471,7 +471,7 @@ func (im *importer) repoReleases(ctx context.Context) error {
 		body := obj{
 			"tag_name":   tag,
 			"name":       str(r, "name"),
-			"body":       im.header(str(r, "author", "login"), str(r, "created_at")) + neutralize(str(r, "body")),
+			"body":       im.header(str(r, "author", "login"), str(r, "created_at")) + im.neutralize(str(r, "body")),
 			"draft":      boolean(r, "draft"),
 			"prerelease": boolean(r, "prerelease"),
 		}
@@ -541,7 +541,7 @@ func (im *importer) repoCommitComments(ctx context.Context) error {
 		return err
 	}
 	for _, c := range comments {
-		body := obj{"body": im.header(str(c, "user", "login"), str(c, "created_at")) + neutralize(str(c, "body"))}
+		body := obj{"body": im.header(str(c, "user", "login"), str(c, "created_at")) + im.neutralize(str(c, "body"))}
 		if p := str(c, "path"); p != "" {
 			body["path"] = p
 			if pos := c["position"]; pos != nil {

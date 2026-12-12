@@ -97,7 +97,7 @@ func (im *importer) repoDiscussions(ctx context.Context) error {
 			im.manual("discussion %q: category %q does not exist in %s/%s; create it and re-run the restore", str(d, "title"), str(d, "category", "name"), im.t.Owner, im.t.Name)
 			continue
 		}
-		body := im.header(str(d, "author", "login"), str(d, "createdAt")) + neutralize(str(d, "body")) + marker(url)
+		body := im.header(str(d, "author", "login"), str(d, "createdAt")) + im.neutralize(str(d, "body")) + marker(url)
 		var created struct {
 			CreateDiscussion struct {
 				Discussion struct {
@@ -105,7 +105,7 @@ func (im *importer) repoDiscussions(ctx context.Context) error {
 				} `json:"discussion"`
 			} `json:"createDiscussion"`
 		}
-		if err := im.mutate(ctx, mCreateDiscussion, map[string]any{"repo": tr.Repository.ID, "cat": catID, "title": str(d, "title"), "body": body}, &created); err != nil {
+		if err := im.mutate(ctx, mCreateDiscussion, map[string]any{"repo": tr.Repository.ID, "cat": catID, "title": im.neutralizeRefs(str(d, "title")), "body": body}, &created); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -152,7 +152,7 @@ func (im *importer) addDiscussionComment(ctx context.Context, did string, c obj,
 			} `json:"comment"`
 		} `json:"addDiscussionComment"`
 	}
-	body := im.header(str(c, "author", "login"), str(c, "createdAt")) + neutralize(str(c, "body"))
+	body := im.header(str(c, "author", "login"), str(c, "createdAt")) + im.neutralize(str(c, "body"))
 	err := im.mutate(ctx, mAddDiscussionComment, map[string]any{"d": did, "body": body, "reply": replyTo}, &out)
 	return out.AddDiscussionComment.Comment.ID, err
 }
@@ -391,7 +391,7 @@ func (im *importer) projectItem(ctx context.Context, pid string, it obj, fields 
 				} `json:"projectItem"`
 			} `json:"addProjectV2DraftIssue"`
 		}
-		if err := im.mutate(ctx, mAddDraft, map[string]any{"p": pid, "title": title, "body": neutralize(body)}, &out); err != nil {
+		if err := im.mutate(ctx, mAddDraft, map[string]any{"p": pid, "title": title, "body": im.neutralize(body)}, &out); err != nil {
 			return err
 		}
 		itemID = out.AddProjectV2DraftIssue.ProjectItem.ID

@@ -346,7 +346,7 @@ func (im *importer) gist(ctx context.Context) error {
 		return err
 	}
 	for _, c := range comments {
-		body := im.header(str(c, "user", "login"), str(c, "created_at")) + neutralize(str(c, "body"))
+		body := im.header(str(c, "user", "login"), str(c, "created_at")) + im.neutralize(str(c, "body"))
 		if err := im.send(ctx, http.MethodPost, esc("gists", id, "comments"), obj{"body": body}, nil); err != nil {
 			im.warn("gist comment: %v", err)
 			continue

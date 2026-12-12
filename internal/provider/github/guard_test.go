@@ -693,7 +693,7 @@ func TestNotifyUsers(t *testing.T) {
 		}
 	}
 	people := []any{map[string]any{"login": "octo-user"}, map[string]any{"login": "Hubot"}}
-	write(model.ArtifactIssues, "issues", map[string]any{"number": 1, "title": "Bug", "body": "cc @octo-user", "state": "open",
+	write(model.ArtifactIssues, "issues", map[string]any{"number": 1, "title": "Bug (example-org/widgets#5)", "body": "cc @octo-user, see example-org/widgets#5 and https://127.0.0.1/example-org/widgets/pull/2", "state": "open",
 		"user": map[string]any{"login": "octo-user"}, "assignees": people, "html_url": "https://github.example/example-org/widgets/issues/1"})
 	write(model.ArtifactPullRequests, "pull_requests", map[string]any{"number": 2, "title": "Feature", "state": "open", "draft": false,
 		"user": map[string]any{"login": "octo-user"}, "assignees": people, "html_url": "https://github.example/example-org/widgets/pull/2",
@@ -748,6 +748,14 @@ func TestNotifyUsers(t *testing.T) {
 		}
 		if strings.Contains(issue["body"].(string), "cc @octo-user") {
 			t.Errorf("mention not neutralized: %q", issue["body"])
+		}
+		// References to the source repository must not resolve: they would
+		// add events to (or close) the source's issues.
+		for _, f := range []string{"title", "body"} {
+			text := issue[f].(string)
+			if strings.Contains(text, "widgets#5") || strings.Contains(text, "https://127.0.0.1/example-org/widgets/pull/2") {
+				t.Errorf("issue %s reference not neutralized: %q", f, text)
+			}
 		}
 		if pull == nil || pull["draft"] != true {
 			t.Errorf("open pull request must be restored as a draft: %v", pull)

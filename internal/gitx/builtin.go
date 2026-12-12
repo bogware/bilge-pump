@@ -186,6 +186,57 @@ func (b *Builtin) ListRefs(_ context.Context, dir string) ([]Ref, error) {
 	return out, err
 }
 
+// CommitMessages implements Engine.
+func (b *Builtin) CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error {
+	repo, err := openBare(dir)
+	if err != nil {
+		return err
+	}
+	refs, err := b.ListRefs(ctx, dir)
+	if err != nil {
+		return err
+	}
+	var stack []plumbing.Hash
+	for _, r := range refs {
+		if !HasRefPrefix(r.Name, refPrefixes) {
+			continue
+		}
+		h := plumbing.NewHash(r.Target)
+		if t, err := repo.TagObject(h); err == nil {
+			c, err := t.Commit()
+			if err != nil {
+				continue // tag of a tree or blob
+			}
+			h = c.Hash
+		}
+		stack = append(stack, h)
+	}
+	seen := map[plumbing.Hash]bool{}
+	for len(stack) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		h := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[h] {
+			continue
+		}
+		seen[h] = true
+		c, err := repo.CommitObject(h)
+		if err != nil {
+			if errors.Is(err, plumbing.ErrObjectNotFound) {
+				continue // shallow history or a non-commit ref
+			}
+			return err
+		}
+		if err := fn(h.String(), c.Message); err != nil {
+			return err
+		}
+		stack = append(stack, c.ParentHashes...)
+	}
+	return nil
+}
+
 // Head implements Engine.
 func (b *Builtin) Head(_ context.Context, dir string) (string, error) {
 	repo, err := openBare(dir)

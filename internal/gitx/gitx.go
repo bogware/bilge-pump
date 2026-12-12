@@ -107,6 +107,10 @@ type Engine interface {
 	Mirror(ctx context.Context, url, dir string, opts MirrorOptions) error
 	// ListRefs returns all refs of the bare repository at dir.
 	ListRefs(ctx context.Context, dir string) ([]Ref, error)
+	// CommitMessages calls fn once with the hash and full message of every
+	// commit reachable from the refs whose names start with one of
+	// refPrefixes. An error from fn stops the walk and is returned.
+	CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error
 	// Head returns the symbolic target of HEAD (e.g. refs/heads/main).
 	Head(ctx context.Context, dir string) (string, error)
 	// SetHead updates the symbolic HEAD.

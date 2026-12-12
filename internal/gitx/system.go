@@ -458,6 +458,93 @@ func (s *System) ListRefs(ctx context.Context, dir string) ([]Ref, error) {
 	return refs, nil
 }
 
+// CommitMessages implements Engine.
+func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error {
+	out, err := s.output(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(objecttype) %(*objecttype) %(refname)")
+	if err != nil {
+		return fmt.Errorf("listing refs: %w", err)
+	}
+	var tips strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		name := f[len(f)-1]
+		// "<oid> commit <name>" or "<oid> tag <peeled type> <name>".
+		isCommit := f[1] == "commit" || (len(f) == 4 && f[2] == "commit")
+		if isCommit && HasRefPrefix(name, refPrefixes) {
+			tips.WriteString(name + "\n")
+		}
+	}
+	if tips.Len() == 0 {
+		return nil
+	}
+	w := &commitRecordWriter{fn: fn}
+	err = s.run(ctx, gitCmd{dir: dir, stdin: strings.NewReader(tips.String()), stdout: w,
+		args: []string{"log", "--stdin", "--format=%H%x00%B%x1e"}})
+	if w.err != nil {
+		return w.err
+	}
+	if err != nil {
+		return fmt.Errorf("reading commit messages: %w", err)
+	}
+	return w.flush()
+}
+
+// commitRecordWriter splits "git log --format=%H%x00%B%x1e" output into
+// (hash, message) records as it streams.
+type commitRecordWriter struct {
+	fn  func(oid, message string) error
+	buf []byte
+	err error
+}
+
+func (w *commitRecordWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	w.buf = append(w.buf, p...)
+	for {
+		i := bytes.IndexByte(w.buf, 0x1e)
+		if i < 0 {
+			return len(p), nil
+		}
+		rec := string(w.buf[:i])
+		w.buf = w.buf[i+1:]
+		if err := w.emit(rec); err != nil {
+			w.err = err
+			return 0, err
+		}
+	}
+}
+
+func (w *commitRecordWriter) emit(rec string) error {
+	rec = strings.TrimLeft(rec, "\n")
+	oid, msg, ok := strings.Cut(rec, "\x00")
+	if !ok {
+		return nil
+	}
+	return w.fn(oid, msg)
+}
+
+func (w *commitRecordWriter) flush() error {
+	if rest := strings.TrimSpace(string(w.buf)); rest != "" {
+		return w.emit(rest)
+	}
+	return nil
+}
+
+// HasRefPrefix reports whether name starts with one of prefixes.
+func HasRefPrefix(name string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // Head implements Engine.
 func (s *System) Head(ctx context.Context, dir string) (string, error) {
 	out, err := s.output(ctx, dir, nil, "symbolic-ref", "-q", "HEAD")

@@ -1,0 +1,89 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/gitrefs"
+	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/model"
+)
+
+func TestCheckCommitReferences(t *testing.T) {
+	git, err := gitx.NewSystem(config.Git{})
+	if err != nil {
+		t.Skip("git not available")
+	}
+	ws := t.TempDir()
+	repo := filepath.Join(ws, model.WorkspaceRepoDir)
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Octo User", "GIT_AUTHOR_EMAIL=user@example.com",
+			"GIT_COMMITTER_NAME=Octo User", "GIT_COMMITTER_EMAIL=user@example.com", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	src := filepath.Join(t.TempDir(), "src")
+	run("init", "-q", "-b", "main", src)
+	run("-C", src, "commit", "-q", "--allow-empty", "-m", "initial, see #4")
+	run("-C", src, "commit", "-q", "--allow-empty", "-m", "Fixes example-org/widgets#90")
+	run("clone", "-q", "--mirror", src, repo)
+
+	e := &Engine{git: git}
+	m := &model.UnitManifest{Refs: map[string]string{"refs/heads/main": "x"}}
+	kinds := model.ArtifactSet{model.ArtifactGit: true}
+	scan := func(owner, name string) func(string) []string {
+		return func(msg string) []string { return gitrefs.GitHub("github.com", owner, name, msg) }
+	}
+	ctx := context.Background()
+
+	// Restoring to another repository must not push the reference.
+	req := RestoreRequest{Target: RestoreTarget{Type: TargetProvider}}
+	err = e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), &RestoreResult{})
+	if !errors.Is(err, ErrCommitReferences) || !strings.Contains(err.Error(), "example-org/widgets#90") {
+		t.Fatalf("want ErrCommitReferences naming the reference, got %v", err)
+	}
+	// A dry run warns instead.
+	res := &RestoreResult{}
+	req.DryRun = true
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), res); err != nil || len(res.Warnings) != 1 {
+		t.Fatalf("dry run: err %v, warnings %q", err, res.Warnings)
+	}
+	// Explicitly allowed, or referencing only the target itself: no error.
+	req = RestoreRequest{Target: RestoreTarget{Type: TargetProvider, AllowCommitReferences: true}}
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), &RestoreResult{}); err != nil {
+		t.Fatalf("allowed: %v", err)
+	}
+	req.Target.AllowCommitReferences = false
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org", "widgets"), &RestoreResult{}); err != nil {
+		t.Fatalf("self references: %v", err)
+	}
+}
+
+func TestGitRemoteRepo(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://github.com/example-org/widgets.git":        "github.com example-org widgets",
+		"https://user@github.com:443/example-org/widgets":   "github.com example-org widgets",
+		"git@github.com:example-org/widgets.git":            "github.com example-org widgets",
+		"ssh://git@contoso.ghe.com/example-org/widgets.git": "contoso.ghe.com example-org widgets",
+		"https://dev.azure.com/contoso/proj/_git/repo":      "dev.azure.com _git repo",
+	} {
+		h, o, n, ok := gitRemoteRepo(raw)
+		if got := h + " " + o + " " + n; !ok || got != want {
+			t.Errorf("gitRemoteRepo(%q) = %q %v, want %q", raw, got, ok, want)
+		}
+	}
+	for _, bad := range []string{"/srv/git/repo.git", "file:///srv/repo.git", "https://github.com/only-owner"} {
+		if _, _, _, ok := gitRemoteRepo(bad); ok {
+			t.Errorf("gitRemoteRepo(%q) ok", bad)
+		}
+	}
+}

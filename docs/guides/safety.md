@@ -92,6 +92,30 @@ maps the user, review requests aren't sent, Azure DevOps work item updates
 use `suppressNotifications`, and @mentions are neutralized. Pass
 `--notify-users` to restore assignments and notifications.
 
+## References back to the source
+
+Restored text and history usually mention the repository they came from:
+`fixes example-org/widgets#12` in a commit, or a link to
+`https://github.com/example-org/widgets/pull/7` in an issue. GitHub turns
+such references into events on the referenced issue ("mentioned this",
+"referenced this issue in a commit"), and a closing keyword in a pushed
+commit can close it. Left alone, a restore would write into the source
+through the server, out of the guard's reach.
+
+- **Restored text** (issues, pull requests, comments, reviews, discussions,
+  releases): references to any repository other than the restore target
+  get an invisible word joiner, so they read the same but no longer resolve.
+  References within the restored repository are kept.
+- **Restored history**: commit messages can't be changed without rewriting
+  every commit, so before pushing to GitHub (a provider target, or a git
+  target on github.com or ghe.com) bilge scans them. If any reference an
+  issue in another repository on that server, the restore stops before
+  anything is created and names the references. A dry run reports them as
+  a warning. Restore to a different server, or pass
+  `--allow-commit-references` once those issues may receive the events.
+  Git targets on GitHub Enterprise Server hosts aren't scanned; restore to
+  them through a GitHub source instead.
+
 ## Credentials
 
 bilge needs only read access to back up. Use read-only credentials for

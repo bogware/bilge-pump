@@ -663,3 +663,55 @@ func TestLFSRoundTrip(t *testing.T) {
 		t.Fatalf("lfs checkout content mismatch (%d bytes): %v", len(got), err)
 	}
 }
+
+func TestCommitMessages(t *testing.T) {
+	s := requireGit(t)
+	ctx := context.Background()
+	src := newSource(t)
+	sh(t, src, "commit", "-q", "--allow-empty", "-m", "Fixes example-org/other#3\n\nbody line")
+	sh(t, src, "tag", "-a", "v1", "-m", "release")
+	sh(t, src, "checkout", "-q", "-b", "side")
+	sh(t, src, "commit", "-q", "--allow-empty", "-m", "on side")
+	sh(t, src, "checkout", "-q", "main")
+	sh(t, src, "update-ref", "refs/pull/1/head", "side")
+	blob := sh(t, src, "hash-object", "-w", "README.md")
+	sh(t, src, "tag", "blobtag", blob) // a tag of a blob must not break the walk
+	dst := filepath.Join(t.TempDir(), "repo.git")
+	if err := s.Mirror(ctx, fileURL(src), dst, MirrorOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Engine{s, NewBuiltin(config.Git{})} {
+		got := map[string]int{}
+		collect := func(prefixes ...string) {
+			clear(got)
+			err := e.CommitMessages(ctx, dst, prefixes, func(oid, msg string) error {
+				if len(oid) != 40 {
+					t.Errorf("%s: oid %q", e.Name(), oid)
+				}
+				got[strings.TrimSpace(msg)]++
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("%s: %v", e.Name(), err)
+			}
+		}
+		collect("refs/heads/", "refs/tags/")
+		want := []string{"update README.md", "Fixes example-org/other#3\n\nbody line", "on side"}
+		for _, w := range want {
+			if got[w] != 1 {
+				t.Errorf("%s: message %q seen %d times; all: %v", e.Name(), w, got[w], got)
+			}
+		}
+		if len(got) != len(want) {
+			t.Errorf("%s: got %d messages, want %d: %v", e.Name(), len(got), len(want), got)
+		}
+		collect("refs/tags/")
+		if len(got) != 2 || got["on side"] != 0 {
+			t.Errorf("%s: tags only: %v", e.Name(), got)
+		}
+		stop := errors.New("stop")
+		if err := e.CommitMessages(ctx, dst, []string{"refs/"}, func(string, string) error { return stop }); !errors.Is(err, stop) {
+			t.Errorf("%s: callback error not returned: %v", e.Name(), err)
+		}
+	}
+}

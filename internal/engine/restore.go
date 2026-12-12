@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/gitrefs"
 	"github.com/bogware/bilge-pump/internal/gitx"
 	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
@@ -249,6 +251,12 @@ func (e *Engine) restoreGit(ctx context.Context, req RestoreRequest, ws string, 
 		return err
 	}
 	res.TargetURL = redact.URL(t.URL)
+	if host, owner, name, ok := gitRemoteRepo(t.URL); ok && gitrefs.GitHubHost(host) {
+		scan := func(msg string) []string { return gitrefs.GitHub(host, owner, name, msg) }
+		if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, res); err != nil {
+			return err
+		}
+	}
 	if !req.DryRun {
 		if err := e.claimGitTarget(ctx, t.URL, creds); err != nil {
 			return err
@@ -392,6 +400,12 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 		if name == "" {
 			name = m.Unit.Name
 		}
+		if rs, ok := p.(commitReferenceScanner); ok {
+			scan := func(msg string) []string { return rs.ForeignReferences(t.Owner, name, msg) }
+			if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, res); err != nil {
+				return err
+			}
+		}
 		if req.DryRun {
 			target = model.Unit{Type: m.Unit.Type, Provider: p.Kind(), Source: t.Source, Owner: t.Owner, Name: name}
 		} else {
@@ -534,4 +548,97 @@ func copyTree(src, dst string) error {
 // org-level unit is restored into (Azure DevOps).
 type projectEnsurer interface {
 	EnsureProject(ctx context.Context, owner string, create bool, source *model.UnitManifest) (model.Unit, error)
+}
+
+// commitReferenceScanner is implemented by providers whose servers act on
+// references in pushed commit messages: GitHub adds "referenced this issue"
+// events to issues in other repositories and closes them on keywords such
+// as "fixes". ForeignReferences lists the references in message that point
+// outside owner/name.
+type commitReferenceScanner interface {
+	ForeignReferences(owner, name, message string) []string
+}
+
+// ErrCommitReferences reports restored history whose commit messages
+// reference issues outside the restore target.
+var ErrCommitReferences = errors.New("restored history references issues outside the restore target")
+
+// checkCommitReferences refuses to push history whose commit messages the
+// target server would resolve to issues in other repositories, typically
+// the source itself ("fixes example-org/widgets#12"): pushing would write
+// into them. A dry run reports it as a warning.
+func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, ws string, m *model.UnitManifest, kinds model.ArtifactSet, scan func(string) []string, res *RestoreResult) error {
+	if req.Target.AllowCommitReferences || !kinds.Has(model.ArtifactGit) || len(m.Refs) == 0 {
+		return nil
+	}
+	repoDir := filepath.Join(ws, model.WorkspaceRepoDir)
+	if !isDir(repoDir) {
+		return nil // pushWorkspace reports the missing git data
+	}
+	prefixes := []string{"refs/heads/", "refs/tags/"}
+	if req.Target.IncludePullRefs {
+		prefixes = append(prefixes, "refs/pull/")
+	}
+	var refs []string
+	seen := map[string]bool{}
+	commits := 0
+	err := e.git.CommitMessages(ctx, repoDir, prefixes, func(_, msg string) error {
+		found := scan(msg)
+		if len(found) > 0 {
+			commits++
+		}
+		for _, r := range found {
+			if k := strings.ToLower(r); !seen[k] {
+				seen[k] = true
+				refs = append(refs, r)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("checking commit messages: %w", err)
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	sample := strings.Join(refs[:min(len(refs), 5)], ", ")
+	if len(refs) > 5 {
+		sample += ", ..."
+	}
+	msg := fmt.Sprintf("%d commit message(s) reference %d issue(s) or pull request(s) in other repositories on the target server (%s); "+
+		"pushing them would add events to those issues and could close them through keywords such as \"fixes\"", commits, len(refs), sample)
+	if req.DryRun {
+		res.Warnings = append(res.Warnings, msg+"; the restore will refuse to push unless commit references are allowed (--allow-commit-references)")
+		return nil
+	}
+	return fmt.Errorf("%w: %s. Restore to a different server, or pass --allow-commit-references (allowCommitReferences) "+
+		"if those issues may receive the events", ErrCommitReferences, msg)
+}
+
+// gitRemoteRepo extracts host, owner and repository name from an HTTPS,
+// SSH or scp-style git remote URL ("git@host:owner/name.git").
+func gitRemoteRepo(raw string) (host, owner, name string, ok bool) {
+	var p string
+	if u, err := url.Parse(raw); err == nil && u.Scheme != "" && u.Host != "" {
+		host, p = u.Hostname(), u.Path
+	} else if at, rest, found := strings.Cut(raw, "@"); found && !strings.Contains(at, "/") {
+		h, path, found := strings.Cut(rest, ":")
+		if !found {
+			return "", "", "", false
+		}
+		host, p = h, path
+	} else {
+		return "", "", "", false
+	}
+	segs := strings.Split(strings.Trim(p, "/"), "/")
+	if len(segs) < 2 {
+		return "", "", "", false
+	}
+	owner, name = segs[len(segs)-2], strings.TrimSuffix(segs[len(segs)-1], ".git")
+	return host, owner, name, owner != "" && name != ""
+}
+
+func isDir(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }

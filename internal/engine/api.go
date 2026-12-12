@@ -190,6 +190,12 @@ type RestoreTarget struct {
 	IncludePullRefs bool `json:"includePullRefs,omitempty"`
 	// Force allows non-fast-forward ref updates on the target.
 	Force bool `json:"force,omitempty"`
+	// AllowCommitReferences pushes history whose commit messages reference
+	// issues or pull requests in other repositories on the target's server
+	// (e.g. "fixes example-org/widgets#12"). By default the restore refuses:
+	// the server would add events to those issues, and closing keywords
+	// could close them, writing into the source the restore came from.
+	AllowCommitReferences bool `json:"allowCommitReferences,omitempty"`
 }
 
 // RestoreResult describes a finished restore.
