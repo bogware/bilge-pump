@@ -79,7 +79,7 @@ func (p *Provider) Capabilities() provider.Capabilities {
 // Check validates every URL and resolves every referenced secret. It does
 // not contact the remotes.
 func (p *Provider) Check(ctx context.Context) (provider.CheckResult, error) {
-	res := provider.CheckResult{Identity: fmt.Sprintf("%d configured git remote(s)", len(p.repos))}
+	res := provider.CheckResult{Summary: fmt.Sprintf("%d git remote(s) configured; URLs and credentials resolve (remotes are not contacted)", len(p.repos))}
 	var errs []error
 	for _, r := range p.repos {
 		u, err := unitFor(p.name, r)

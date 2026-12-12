@@ -147,6 +147,15 @@ policies:
 	if r1.Stats.UnitsSucceeded != 2 {
 		t.Fatalf("run 1 units ok = %d, want 2", r1.Stats.UnitsSucceeded)
 	}
+	// Metrics are labelled by policy: every per-run event must carry it.
+	for _, ev := range rec.Snapshot() {
+		switch ev.Type {
+		case engine.EvSnapshot, engine.EvUnitDone, engine.EvUnitStart, engine.EvRunDone:
+			if ev.Policy != "nightly" {
+				t.Errorf("%s event without policy: %+v", ev.Type, ev)
+			}
+		}
+	}
 	firstHead := git(t, workA, "rev-parse", "HEAD")
 
 	// Change the source and back up again (twice, to exercise retention).

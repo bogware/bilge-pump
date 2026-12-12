@@ -460,7 +460,7 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 	var failed []string
 	for _, name := range keys(dests) {
 		dst := dests[name]
-		e.emit(Event{Type: EvUnitPhase, RunID: run.RunID, UnitKey: ur.UnitKey, Destination: name, Message: "writing snapshot to " + name, Fields: map[string]any{"phase": "write"}})
+		e.emit(Event{Type: EvUnitPhase, RunID: run.RunID, Policy: pol.Name, UnitKey: ur.UnitKey, Destination: name, Message: "writing snapshot to " + name, Fields: map[string]any{"phase": "write"}})
 		wr := format.WriteRequest{Workspace: ws, Manifest: m, Tags: snapTags, Time: m.CapturedAt}
 		if im := dst.cfg.Immutability; im.Mode == "governance" || im.Mode == "compliance" {
 			wr.RetainUntil = m.CapturedAt.Add(im.Period.D())
@@ -480,7 +480,7 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 		}
 		ur.Snapshots[name] = info.ID
 		ur.Bytes += info.Size
-		e.emit(Event{Type: EvSnapshot, RunID: run.RunID, UnitKey: ur.UnitKey, Destination: name, Message: fmt.Sprintf("snapshot %s written to %s (%s)", info.ID, name, humanBytes(info.Size)), Fields: map[string]any{"bytes": info.Size, "snapshotId": info.ID}})
+		e.emit(Event{Type: EvSnapshot, RunID: run.RunID, Policy: pol.Name, UnitKey: ur.UnitKey, Destination: name, Message: fmt.Sprintf("snapshot %s written to %s (%s)", info.ID, name, humanBytes(info.Size)), Fields: map[string]any{"bytes": info.Size, "snapshotId": info.ID}})
 	}
 	if len(failed) > 0 {
 		ur.Status, ur.Error = StatusFailed, strings.Join(failed, "; ")

@@ -69,7 +69,11 @@ type Provider interface {
 
 // CheckResult is returned by Provider.Check.
 type CheckResult struct {
-	Identity string   `json:"identity"`
+	// Identity is who the credentials authenticate as, when there is one.
+	Identity string `json:"identity"`
+	// Summary describes the check when there is no identity (e.g. plain git
+	// remotes, which are not contacted).
+	Summary  string   `json:"summary,omitempty"`
 	Scopes   []string `json:"scopes,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	// RateLimit describes remaining API budget, when known.

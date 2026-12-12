@@ -70,7 +70,11 @@ func (a *app) sourcesCmd() *cobra.Command {
 			failed := false
 			for _, n := range names {
 				res, err := eng.CheckSource(ctx, n)
-				r := row{Source: n, OK: err == nil, Identity: res.Identity, RateLimit: res.RateLimit, Warnings: res.Warnings}
+				id := res.Identity
+				if id == "" {
+					id = res.Summary
+				}
+				r := row{Source: n, OK: err == nil, Identity: id, RateLimit: res.RateLimit, Warnings: res.Warnings}
 				if err != nil {
 					r.Error = err.Error()
 					failed = true

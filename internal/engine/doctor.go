@@ -34,7 +34,11 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 		caps := e.git.Capabilities()
 		detail := fmt.Sprintf("%s engine, %s", e.git.Name(), v)
 		status := CheckOK
-		if !caps.LFS {
+		switch {
+		case !config.BoolOr(e.cfg.Git.LFS, true):
+			status = CheckWarn
+			detail += "; LFS handling is disabled in the configuration (git.lfs: false), so LFS objects are not backed up"
+		case !caps.LFS:
 			status = CheckWarn
 			detail += "; git-lfs not available (LFS objects will not be backed up)"
 		}
@@ -82,7 +86,10 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 			add("source", s.Name, status, err.Error())
 			continue
 		}
-		detail := "authenticated as " + res.Identity
+		detail := res.Summary
+		if res.Identity != "" {
+			detail = "authenticated as " + res.Identity
+		}
 		if res.RateLimit != "" {
 			detail += "; " + res.RateLimit
 		}

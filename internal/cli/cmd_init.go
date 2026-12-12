@@ -116,6 +116,9 @@ func (a *app) initCheck(ctx context.Context, path string) error {
 			continue
 		}
 		detail := res.Identity
+		if detail == "" {
+			detail = res.Summary
+		}
 		if len(res.Warnings) > 0 {
 			detail += " (" + strings.Join(res.Warnings, "; ") + ")"
 		}
