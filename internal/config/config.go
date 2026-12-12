@@ -81,6 +81,12 @@ type Source struct {
 	PlainGit    *PlainGitSource    `json:"plaingit,omitempty"`
 	Scope       Scope              `json:"scope,omitzero"`
 	HTTP        HTTPClient         `json:"http,omitzero"`
+	// RestoreOnly marks a source that is never backed up: it only supplies
+	// credentials for restores (restore --to provider:NAME/...), such as a
+	// GitHub App or a dedicated restore account. It lists no organizations,
+	// projects or repositories and no policy may use it. The write guard
+	// still refuses writes to anything another source backs up.
+	RestoreOnly bool `json:"restoreOnly,omitempty"`
 }
 
 // HTTPClient tunes API access for a source.

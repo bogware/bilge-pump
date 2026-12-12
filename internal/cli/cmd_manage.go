@@ -159,6 +159,9 @@ func describeSource(s config.Source) (endpoint, auth, scope string) {
 	default:
 		endpoint, auth, scope = "-", "-", "not supported yet"
 	}
+	if s.RestoreOnly {
+		scope = "restore only"
+	}
 	return endpoint, auth, truncate(scope, 60)
 }
 

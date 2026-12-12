@@ -458,8 +458,8 @@ func (s *System) ListRefs(ctx context.Context, dir string) ([]Ref, error) {
 	return refs, nil
 }
 
-// CommitMessages implements Engine.
-func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error {
+// Commits implements Engine.
+func (s *System) Commits(ctx context.Context, dir string, refPrefixes []string, fn func(Commit) error) error {
 	out, err := s.output(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(objecttype) %(*objecttype) %(refname)")
 	if err != nil {
 		return fmt.Errorf("listing refs: %w", err)
@@ -492,7 +492,7 @@ func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []s
 	// The pushed objects are the originals: ignore refs/replace. Records
 	// are NUL-separated (-z); a message cannot hold a NUL in practice.
 	err = s.run(ctx, gitCmd{dir: dir, stdin: strings.NewReader(tips.String()), stdout: w,
-		args: []string{"--no-replace-objects", "log", "-z", "--stdin", "--format=%H%n%B"}})
+		args: []string{"--no-replace-objects", "log", "-z", "--stdin", "--format=%H%n%ae%n%ce%n%B"}})
 	if w.err != nil {
 		return w.err
 	}
@@ -502,13 +502,13 @@ func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []s
 	return w.flush()
 }
 
-// commitRecordWriter splits "git log -z --format=%H%n%B" output into
-// (hash, message) records as it streams.
+// commitRecordWriter splits "git log -z --format=%H%n%ae%n%ce%n%B" output
+// into commits as it streams.
 type commitRecordWriter struct {
-	fn   func(oid, message string) error
+	fn   func(Commit) error
 	buf  []byte
 	err  error
-	last string // the previous record's hash
+	last Commit // the previous record, without its message
 }
 
 func (w *commitRecordWriter) Write(p []byte) (int, error) {
@@ -532,17 +532,23 @@ func (w *commitRecordWriter) Write(p []byte) (int, error) {
 
 func (w *commitRecordWriter) emit(rec string) error {
 	rec = strings.TrimLeft(rec, "\n")
-	oid, msg, _ := strings.Cut(rec, "\n")
+	oid, rest, _ := strings.Cut(rec, "\n")
 	if !isObjectID(oid) {
 		// A NUL inside a message split it: the rest belongs to the
 		// previous commit, and is still scanned.
-		if w.last == "" || rec == "" {
+		if w.last.OID == "" || rec == "" {
 			return nil
 		}
-		return w.fn(w.last, rec)
+		c := w.last
+		c.Message = rec
+		return w.fn(c)
 	}
-	w.last = oid
-	return w.fn(oid, msg)
+	author, rest, _ := strings.Cut(rest, "\n")
+	committer, msg, _ := strings.Cut(rest, "\n")
+	w.last = Commit{OID: oid, AuthorEmail: author, CommitterEmail: committer}
+	c := w.last
+	c.Message = msg
+	return w.fn(c)
 }
 
 // isObjectID reports whether s is a SHA-1 or SHA-256 object name.

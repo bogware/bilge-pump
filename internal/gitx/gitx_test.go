@@ -664,14 +664,20 @@ func TestLFSRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCommitMessages(t *testing.T) {
+func TestCommits(t *testing.T) {
 	s := requireGit(t)
 	ctx := context.Background()
 	src := newSource(t)
 	sh(t, src, "commit", "-q", "--allow-empty", "-m", "Fixes example-org/other#3\n\nbody line")
 	sh(t, src, "tag", "-a", "v1", "-m", "release")
 	sh(t, src, "checkout", "-q", "-b", "side")
-	sh(t, src, "commit", "-q", "--allow-empty", "-m", "on side")
+	cmd := exec.Command("git", "commit", "-q", "--allow-empty", "-m", "on side")
+	cmd.Dir = src
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Author", "GIT_AUTHOR_EMAIL=author@example.com",
+		"GIT_COMMITTER_NAME=Committer", "GIT_COMMITTER_EMAIL=committer@example.com", "GIT_CONFIG_NOSYSTEM=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
 	sh(t, src, "checkout", "-q", "main")
 	sh(t, src, "update-ref", "refs/pull/1/head", "side")
 	blob := sh(t, src, "hash-object", "-w", "README.md")
@@ -691,13 +697,16 @@ func TestCommitMessages(t *testing.T) {
 	}
 	for _, e := range []Engine{s, NewBuiltin(config.Git{})} {
 		got := map[string]int{}
+		idents := map[string]string{}
 		collect := func(prefixes ...string) {
 			clear(got)
-			err := e.CommitMessages(ctx, dst, prefixes, func(oid, msg string) error {
-				if len(oid) != 40 {
-					t.Errorf("%s: oid %q", e.Name(), oid)
+			err := e.Commits(ctx, dst, prefixes, func(c Commit) error {
+				if len(c.OID) != 40 {
+					t.Errorf("%s: oid %q", e.Name(), c.OID)
 				}
-				got[strings.TrimSpace(msg)]++
+				msg := strings.TrimSpace(c.Message)
+				got[msg]++
+				idents[msg] = c.AuthorEmail + " " + c.CommitterEmail
 				return nil
 			})
 			if err != nil {
@@ -714,12 +723,18 @@ func TestCommitMessages(t *testing.T) {
 		if len(got) != len(want) {
 			t.Errorf("%s: got %d messages, want %d: %v", e.Name(), len(got), len(want), got)
 		}
+		if idents["on side"] != "author@example.com committer@example.com" {
+			t.Errorf("%s: identities %q", e.Name(), idents["on side"])
+		}
+		if a, c, _ := strings.Cut(idents["update README.md"], " "); a == "" || a != c {
+			t.Errorf("%s: identities %q", e.Name(), idents["update README.md"])
+		}
 		collect("refs/tags/")
 		if len(got) != 3 || got["on side"] != 0 || got["Closes example-org/other#9 \x1e via nested tag"] != 1 {
 			t.Errorf("%s: tags only: %v", e.Name(), got)
 		}
 		stop := errors.New("stop")
-		if err := e.CommitMessages(ctx, dst, []string{"refs/"}, func(string, string) error { return stop }); !errors.Is(err, stop) {
+		if err := e.Commits(ctx, dst, []string{"refs/"}, func(Commit) error { return stop }); !errors.Is(err, stop) {
 			t.Errorf("%s: callback error not returned: %v", e.Name(), err)
 		}
 	}

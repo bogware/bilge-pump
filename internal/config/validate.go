@@ -114,8 +114,12 @@ func Validate(c *Config) error {
 			v.secret(p+".github.auth.token", a.Token)
 			v.secret(p+".github.auth.privateKey", a.PrivateKey)
 			g := s.GitHub
-			if len(g.Enterprises)+len(g.Organizations)+len(g.Users)+len(g.Repositories) == 0 && !g.AuthenticatedUser {
-				v.add("%s: github needs at least one of enterprises, organizations, users, repositories or authenticatedUser", p)
+			hasScope := len(g.Enterprises)+len(g.Organizations)+len(g.Users)+len(g.Repositories) > 0 || g.AuthenticatedUser || g.Gists
+			switch {
+			case s.RestoreOnly && hasScope:
+				v.add("%s: a restoreOnly source is never backed up; remove its enterprises, organizations, users, repositories, authenticatedUser and gists", p)
+			case !s.RestoreOnly && !hasScope:
+				v.add("%s: github needs at least one of enterprises, organizations, users, repositories or authenticatedUser (or restoreOnly: true for a source used only to restore)", p)
 			}
 		case "azuredevops":
 			if s.AzureDevOps == nil {
@@ -123,8 +127,12 @@ func Validate(c *Config) error {
 				break
 			}
 			a := s.AzureDevOps
-			if len(a.Organizations)+len(a.Projects)+len(a.Repositories) == 0 {
-				v.add("%s: azuredevops needs organizations, projects or repositories", p)
+			hasScope := len(a.Organizations)+len(a.Projects)+len(a.Repositories) > 0
+			switch {
+			case s.RestoreOnly && hasScope:
+				v.add("%s: a restoreOnly source is never backed up; remove its organizations, projects and repositories", p)
+			case !s.RestoreOnly && !hasScope:
+				v.add("%s: azuredevops needs organizations, projects or repositories (or restoreOnly: true for a source used only to restore)", p)
 			}
 			validateAzureAuth(v, p+".azuredevops.auth", a.Auth, "pat", "service-principal", "certificate", "managed-identity", "workload-identity", "azure-cli", "default")
 		case "plaingit":
@@ -143,6 +151,9 @@ func Validate(c *Config) error {
 			// Stub providers: accepted so configs can be prepared, rejected at run time.
 		default:
 			v.add("%s: unknown source type %q", p, s.Type)
+		}
+		if s.RestoreOnly && s.Type != "github" && s.Type != "azuredevops" {
+			v.add("%s: restoreOnly is supported for github and azuredevops sources", p)
 		}
 		for _, re := range append(append([]string{}, s.Scope.IncludeRegex...), s.Scope.ExcludeRegex...) {
 			if _, err := regexp.Compile(re); err != nil {
@@ -311,8 +322,10 @@ func Validate(c *Config) error {
 			v.add("%s: at least one destination required", p)
 		}
 		for _, s := range pol.Sources {
-			if _, ok := c.Source(s); !ok {
+			if src, ok := c.Source(s); !ok {
 				v.add("%s: unknown source %q", p, s)
+			} else if src.RestoreOnly {
+				v.add("%s: source %q is restoreOnly and cannot be backed up", p, s)
 			}
 		}
 		for _, d := range pol.Destinations {

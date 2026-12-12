@@ -236,3 +236,36 @@ destinations:
 		t.Fatalf("kopia with managed-identity: %v", err)
 	}
 }
+
+func TestRestoreOnlySource(t *testing.T) {
+	restoreSrc := `  - name: gh-restore
+    type: github
+    restoreOnly: true
+    github:
+      auth:
+        method: app
+        appId: 12345
+        privateKey: env:GITHUB_APP_KEY
+destinations:`
+	ok := strings.Replace(sampleYAML, "destinations:", restoreSrc, 1)
+	c, err := Parse([]byte(ok), YAML)
+	if err != nil {
+		t.Fatalf("restore-only source without scope: %v", err)
+	}
+	if s, _ := c.Source("gh-restore"); s == nil || !s.RestoreOnly {
+		t.Fatal("restoreOnly not parsed")
+	}
+	cases := map[string]struct{ doc, want string }{
+		"scope on restore-only": {strings.Replace(ok, "        privateKey: env:GITHUB_APP_KEY\n", "        privateKey: env:GITHUB_APP_KEY\n      organizations: [example-sandbox]\n", 1), "never backed up"},
+		"policy uses it":        {strings.Replace(ok, "sources: [gh]", "sources: [gh, gh-restore]", 1), "cannot be backed up"},
+		"no scope otherwise":    {strings.Replace(ok, "    restoreOnly: true\n", "", 1), "restoreOnly: true for a source used only to restore"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte(tc.doc), YAML)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

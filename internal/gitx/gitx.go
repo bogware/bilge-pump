@@ -93,6 +93,15 @@ type LFSStats struct {
 	Bytes   int64
 }
 
+// Commit is one commit seen by Engine.Commits: its hash, the email
+// addresses recorded for its author and committer, and its full message.
+type Commit struct {
+	OID            string
+	AuthorEmail    string
+	CommitterEmail string
+	Message        string
+}
+
 // Engine performs git operations on bare repositories.
 type Engine interface {
 	// Name is "system" or "builtin".
@@ -107,10 +116,10 @@ type Engine interface {
 	Mirror(ctx context.Context, url, dir string, opts MirrorOptions) error
 	// ListRefs returns all refs of the bare repository at dir.
 	ListRefs(ctx context.Context, dir string) ([]Ref, error)
-	// CommitMessages calls fn once with the hash and full message of every
-	// commit reachable from the refs whose names start with one of
-	// refPrefixes. An error from fn stops the walk and is returned.
-	CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error
+	// Commits calls fn once for every commit reachable from the refs whose
+	// names start with one of refPrefixes. An error from fn stops the walk
+	// and is returned.
+	Commits(ctx context.Context, dir string, refPrefixes []string, fn func(Commit) error) error
 	// Head returns the symbolic target of HEAD (e.g. refs/heads/main).
 	Head(ctx context.Context, dir string) (string, error)
 	// SetHead updates the symbolic HEAD.

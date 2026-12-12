@@ -62,6 +62,12 @@ Restore needs the corresponding **write** permissions on the *target*.
 | audit-log | Organization administration: read (Enterprise Cloud) | `read:audit_log` |
 | packages *(opt-in)* | Packages: read | `read:packages` |
 | gists | — (token owner's gists) | `gist` |
+| *(restore plan only)* private email check | Email addresses: read (user) | `user:email` |
+
+The private email check lets `restore --dry-run` warn before a push that
+GitHub would refuse with GH007; see
+[the restore guide](restore.md#github-refuses-the-push-gh007-your-push-would-publish-a-private-email-address).
+Without the permission the check is skipped.
 
 When a permission is missing, the artifact is recorded as **skipped** with
 the reason in the manifest, and `bilge sources check` warns about it ahead

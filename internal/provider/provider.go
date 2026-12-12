@@ -258,3 +258,12 @@ type CommitLinkDisabler interface {
 type DefaultBranchSetter interface {
 	SetDefaultBranch(ctx context.Context, target model.Unit, ref string) error
 }
+
+// PrivateEmailer is implemented by providers whose server may refuse a push
+// of commits that carry the pushing account's private email address (GitHub
+// GH007). PrivateEmails returns those addresses, lowercased, for pushes to
+// owner; nil when the server cannot refuse the push for that reason, for
+// example when the push is made by an app. An error means it is unknown.
+type PrivateEmailer interface {
+	PrivateEmails(ctx context.Context, owner string) ([]string, error)
+}

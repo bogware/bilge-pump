@@ -186,8 +186,8 @@ func (b *Builtin) ListRefs(_ context.Context, dir string) ([]Ref, error) {
 	return out, err
 }
 
-// CommitMessages implements Engine.
-func (b *Builtin) CommitMessages(ctx context.Context, dir string, refPrefixes []string, fn func(oid, message string) error) error {
+// Commits implements Engine.
+func (b *Builtin) Commits(ctx context.Context, dir string, refPrefixes []string, fn func(Commit) error) error {
 	repo, err := openBare(dir)
 	if err != nil {
 		return err
@@ -244,7 +244,7 @@ func (b *Builtin) CommitMessages(ctx context.Context, dir string, refPrefixes []
 			}
 			return err
 		}
-		if err := fn(h.String(), c.Message); err != nil {
+		if err := fn(Commit{OID: h.String(), AuthorEmail: c.Author.Email, CommitterEmail: c.Committer.Email, Message: c.Message}); err != nil {
 			return err
 		}
 		stack = append(stack, c.ParentHashes...)

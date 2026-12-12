@@ -155,6 +155,7 @@ Source is a configured VCS provider instance.
 | `plaingit` | `PlainGitSource` |  |
 | `scope` | `Scope` |  |
 | `http` | `HTTPClient` |  |
+| `restoreOnly` | `bool` | Never backed up: the source only supplies credentials for restores (`restore --to provider:NAME/...`), such as a GitHub App or a dedicated restore account. It lists no organizations, projects or repositories, and no policy may use it. github and azuredevops only. |
 
 ### HTTPClient
 

@@ -87,6 +87,52 @@ such as re-adding webhook secrets or reinstalling apps.
 Authors and timestamps can't be forged through platform APIs. Attribution
 notes preserve them as text.
 
+### Restoring as another account or a GitHub App
+
+A provider restore writes with the credentials of the source named in
+`--to provider:NAME/...`. To restore with different credentials, such as a
+GitHub App or a dedicated restore account, add a **restore-only source**.
+bilge never backs it up, and the [write guard](safety.md) still refuses
+writes to anything another source backs up:
+
+```yaml
+sources:
+  - name: gh-restore
+    type: github
+    restoreOnly: true
+    github:
+      auth:
+        method: app
+        appId: 12345
+        privateKey: file:/run/secrets/restore-app.pem
+```
+
+```sh
+bilge restore --unit github/github.com/example-org/repo/widgets \
+  --to provider:gh-restore/example-sandbox/widgets --create
+```
+
+#### GitHub refuses the push: "GH007: Your push would publish a private email address"
+
+GitHub refuses pushes of commits that carry the pushing account's email
+address when the account keeps its addresses private and has **Block
+command line pushes that expose my email** turned on. A restore can't rewrite
+the commits: their hashes would change and the restore would no longer match
+the backup. Any of these works:
+
+1. **Push as a GitHub App.** Pushes by an app are not checked. Use a
+   restore-only source with `method: app`, as above.
+2. **Push as another account.** Use a restore-only source with that account's
+   token, for example a dedicated restore account.
+3. **Turn the setting off** for the pushing account
+   (*Settings → Emails*) while the restore runs, then turn it back on.
+
+`restore --dry-run` warns when restored commits carry the pushing account's
+private address, if the token can read the account's email addresses
+(classic tokens: the `user:email` scope; fine-grained tokens: the *Email
+addresses* permission). GitHub does not show whether the block is on, so the
+warning says the push *may* be refused.
+
 ## Scenarios
 
 ### 1. A repository was deleted

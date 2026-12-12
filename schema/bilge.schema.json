@@ -1427,6 +1427,9 @@
         },
         "http": {
           "$ref": "#/$defs/HTTPClient"
+        },
+        "restoreOnly": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

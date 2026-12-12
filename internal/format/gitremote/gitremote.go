@@ -549,8 +549,8 @@ func (f *Format) checkCommitReferences(ctx context.Context, repoDir, url string,
 	}
 	seen := map[string]bool{}
 	var refs []string
-	err := f.git.CommitMessages(ctx, repoDir, prefixes, func(_, msg string) error {
-		for _, r := range scan(msg) {
+	err := f.git.Commits(ctx, repoDir, prefixes, func(c gitx.Commit) error {
+		for _, r := range scan(c.Message) {
 			if k := strings.ToLower(r); !seen[k] {
 				seen[k] = true
 				refs = append(refs, r)

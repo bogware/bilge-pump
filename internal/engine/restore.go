@@ -424,6 +424,7 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 			}
 		}
 		if req.DryRun {
+			e.checkPrivateEmails(ctx, p, t.Owner, ws, m, kinds, res)
 			target = model.Unit{Type: m.Unit.Type, Provider: p.Kind(), Source: t.Source, Owner: t.Owner, Name: name}
 		} else {
 			e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: fmt.Sprintf("preparing repository %s/%s", t.Owner, name), Fields: map[string]any{"phase": "ensure-repo"}})
@@ -620,8 +621,8 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 	var refs []string
 	seen := map[string]bool{}
 	commits := 0
-	err := e.git.CommitMessages(ctx, repoDir, prefixes, func(_, msg string) error {
-		found := scan(msg)
+	err := e.git.Commits(ctx, repoDir, prefixes, func(c gitx.Commit) error {
+		found := scan(c.Message)
 		if len(found) > 0 {
 			commits++
 		}
@@ -655,6 +656,51 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 	return fmt.Errorf("%w: %s. Restore to a different server, or pass --allow-commit-references (allowCommitReferences) "+
 		"if those issues may receive the events", ErrCommitReferences, msg)
 }
+
+// checkPrivateEmails warns, when planning a restore, that the target server
+// may refuse the push because restored commits carry an email address the
+// pushing account keeps private (GitHub GH007). Whether the account blocks
+// such pushes is not visible, so this is a warning; an unknown answer (the
+// token may not read the account's addresses) is only logged.
+func (e *Engine) checkPrivateEmails(ctx context.Context, p provider.Provider, owner, ws string, m *model.UnitManifest, kinds model.ArtifactSet, res *RestoreResult) {
+	pe, ok := p.(provider.PrivateEmailer)
+	repoDir := filepath.Join(ws, model.WorkspaceRepoDir)
+	if !ok || !kinds.Has(model.ArtifactGit) || len(m.Refs) == 0 || !isDir(repoDir) {
+		return
+	}
+	emails, err := pe.PrivateEmails(ctx, owner)
+	if err != nil {
+		e.log.Debug("cannot read the pushing account's email addresses", "err", redact.Error(err))
+		return
+	}
+	if len(emails) == 0 {
+		return
+	}
+	private := map[string]bool{}
+	for _, a := range emails {
+		private[strings.ToLower(a)] = true
+	}
+	n := 0
+	err = e.git.Commits(ctx, repoDir, []string{"refs/heads/", "refs/tags/"}, func(c gitx.Commit) error {
+		if private[strings.ToLower(c.AuthorEmail)] || private[strings.ToLower(c.CommitterEmail)] {
+			n++
+		}
+		return nil
+	})
+	if err != nil {
+		e.log.Debug("checking commit email addresses", "err", err)
+		return
+	}
+	if n > 0 {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%d commit(s) carry an email address that the pushing account keeps private; "+
+			"if the account blocks command line pushes that expose it, the server refuses the push (GitHub GH007). %s", n, privateEmailOptions))
+	}
+}
+
+// privateEmailOptions lists the ways around a GH007 refusal; the restored
+// history itself must not change.
+const privateEmailOptions = "Push as a GitHub App or another account (a restore-only source, see docs/guides/restore.md), " +
+	"or turn off \"Block command line pushes that expose my email\" for the account while the restore runs."
 
 // pushedHead returns the branch the source's HEAD pointed at, when the
 // restore pushes it.
@@ -717,8 +763,7 @@ func pushRefusalHint(err error) string {
 	switch {
 	case strings.Contains(msg, "GH007"):
 		return "hint: GitHub refused the push because the pushing account blocks pushes that expose its private email address, " +
-			"and restored commits were authored with it. Restore with a token of another account or a GitHub App, or turn off " +
-			"\"Block command line pushes that expose my email\" for the account while the restore runs."
+			"and restored commits carry it. " + privateEmailOptions
 	case strings.Contains(msg, "GH013"):
 		return "hint: a repository rule or secret scanning push protection on the target refused the push (the message above names " +
 			"the rule or the secrets found). Restore into a repository the rule does not cover, or allow the push as the message describes."
