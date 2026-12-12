@@ -269,6 +269,26 @@ func TestRestoreIntoMissingProjectCreatesIt(t *testing.T) {
 		t.Fatal("pushing to the created repository would be refused")
 	}
 
+	// The project wiki: created, its starter commit replaced by a force
+	// push, and commit mention linking turned off before the push.
+	f.json("GET", "/contoso/Restored/_apis/wiki/wikis", map[string]any{"value": []any{}})
+	f.json("POST", "/contoso/Restored/_apis/wiki/wikis", map[string]any{"id": "w-1", "name": "Restored.wiki", "type": kindWiki, "repositoryId": "r-wiki"})
+	f.json("POST", "/contoso/p-new/_api/_versioncontrol/UpdateRepositoryOption", map[string]any{})
+	f.json("GET", "/contoso/p-new/_api/_versioncontrol/RepositoryOptions", map[string]any{"__wrappedArray": []any{
+		map[string]any{"key": "WitMentionsEnabled", "value": false}, map[string]any{"key": "WitResolutionMentionsEnabled", "value": false}}})
+	optionsBefore := len(f.requests("POST", "/contoso/p-new/_api/_versioncontrol/UpdateRepositoryOption"))
+	wikiSrc := &model.UnitManifest{Unit: model.Unit{Type: model.UnitRepo, Repo: &model.RepoInfo{Extra: map[string]string{extraKind: kindWiki}}}}
+	wu, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Restored", Name: "Restored.wiki", Create: true}, wikiSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wu.Repo.Extra["requiresForcePush"] != "true" || wu.Repo.Extra[provider.ExtraCommitLinksDisabled] != "true" {
+		t.Fatalf("wiki unit extra = %v", wu.Repo.Extra)
+	}
+	if n := len(f.requests("POST", "/contoso/p-new/_api/_versioncontrol/UpdateRepositoryOption")) - optionsBefore; n != 2 {
+		t.Fatalf("repository option changes = %d", n)
+	}
+
 	// Full project import.
 	dir := workItemsWorkspace(t)
 	writeFile(t, dir, "variable_groups.jsonl", `{"name":"Prod","variables":{"A":{"value":"1"}}}`+"\n")

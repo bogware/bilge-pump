@@ -375,14 +375,28 @@ func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *projec
 	if err != nil {
 		return model.Unit{}, err
 	}
-	return model.Unit{
+	u := model.Unit{
 		Type: model.UnitRepo, Provider: Kind, Source: p.name, Host: p.hostName(),
 		Owner: org + "/" + pr.Name, Name: found.Name, ID: found.RepositoryID,
 		Repo: &model.RepoInfo{CloneURL: remote, Extra: map[string]string{
 			extraOrg: org, extraProject: pr.Name, extraProjectID: pr.ID,
 			extraRepoID: found.RepositoryID, extraKind: kindWiki, "ado.wikiId": found.ID,
 		}},
-	}, nil
+	}
+	if created || g.CheckDelete(res) == nil {
+		// A project wiki bilge creates starts with an "Initializing wiki"
+		// commit that the restored history replaces (also when an earlier
+		// restore created the wiki and failed before pushing).
+		u.Repo.Extra["requiresForcePush"] = "true"
+	}
+	wikiRepo := repository{ID: found.RepositoryID, Name: found.Name}
+	p.rememberRepo(pr.ID, wikiRepo)
+	if err := p.disableCommitLinks(ctx, org, pr, wikiRepo); err == nil {
+		u.Repo.Extra[provider.ExtraCommitLinksDisabled] = "true"
+	} else {
+		u.Repo.Extra[provider.ExtraCommitLinksError] = err.Error()
+	}
+	return u, nil
 }
 
 // DeleteRepo deletes a repository created by a restore drill. It is not part

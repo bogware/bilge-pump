@@ -92,6 +92,24 @@ func matchUnitFilter(u model.Unit, globs []string) bool {
 	return false
 }
 
+// unmatchedFilters returns the unit filters that match none of units.
+func unmatchedFilters(units []discovered, globs []string) []string {
+	var out []string
+	for _, g := range globs {
+		matched := false
+		for _, d := range units {
+			if matchUnitFilter(d.unit, []string{g}) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 func (e *Engine) discoverUnits(ctx context.Context, sources []string, globs []string) ([]discovered, []string) {
 	var out []discovered
 	var errs []string
@@ -201,6 +219,11 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	ctx = guard.WithGuard(ctx, wg)
 	units, derrs := e.discoverUnits(capCtx, sources, req.Units)
 	res.Errors = append(res.Errors, derrs...)
+	// A unit asked for by name that is not found is an error, not an
+	// empty success.
+	for _, g := range unmatchedFilters(units, req.Units) {
+		res.Errors = append(res.Errors, fmt.Sprintf("unit filter %q matched no discovered unit (give a unit key, or an owner/name glob in which * does not match \"/\"; Azure DevOps owners are org/project)", g))
+	}
 	res.Stats.UnitsTotal = len(units)
 	if err := e.protectUnits(capCtx, units); err != nil {
 		res.Errors = append(res.Errors, err.Error())
