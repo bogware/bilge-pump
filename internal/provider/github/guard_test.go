@@ -372,7 +372,7 @@ func TestRestoreIntoNewRepoIsOwned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Created[model.ArtifactIssues] != 1 || len(tg.issues) != 1 {
+	if rep.Created[model.ArtifactIssues] != 2 || len(tg.issues) != 2 {
 		t.Fatalf("import into created repository: %+v", rep)
 	}
 	for _, w := range rep.Warnings {

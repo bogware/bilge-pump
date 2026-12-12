@@ -46,15 +46,21 @@ func seedSource(t *testing.T, f *fakeGitHub) {
 		[]any{map[string]any{"name": "bug", "color": "d73a4a", "description": "Something is broken"}},
 		[]any{map[string]any{"name": "enhancement", "color": "a2eeef"}},
 	)
-	f.list(base+"/milestones", map[string]any{"number": 3, "title": "v1.0", "state": "open", "description": "first"})
+	f.list(base+"/milestones", map[string]any{"number": 3, "title": "v1.0", "state": "open", "description": "first"},
+		map[string]any{"number": 5, "title": "v2.0", "state": "open"})
 	f.list(base+"/issues",
 		map[string]any{"number": 1, "title": "Crash on start", "body": "It crashes, cc @octo-user", "state": "closed", "state_reason": "completed",
 			"user": map[string]any{"login": "octo-user"}, "labels": []any{map[string]any{"name": "bug"}}, "milestone": map[string]any{"number": 3},
 			"created_at": "2024-02-01T10:00:00Z", "html_url": "https://github.example/example-org/widgets/issues/1", "comments": 1},
 		map[string]any{"number": 2, "title": "PR as issue item", "pull_request": map[string]any{"url": "x"}, "user": map[string]any{"login": "octo-user"}},
+		map[string]any{"number": 4, "title": "Second issue", "body": "Another one", "state": "open",
+			"user": map[string]any{"login": "octo-user"}, "milestone": map[string]any{"number": 5},
+			"created_at": "2024-02-03T10:00:00Z", "html_url": "https://github.example/example-org/widgets/issues/4", "comments": 1},
 	)
 	f.list(base+"/issues/comments", map[string]any{"id": 11, "body": "Confirmed", "user": map[string]any{"login": "hubot"},
-		"issue_url": f.srv.URL + "/api/v3" + base + "/issues/1", "created_at": "2024-02-02T10:00:00Z"})
+		"issue_url": f.srv.URL + "/api/v3" + base + "/issues/1", "created_at": "2024-02-02T10:00:00Z"},
+		map[string]any{"id": 12, "body": "Reply on the second issue", "user": map[string]any{"login": "hubot"},
+			"issue_url": f.srv.URL + "/api/v3" + base + "/issues/4", "created_at": "2024-02-04T10:00:00Z"})
 	f.list(base + "/issues/events")
 	f.list(base + "/pulls")
 	f.list(base + "/pulls/comments")
@@ -133,10 +139,10 @@ func TestExportRepository(t *testing.T) {
 		t.Errorf("labels across pages: %d", len(l))
 	}
 	issues := readJSONL(t, dir, "issues")
-	if len(issues) != 1 || issues[0]["title"] != "Crash on start" {
+	if len(issues) != 2 || issues[0]["title"] != "Crash on start" {
 		t.Errorf("issues (pull requests must be excluded): %v", issues)
 	}
-	if c := readJSONL(t, dir, "issue_comments"); len(c) != 1 || c[0]["issue_number"] == nil {
+	if c := readJSONL(t, dir, "issue_comments"); len(c) != 2 || c[0]["issue_number"] != float64(1) || c[1]["issue_number"] != float64(4) {
 		t.Errorf("issue comments: %v", c)
 	}
 	rels := readJSONL(t, dir, "releases")
@@ -173,11 +179,12 @@ func marshalJSON(v any) string {
 
 // target is a minimal stateful fake for restores into example-org/widgets-restore.
 type target struct {
-	f       *fakeGitHub
-	pub     *[32]byte
-	priv    *[32]byte
-	issues  []map[string]any
-	secrets map[string]string // name -> encrypted value
+	f        *fakeGitHub
+	pub      *[32]byte
+	priv     *[32]byte
+	issues   []map[string]any
+	comments map[string][]string // issue number -> comment bodies
+	secrets  map[string]string   // name -> encrypted value
 }
 
 func newTarget(t *testing.T) *target {
@@ -186,7 +193,7 @@ func newTarget(t *testing.T) *target {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tg := &target{f: newFakeGitHub(t), pub: pub, priv: priv, secrets: map[string]string{}}
+	tg := &target{f: newFakeGitHub(t), pub: pub, priv: priv, secrets: map[string]string{}, comments: map[string][]string{}}
 	f := tg.f
 	base := "/repos/example-org/widgets-restore"
 	f.json(http.MethodGet, base, 200, repoJSON(f, "example-org", "widgets-restore", nil))
@@ -195,7 +202,11 @@ func newTarget(t *testing.T) *target {
 	f.list(base + "/labels")
 	f.json(http.MethodPost, base+"/labels", 201, map[string]any{})
 	f.list(base + "/milestones")
-	f.json(http.MethodPost, base+"/milestones", 201, map[string]any{"number": 1})
+	milestones := 0
+	f.handle(http.MethodPost, base+"/milestones", func(w http.ResponseWriter, _ *http.Request) {
+		milestones++
+		writeJSON(w, 201, map[string]any{"number": milestones})
+	})
 	f.handle(http.MethodGet, base+"/issues", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, tg.issues) })
 	f.list(base + "/branches")
 	f.handle(http.MethodPost, base+"/issues", func(w http.ResponseWriter, r *http.Request) {
@@ -205,8 +216,16 @@ func newTarget(t *testing.T) *target {
 		tg.issues = append(tg.issues, body)
 		writeJSON(w, 201, body)
 	})
-	f.json(http.MethodPost, base+"/issues/1/comments", 201, map[string]any{"id": 1})
-	f.json(http.MethodPatch, base+"/issues/1", 200, map[string]any{})
+	for _, n := range []string{"1", "2"} {
+		f.handle(http.MethodPost, base+"/issues/"+n+"/comments", func(w http.ResponseWriter, r *http.Request) {
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			b, _ := body["body"].(string)
+			tg.comments[n] = append(tg.comments[n], b)
+			writeJSON(w, 201, map[string]any{"id": 1})
+		})
+		f.json(http.MethodPatch, base+"/issues/"+n, 200, map[string]any{})
+	}
 	f.json(http.MethodGet, base+"/actions/secrets/public-key", 200, map[string]any{"key_id": "k1", "key": base64.StdEncoding.EncodeToString(pub[:])})
 	f.handle(http.MethodPut, base+"/actions/secrets/DEPLOY_TOKEN", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
@@ -243,14 +262,24 @@ func TestImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Created[model.ArtifactLabels] != 3 { // 2 labels + 1 milestone
+	if rep.Created[model.ArtifactLabels] != 4 { // 2 labels + 2 milestones
 		t.Errorf("labels created: %v (warnings %v)", rep.Created, rep.Warnings)
 	}
 	if rep.Created[model.ArtifactReleases] != 1 || rep.Created[model.ArtifactReleaseAssets] != 1 {
 		t.Errorf("releases: %v (warnings %v)", rep.Created, rep.Warnings)
 	}
-	if len(tg.issues) != 1 {
+	if len(tg.issues) != 2 {
 		t.Fatalf("issues created: %v (warnings %v)", tg.issues, rep.Warnings)
+	}
+	// Each restored issue gets its own milestone and comments, not another's.
+	if tg.issues[1]["milestone"] != float64(2) {
+		t.Errorf("second milestone not mapped: %v", tg.issues[1]["milestone"])
+	}
+	if c := tg.comments["1"]; len(c) != 1 || !strings.Contains(c[0], "Confirmed") {
+		t.Errorf("comments on issue 1: %q", c)
+	}
+	if c := tg.comments["2"]; len(c) != 1 || !strings.Contains(c[0], "Reply on the second issue") {
+		t.Errorf("comments on issue 2: %q", c)
 	}
 	body := tg.issues[0]["body"].(string)
 	if !strings.Contains(body, "Originally created by `@octo-user`") || !strings.Contains(body, "<!-- bilge:source=https://github.example/example-org/widgets/issues/1 -->") {
@@ -292,7 +321,7 @@ func TestImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tg.issues) != 1 || rep2.Skipped[model.ArtifactIssues] != 1 {
+	if len(tg.issues) != 2 || rep2.Skipped[model.ArtifactIssues] != 2 {
 		t.Errorf("rerun created duplicates: issues=%d report=%+v", len(tg.issues), rep2)
 	}
 }

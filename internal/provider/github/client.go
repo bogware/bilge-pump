@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -483,6 +484,17 @@ func str(o obj, keys ...string) string {
 		return v
 	case json.Number:
 		return v.String()
+	case float64:
+		// Snapshot records are decoded without UseNumber: issue numbers
+		// and IDs arrive as float64 (exact below 2^53).
+		if v == math.Trunc(v) && math.Abs(v) < 1<<53 {
+			return strconv.FormatInt(int64(v), 10)
+		}
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
 	case bool:
 		return strconv.FormatBool(v)
 	}
