@@ -1178,6 +1178,13 @@ func TestConsolePagesRender(t *testing.T) {
 	for _, jb := range jobs {
 		pages = append(pages, "/runs/"+jb.ID)
 	}
+	// The review step summarizes the request in words.
+	review := c.do("GET", "/restore?step=5&dest=local&unit=github/gh/example-org/widgets&snapshot=snap-0001&ttype=provider&source=gh&owner=example-sandbox&name=widgets&create=1&commitrefs=1", nil, "").Body.String()
+	for _, want := range []string{"example-sandbox/widgets", "created if missing", "commit references to other repositories allowed", "quiet (no assignments"} {
+		if !strings.Contains(review, want) {
+			t.Errorf("restore review missing %q", want)
+		}
+	}
 	for _, p := range pages {
 		rec := c.do("GET", p, nil, "")
 		if rec.Code != 200 {

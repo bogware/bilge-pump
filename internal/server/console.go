@@ -874,6 +874,7 @@ func restoreRequestFrom(v url.Values) (engine.RestoreRequest, error) {
 			Source: v.Get("source"), Owner: v.Get("owner"), Name: v.Get("name"), Visibility: v.Get("visibility"),
 			Create: v.Get("create") != "", AllowExisting: v.Get("allowExisting") != "",
 			IncludePullRefs: v.Get("pullrefs") != "", Force: v.Get("force") != "",
+			AllowCommitReferences: v.Get("commitrefs") != "",
 		},
 	}
 	// Only keep the fields that belong to the chosen target type: the wizard
@@ -881,7 +882,7 @@ func restoreRequestFrom(v url.Values) (engine.RestoreRequest, error) {
 	t := &req.Target
 	switch t.Type {
 	case engine.TargetLocal:
-		t.URL, t.Username, t.Password, t.SSHKey, t.Force = "", "", "", "", false
+		t.URL, t.Username, t.Password, t.SSHKey, t.Force, t.AllowCommitReferences = "", "", "", "", false, false
 		t.Source, t.Owner, t.Name, t.Visibility, t.Create, t.AllowExisting, t.IncludePullRefs = "", "", "", "", false, false, false
 	case engine.TargetGit:
 		t.Path, t.Bare, t.Ref = "", false, ""

@@ -75,6 +75,7 @@
       <label for="sshKey">SSH key secret reference</label><input id="sshKey" name="sshKey" type="text" value="{{$q.Get "sshKey"}}" placeholder="file:/run/secrets/restore_key" autocomplete="off" spellcheck="false" pattern="(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm):.+" title="A secret reference such as env:RESTORE_TOKEN, never the secret itself">
       <div class="hint">Secret values are never entered here: give a reference (env:, file:, keyring:, vault:, aws-sm:, gcp-sm:, azure-kv:).</div>
       <label class="inline"><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push (overwrite existing refs)</label>
+      <label class="inline"><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference issues in other repositories on the target server</label>
     </div>
     <div data-when-ttype="provider">
       <label for="source">Provider source</label><select id="source" name="source">{{range .D.Sources}}<option value="{{.Name}}" {{if eq ($q.Get "source") .Name}}selected{{end}}>{{.Name}} ({{.Type}})</option>{{end}}</select>
@@ -86,7 +87,9 @@
         <label><input type="checkbox" name="allowExisting" value="1" {{if $q.Get "allowExisting"}}checked{{end}}> Allow existing (empty) repository</label>
         <label><input type="checkbox" name="pullrefs" value="1" {{if $q.Get "pullrefs"}}checked{{end}}> Include pull-request refs</label>
         <label><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push</label>
+        <label><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference other repositories' issues</label>
       </div>
+      <div class="hint">By default a restore stops if its commit messages reference issues in other repositories (often the source): the server would add events to them, and "fixes" keywords could close them.</div>
       {{if .D.Sandboxes}}<div class="hint">Operators may restore only to drill sandboxes: {{join .D.Sandboxes ", "}}. Other targets need an admin.</div>{{else}}<div class="hint">Provider restores require an admin unless the target is a policy's drill sandbox.</div>{{end}}
     </div>
     <div class="row"><a class="btn" href="/restore?step=2&amp;dest={{$q.Get "dest"}}&amp;unit={{$q.Get "unit"}}">Back</a><button class="btn primary" type="submit">Next</button></div>
@@ -115,7 +118,32 @@
 <div class="card">
   <h2>Review and start</h2>
   {{with .D.AuthError}}<div class="flash error" role="alert">{{.}}</div>{{end}}
-  <pre>{{json .D.Req}}</pre>
+  {{with .D.Req}}
+  <dl class="kv">
+    <dt>Destination</dt><dd>{{.Destination}}</dd>
+    {{with .SnapshotID}}<dt>Snapshot</dt><dd><code>{{.}}</code></dd>{{end}}
+    {{with .UnitKey}}<dt>Unit</dt><dd><code>{{.}}</code></dd>{{end}}
+    {{if not .At.IsZero}}<dt>Point in time</dt><dd>newest snapshot at or before {{.At.Format "2006-01-02 15:04 MST"}}</dd>{{end}}
+    {{with .Target}}
+    {{if eq .Type "local"}}
+    <dt>Target</dt><dd>{{if .Bare}}bare mirror{{else}}working tree{{end}} at <code>{{.Path}}</code></dd>
+    {{with .Ref}}<dt>Checkout</dt><dd><code>{{.}}</code></dd>{{end}}
+    {{else if eq .Type "git"}}
+    <dt>Target</dt><dd>push to <code>{{.URL}}</code></dd>
+    {{with .Username}}<dt>Username</dt><dd>{{.}}</dd>{{end}}
+    {{with .Password}}<dt>Password</dt><dd>from <code>{{.}}</code></dd>{{end}}
+    {{with .SSHKey}}<dt>SSH key</dt><dd>from <code>{{.}}</code></dd>{{end}}
+    {{else}}
+    <dt>Target</dt><dd>{{.Source}}: <code>{{.Owner}}{{with .Name}}/{{.}}{{end}}</code>{{with .Visibility}} ({{.}}){{end}}</dd>
+    <dt>Repository</dt><dd>{{if .Create}}created if missing{{else}}must exist{{end}}{{if .AllowExisting}}; may already hold a restore bilge made{{end}}</dd>
+    {{end}}
+    {{if or .Force .IncludePullRefs .AllowCommitReferences}}<dt>Push</dt><dd>{{if .Force}}force-push; {{end}}{{if .IncludePullRefs}}pull-request refs included; {{end}}{{if .AllowCommitReferences}}commit references to other repositories allowed{{end}}</dd>{{end}}
+    {{end}}
+    <dt>Artifacts</dt><dd>{{if .Kinds}}{{range $i, $k := .Kinds}}{{if $i}}, {{end}}{{$k}}{{end}}{{else}}everything in the snapshot{{end}}</dd>
+    <dt>Mode</dt><dd>{{if .DryRun}}dry run: nothing is changed{{else}}restore{{end}}{{if .NotifyUsers}}; notifies people{{else}}; quiet (no assignments or notifications){{end}}</dd>
+  </dl>
+  {{end}}
+  <details><summary>Request as JSON</summary><pre>{{json .D.Req}}</pre></details>
   <form method="post" action="/restore" class="stack" data-confirm="Start this restore?">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{range $k, $vs := $q}}{{if ne $k "step"}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}{{end}}
