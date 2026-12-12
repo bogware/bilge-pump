@@ -54,7 +54,16 @@ func (im *importer) repoSettings(ctx context.Context) error {
 			patch["default_branch"] = db
 		}
 	}
-	if err := im.send(ctx, http.MethodPatch, im.repoPath(), patch, nil); err != nil {
+	err = im.send(ctx, http.MethodPatch, im.repoPath(), patch, nil)
+	if _, ok := patch["allow_forking"]; ok && err != nil && statusOf(err) == http.StatusUnprocessableEntity &&
+		strings.Contains(strings.ToLower(apiMessage(err)), "fork") {
+		// The organization forbids forking private repositories, which
+		// rejects the whole update: apply the rest.
+		delete(patch, "allow_forking")
+		im.manual("the source allowed forking, which the organization of %s/%s does not allow for private repositories", im.t.Owner, im.t.Name)
+		err = im.send(ctx, http.MethodPatch, im.repoPath(), patch, nil)
+	}
+	if err != nil {
 		return fmt.Errorf("updating repository settings: %w", err)
 	}
 	im.created(model.ArtifactSettings)
