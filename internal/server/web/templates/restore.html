@@ -52,6 +52,7 @@
 {{if eq .D.Step 3}}
 <div class="card">
   <h2>Where should it go?</h2>
+  {{with .D.SecretError}}<div class="flash error" role="alert">{{.}}</div>{{end}}
   <form method="get" action="/restore" class="stack">
     <input type="hidden" name="step" value="4">
     {{range $k, $vs := .D.Carry}}{{range $vs}}<input type="hidden" name="{{$k}}" value="{{.}}">{{end}}{{end}}
@@ -70,8 +71,8 @@
     <div data-when-ttype="git">
       <label for="url">Remote URL</label><input id="url" name="url" type="url" value="{{$q.Get "url"}}" placeholder="https://git.example.com/example-org/restored.git">
       <label for="username">Username</label><input id="username" name="username" type="text" value="{{$q.Get "username"}}">
-      <label for="password">Password / token secret reference</label><input id="password" name="password" type="text" value="{{$q.Get "password"}}" placeholder="env:RESTORE_TOKEN">
-      <label for="sshKey">SSH key secret reference</label><input id="sshKey" name="sshKey" type="text" value="{{$q.Get "sshKey"}}" placeholder="file:/run/secrets/restore_key">
+      <label for="password">Password / token secret reference</label><input id="password" name="password" type="text" value="{{$q.Get "password"}}" placeholder="env:RESTORE_TOKEN" autocomplete="off" spellcheck="false" pattern="(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm):.+" title="A secret reference such as env:RESTORE_TOKEN, never the secret itself">
+      <label for="sshKey">SSH key secret reference</label><input id="sshKey" name="sshKey" type="text" value="{{$q.Get "sshKey"}}" placeholder="file:/run/secrets/restore_key" autocomplete="off" spellcheck="false" pattern="(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm):.+" title="A secret reference such as env:RESTORE_TOKEN, never the secret itself">
       <div class="hint">Secret values are never entered here: give a reference (env:, file:, keyring:, vault:, aws-sm:, gcp-sm:, azure-kv:).</div>
       <label class="inline"><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push (overwrite existing refs)</label>
     </div>

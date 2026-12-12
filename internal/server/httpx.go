@@ -23,7 +23,12 @@ type ctxKey int
 const (
 	ctxRequestID ctxKey = iota
 	ctxPrincipal
+	ctxRequestLog
 )
+
+// requestLog collects what inner handlers learn about a request (the
+// authenticated user) for the access log written by withRequestMeta.
+type requestLog struct{ user string }
 
 // apiError is the JSON error envelope: {"error":{"code":"...","message":"..."}}.
 type apiError struct {
@@ -219,6 +224,8 @@ func (s *Server) withRequestMeta(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-ID", id)
 		ctx := context.WithValue(r.Context(), ctxRequestID, id)
+		meta := &requestLog{}
+		ctx = context.WithValue(ctx, ctxRequestLog, meta)
 		rec := &statusRecorder{ResponseWriter: w}
 		defer func() {
 			if p := recover(); p != nil {
@@ -230,10 +237,7 @@ func (s *Server) withRequestMeta(next http.Handler) http.Handler {
 			if r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/static/") {
 				return
 			}
-			user := ""
-			if p := principalFrom(ctx); p != nil {
-				user = p.Name()
-			}
+			user := meta.user
 			s.log.Info("http request", "requestId", id, "method", r.Method, "path", redact.String(r.URL.Path),
 				"status", rec.status, "bytes", rec.bytes, "durationMs", time.Since(start).Milliseconds(),
 				"ip", s.clientIP(r), "user", user)

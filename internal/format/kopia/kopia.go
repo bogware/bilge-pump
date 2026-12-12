@@ -111,7 +111,7 @@ func New(_ context.Context, opts bformat.Options) (bformat.Format, error) {
 	if f.log == nil {
 		f.log = slog.Default()
 	}
-	f.log = f.log.With("format", Kind, "destination", f.dest.Name)
+	f.log = f.log.With("format", Kind) // the engine's logger already carries the destination
 	if opts.CacheDir == "" {
 		return nil, errors.New("kopia format: CacheDir is required")
 	}

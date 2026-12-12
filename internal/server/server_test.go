@@ -1197,6 +1197,24 @@ func TestConsolePagesRender(t *testing.T) {
 	}
 	expect(t, c.do("GET", "/nope", nil, ""), 404)
 
+	// A pasted secret (not a reference) in a wizard credential field is
+	// dropped from the URL and never rendered back.
+	for _, v := range []string{"ghp_example0000000000000000000000000000", "plain:example-secret"} {
+		rec := c.do("GET", "/restore?step=4&dest=local&unit=github/gh/example-org/widgets&snapshot=snap-0001&ttype=git&url=https://git.example.com/x.git&password="+url.QueryEscape(v), nil, "")
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("wizard with a literal secret: %d, want 303", rec.Code)
+		}
+		loc := rec.Header().Get("Location")
+		if strings.Contains(loc, "password") || strings.Contains(loc, "example") && strings.Contains(loc, v) {
+			t.Fatalf("secret kept in redirect: %s", loc)
+		}
+		page := c.do("GET", loc, nil, "")
+		if page.Code != 200 || strings.Contains(page.Body.String(), v) || !strings.Contains(page.Body.String(), "never the secret itself") {
+			t.Fatalf("after redirect: %d, secret echoed or no error", page.Code)
+		}
+	}
+	expect(t, c.do("GET", "/restore?step=4&dest=local&unit=github/gh/example-org/widgets&snapshot=snap-0001&ttype=git&url=https://git.example.com/x.git&password=env:RESTORE_TOKEN", nil, ""), 200)
+
 	// A few POST flows through the console.
 	csrf := sessionCSRF(t, h, c)
 	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge"}, "hmacSecret": {"env:HOOK_SECRET"}}, "")

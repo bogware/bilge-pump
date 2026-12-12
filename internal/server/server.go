@@ -166,6 +166,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
+	baseLog := log
 	log = log.With("component", "server")
 	s := &Server{
 		opts:       opts,
@@ -187,7 +188,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	host, _ := os.Hostname()
 	s.instanceID = fmt.Sprintf("%s-%s", host, auth.RandomID()[:8])
 	s.jobsCtx, s.jobsCancel = context.WithCancel(context.Background())
-	s.sched = scheduler.New(log.With("component", "scheduler"))
+	s.sched = scheduler.New(baseLog.With("component", "scheduler"))
 
 	// Store.
 	if opts.Store != nil {
@@ -217,7 +218,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		s.newEngine = func(ctx context.Context, c *config.Config, events engine.EventSink) (Engine, error) {
 			return engine.New(ctx, engine.Options{
 				Config:    c,
-				Logger:    log.With("component", "engine"),
+				Logger:    baseLog.With("component", "engine"),
 				Events:    events,
 				Secrets:   s.secrets,
 				Notifier:  opts.Notifier,

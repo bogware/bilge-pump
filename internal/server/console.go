@@ -442,10 +442,10 @@ func (s *Server) webDashboard(w http.ResponseWriter, r *http.Request, _ *princip
 	healthy, total := 0, 0
 	for _, p := range rt.cfg.Policies {
 		row := policyRow{Policy: p, Next: next["backup:"+p.Name]}
+		total++ // a policy that never ran is not healthy yet
 		if j, ok := byPolicy[p.Name]; ok {
 			j := j
 			row.LastRun = &j
-			total++
 			if j.Status == store.JobSuccess {
 				healthy++
 			}
@@ -761,7 +761,7 @@ var restoreStepFields = map[int][]string{
 
 func carry(q url.Values, step int) url.Values {
 	out := url.Values{}
-	skip := map[string]bool{"step": true}
+	skip := map[string]bool{"step": true, "secretError": true}
 	for _, f := range restoreStepFields[step] {
 		skip[f] = true
 	}
@@ -775,6 +775,18 @@ func carry(q url.Values, step int) url.Values {
 
 func (s *Server) webRestoreWizard(w http.ResponseWriter, r *http.Request, p *principal) error {
 	q := r.URL.Query()
+	// The wizard carries its state in the query string. Credential fields
+	// take secret references only; anything else may be a pasted secret, so
+	// drop it from the URL (and history) without echoing it back.
+	for _, k := range []string{"password", "sshKey"} {
+		if v := q.Get(k); v != "" && !isSecretReference(v) {
+			q.Del(k)
+			q.Set("step", "3")
+			q.Set("secretError", "1")
+			http.Redirect(w, r, "/restore?"+q.Encode(), http.StatusSeeOther) //nolint:gosec // fixed same-origin path; only the query is carried over
+			return nil
+		}
+	}
 	cfg := s.current().cfg
 	step, _ := strconv.Atoi(q.Get("step"))
 	if step < 1 || step > 5 {
@@ -787,6 +799,9 @@ func (s *Server) webRestoreWizard(w http.ResponseWriter, r *http.Request, p *pri
 		step = 2
 	}
 	d := map[string]any{"Step": step, "Q": q, "Carry": carry(q, step), "Destinations": cfg.Destinations, "Sources": cfg.Sources, "RestoreDir": s.defaultRestoreDir()}
+	if q.Get("secretError") != "" {
+		d["SecretError"] = "Credential fields take a secret reference such as env:RESTORE_TOKEN or file:/run/secrets/token, never the secret itself. The value was discarded."
+	}
 	dest := q.Get("dest")
 	switch step {
 	case 2:
@@ -1465,4 +1480,14 @@ func (s *Server) webAbout(w http.ResponseWriter, r *http.Request, _ *principal) 
 		"Build": version.Get(), "Instance": s.instanceID, "Store": s.store.Driver(), "ConfigVersion": rt.version, "Loaded": rt.loaded,
 	})
 	return nil
+}
+
+// isSecretReference reports whether v is a secret reference the console
+// accepts (a known scheme other than plain:).
+func isSecretReference(v string) bool {
+	if strings.HasPrefix(v, "plain:") {
+		return false
+	}
+	scheme, rest, ok := strings.Cut(v, ":")
+	return ok && rest != "" && scheme != "" && config.ValidateSecretRef(config.SecretRef(v)) == nil
 }

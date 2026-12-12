@@ -18,12 +18,13 @@ import (
 // prints one plain line per notable event, which is safe for log capture,
 // CI and Windows consoles without VT support.
 type progressSink struct {
-	mu      sync.Mutex
-	w       io.Writer
-	p       *printer
-	live    bool
-	quiet   bool
-	verbose bool
+	perSource map[string]int // units discovered per source
+	mu        sync.Mutex
+	w         io.Writer
+	p         *printer
+	live      bool
+	quiet     bool
+	verbose   bool
 
 	total, done, failed int
 	running             map[string]string // unit key -> phase
@@ -94,7 +95,20 @@ func (s *progressSink) Emit(e engine.Event) {
 	switch e.Type {
 	case engine.EvDiscover, engine.EvRunStart:
 		if n := fieldInt(e.Fields, "units", "total"); n > 0 {
-			s.total = n
+			src, _ := e.Fields["source"].(string)
+			if e.Type == engine.EvDiscover && src != "" {
+				// One event per source: the run's total is their sum.
+				if s.perSource == nil {
+					s.perSource = map[string]int{}
+				}
+				s.perSource[src] = n
+				s.total = 0
+				for _, c := range s.perSource {
+					s.total += c
+				}
+			} else {
+				s.total = n
+			}
 		}
 		s.line(e.Message, "")
 	case engine.EvUnitStart:

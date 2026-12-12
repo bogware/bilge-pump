@@ -126,6 +126,9 @@ func (s *Server) withPrincipal(next http.Handler) http.Handler {
 		}
 		if p != nil {
 			r = r.WithContext(context.WithValue(r.Context(), ctxPrincipal, p))
+			if meta, ok := r.Context().Value(ctxRequestLog).(*requestLog); ok {
+				meta.user = p.Name()
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -156,6 +156,20 @@ func TestProgressPlain(t *testing.T) {
 	}
 }
 
+// TestProgressTotalAcrossSources: the total is the sum over sources, not
+// the last source's count.
+func TestProgressTotalAcrossSources(t *testing.T) {
+	var buf bytes.Buffer
+	s := newProgressSink(&buf, false, false, false, false)
+	s.Emit(engine.Event{Type: engine.EvDiscover, Fields: map[string]any{"source": "gh", "units": 3}})
+	s.Emit(engine.Event{Type: engine.EvDiscover, Fields: map[string]any{"source": "ado", "units": 2}})
+	s.Emit(engine.Event{Type: engine.EvUnitDone, UnitKey: "github/github.com/example-org/repo/a", Fields: map[string]any{"status": "success"}})
+	s.Close()
+	if !strings.Contains(buf.String(), "[1/5] success") {
+		t.Fatalf("progress total not summed over sources: %q", buf.String())
+	}
+}
+
 func TestParseKeyringRef(t *testing.T) {
 	s, a, err := parseKeyringRef("keyring:bilge/github-x")
 	if err != nil || s != "bilge" || a != "github-x" {

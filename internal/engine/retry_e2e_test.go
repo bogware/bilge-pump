@@ -104,3 +104,62 @@ policies:
 		t.Fatalf("good destination has %d snapshots after one run with a retry, want 1", n)
 	}
 }
+
+// TestDoctorDoesNotInitializeDestinations: doctor on a destination with no
+// bilge data warns and writes nothing (no keyring, no repository), so a
+// mistyped path never silently becomes a new repository.
+func TestDoctorDoesNotInitializeDestinations(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	t.Setenv("BILGE_DOCTOR_PASSPHRASE", "correct horse battery staple example")
+	dest := filepath.Join(root, "dest")
+	yaml := fmt.Sprintf(`
+version: 1
+workspace: {cacheDir: %q}
+git: {engine: system, lfs: false}
+sources:
+  - name: local
+    type: plaingit
+    plaingit: {repositories: [{name: example-org/widgets, url: "file:///nonexistent.git"}]}
+destinations:
+  - name: primary
+    format: kopia
+    storage: {type: filesystem, filesystem: {path: %q}}
+    encryption:
+      wrappers: [{type: passphrase, passphrase: env:BILGE_DOCTOR_PASSPHRASE}]
+policies:
+  - {name: nightly, sources: [local], destinations: [primary]}
+`, filepath.Join(root, "cache"), dest)
+	cfg, err := config.Parse([]byte(yaml), config.YAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := engine.New(ctx, engine.Options{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	rep := e.Doctor(ctx)
+	var found bool
+	for _, c := range rep.Checks {
+		if c.Category == "destination" && c.Name == "primary" {
+			found = true
+			if c.Status != engine.CheckWarn {
+				t.Errorf("uninitialized destination: status %s (%s), want warn", c.Status, c.Detail)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no destination check")
+	}
+	var files []string
+	_ = filepath.Walk(dest, func(p string, fi os.FileInfo, err error) error {
+		if err == nil && !fi.IsDir() {
+			files = append(files, p)
+		}
+		return nil
+	})
+	if len(files) != 0 {
+		t.Fatalf("doctor wrote to the destination: %v", files)
+	}
+}

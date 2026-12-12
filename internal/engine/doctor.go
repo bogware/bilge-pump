@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/crypto/keyring"
 	"github.com/bogware/bilge-pump/internal/crypto/kms"
 	"github.com/bogware/bilge-pump/internal/guard"
@@ -110,7 +111,7 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 		status := CheckOK
 		detail := fmt.Sprintf("%s format on %s storage", d.Format, d.Storage.Type)
 		if err := e.checkDestination(ctx, d.Name); err != nil {
-			if !errors.Is(err, errProbeRetained) {
+			if !errors.Is(err, errProbeRetained) && !errors.Is(err, errNotInitialized) {
 				add("destination", d.Name, CheckFail, err.Error())
 				continue
 			}
@@ -138,6 +139,33 @@ func (e *Engine) checkSource(ctx context.Context, name string) (provider.CheckRe
 }
 
 func (e *Engine) checkDestination(ctx context.Context, name string) error {
+	cfg, ok := e.cfg.Destination(name)
+	if !ok {
+		return fmt.Errorf("unknown destination %q", name)
+	}
+	e.impl.mu.Lock()
+	_, open := e.impl.dests[name]
+	e.impl.mu.Unlock()
+	if !open && cfg.Format != "git-remote" {
+		// Opening a destination creates its keyring and repository when
+		// they are missing. A check must not do that (a mistyped path would
+		// silently get a new, empty repository), so look first.
+		b, err := storage.Open(ctx, name, cfg.Storage, e.secrets.Lookup)
+		if err != nil {
+			return fmt.Errorf("opening storage: %w", err)
+		}
+		defer b.Close()
+		initialized, err := destinationInitialized(ctx, b, cfg)
+		if err != nil {
+			return err
+		}
+		if !initialized {
+			if err := probeStorage(ctx, b); err != nil {
+				return err
+			}
+			return errNotInitialized
+		}
+	}
 	d, err := e.destination(ctx, name)
 	if err != nil {
 		return err
@@ -145,15 +173,47 @@ func (e *Engine) checkDestination(ctx context.Context, name string) error {
 	if d.storage == nil {
 		return nil
 	}
+	return probeStorage(ctx, d.storage)
+}
+
+// errNotInitialized: storage works but holds no bilge data yet.
+var errNotInitialized = errors.New("storage is reachable and writable but holds no bilge data yet; the first backup (or `bilge destinations init`) creates the keyring and repository")
+
+// destinationInitialized reports whether a destination already holds bilge
+// data: its keyring when encrypted, otherwise any object.
+func destinationInitialized(ctx context.Context, b storage.Backend, cfg *config.Destination) (bool, error) {
+	if cfg.Encrypted() {
+		_, err := b.Stat(ctx, keyring.ObjectKey)
+		if storage.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("checking for the keyring: %w", err)
+		}
+		return true, nil
+	}
+	errFound := errors.New("found")
+	err := b.List(ctx, "", func(storage.ObjectInfo) error { return errFound })
+	if errors.Is(err, errFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("listing storage: %w", err)
+	}
+	return false, nil
+}
+
+// probeStorage writes, reads and deletes a probe object.
+func probeStorage(ctx context.Context, b storage.Backend) error {
 	// One fixed key: on a bucket with a default retention rule the probe
 	// cannot be deleted, and a fixed key keeps that to one object (whose
 	// versions expire) instead of a new locked object per run.
 	key := "bilge/doctor/probe"
 	payload := []byte("bilge doctor probe")
-	if err := d.storage.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)), storage.PutOptions{ContentType: "text/plain"}); err != nil {
+	if err := b.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)), storage.PutOptions{ContentType: "text/plain"}); err != nil {
 		return fmt.Errorf("write probe failed: %w", err)
 	}
-	rc, err := d.storage.Get(ctx, key)
+	rc, err := b.Get(ctx, key)
 	if err != nil {
 		return fmt.Errorf("read probe failed: %w", err)
 	}
@@ -165,7 +225,7 @@ func (e *Engine) checkDestination(ctx context.Context, name string) error {
 	if !bytes.Equal(got, payload) {
 		return errors.New("read probe returned unexpected content")
 	}
-	if err := d.storage.Delete(ctx, key); err != nil {
+	if err := b.Delete(ctx, key); err != nil {
 		if errors.Is(err, storage.ErrImmutable) {
 			return errProbeRetained
 		}
