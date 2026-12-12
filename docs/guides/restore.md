@@ -44,8 +44,8 @@ bilge restore --snapshot <id> --to provider:github/example-org/widgets --create
 bilge restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01T09:00:00Z \
   --to provider:github/example-org/widgets-restored --create
 
-# Only some artifacts
-bilge restore --snapshot <id> --to provider:github/example-org/widgets --kinds issues,labels --allow-existing
+# Only some artifacts, into a repository an earlier bilge restore created
+bilge restore --snapshot <id> --to provider:github/example-org/widgets-restored --kinds issues,labels --allow-existing
 
 # Rehearse without changing anything
 bilge restore --snapshot <id> --to provider:github/example-org/widgets --create --dry-run
@@ -55,8 +55,10 @@ Useful flags:
 
 - `--include-pull-refs` pushes `refs/pull/*` as `refs/bilge/pull/*`.
   Platforms do not allow writing `refs/pull/*` directly.
-- `--force` allows non-fast-forward updates. Use it when you are rolling
-  back a force-push.
+- `--force` allows non-fast-forward updates into a repository bilge created
+  earlier. It never overrides the [write guard](safety.md).
+- `--notify-users` lets a provider restore assign people and send
+  notifications. By default restores are quiet.
 - `--user-map users.yaml` maps source logins to target logins for metadata
   attribution.
 - `--visibility private|internal|public` sets the visibility of created
@@ -109,10 +111,13 @@ notes preserve them as text.
    ```sh
    bilge restore --snapshot <good-id> --to local:./widgets-good
    ```
-3. Push the good refs back over the damaged repository:
+3. Restore the good snapshot into a **new** repository, check it, then swap
+   it in: rename the damaged repository (e.g. `widgets-damaged`) and rename
+   the restored one to `widgets`. bilge never writes over a repository it
+   backs up (see [Safety](safety.md)), so the damaged one stays untouched as
+   evidence.
    ```sh
-   bilge restore --snapshot <good-id> --to provider:github/example-org/widgets \
-     --allow-existing --force --kinds git,lfs,wiki
+   bilge restore --snapshot <good-id> --to provider:github/example-org/widgets-restored --create
    ```
 4. Rotate any credentials that might have been involved, and review the
    audit logs.
@@ -133,9 +138,13 @@ with platform admin rights can't delete locked snapshots. See
 2. **Rebuild the organization shell.** Create the organization (or a fresh
    one), along with its teams and SSO, out of band.
 3. **Restore org-level metadata**: teams, permissions, rulesets, org
-   variables, and secret names as placeholders.
+   variables, and secret names as placeholders. bilge writes org-level
+   settings only into an organization it owns, so restore into the fresh
+   organization after adopting it (a backed-up organization can't be
+   adopted; there, apply the org settings from the restore report by hand):
    ```sh
-   bilge restore --unit github/github.com/example-org/org --to provider:github/example-org --allow-existing
+   bilge guard adopt github:example-org-restored
+   bilge restore --unit github/github.com/example-org/org --to provider:github/example-org-restored
    ```
 4. **Restore repositories** in priority order. Script it from
    `snapshots list -o json`, or use the server API, which queues restores as
@@ -182,36 +191,73 @@ wrapper:
 
 ## Restoring without bilge
 
-Every format can be read with standard tools.
+Every format can be read with standard tools: the `age` CLI (v1.3 or
+later), `zstd`, `tar`, `git` (plus `git-lfs` for LFS content), `jq` and,
+for the kopia format, the `kopia` CLI and `openssl` 3. The steps below were
+written for a POSIX shell (Linux, macOS, Git Bash on Windows).
+
+!!! note "Each destination has its own keyring"
+    Every destination has its own keyring and its own identities. Use the
+    `keyring.json` of the destination you are restoring from: identities
+    from another destination will fail with
+    `age: error: no identity matched any of the recipients`.
+
+!!! tip "Windows"
+    Windows builds of `jq` print CRLF line endings, which break the `while
+    read` loops below. Add `-b` (`jq -r -b …`), or pipe through `tr -d '\r'`.
 
 ### Getting the key
 
-You need the destination's data identity: an age secret key (`AGE-SECRET-KEY-...`). New keyrings use post-quantum hybrid identities (ML-KEM-768 + X25519), which need the `age` CLI v1.3 or later. With
-bilge available and a working wrapper:
+You need the destination's data identities: age secret keys
+(`AGE-SECRET-KEY-...`). New keyrings use post-quantum hybrid identities
+(`AGE-SECRET-KEY-PQ-1…`, ML-KEM-768 + X25519), which need the `age` CLI
+v1.3 or later. With bilge available and a working wrapper:
 
 ```sh
 bilge keys export-identities --destination s3-primary -O identities.txt   # mode 0600; audit-logged
 ```
 
-Keep break-glass identities offline. If you configured an `age` key wrapper
-with an offline recipient, you can unwrap the identity from the keyring with
-the `age` CLI alone. The keyring is stored at `<prefix>/bilge/keyring.json`.
-Each wrapped copy is a base64-encoded age file in
-`.identities[].wraps[].ciphertext`:
+Without bilge, unwrap the identities from the keyring with the `age` CLI.
+The keyring is stored at `<prefix>/bilge/keyring.json` (on a filesystem
+destination, `<path>/bilge/keyring.json`). It lists the identities oldest
+first; each has one wrapped copy per key wrapper, a base64-encoded age file
+in `.identities[].wraps[].ciphertext`. Unwrap **all** identities, not just
+the newest: snapshots taken before a key rotation are encrypted to older
+identities, and the kopia password is derived from the oldest. Each
+unwrapped secret has no trailing newline, so add one:
 
 ```sh
-jq -r '.identities[-1].wraps[] | select(.type=="age") | .ciphertext' keyring.json \
-  | base64 -d | age -d -i break-glass.txt > identities.txt
+# Offline (break-glass) age wrapper:
+jq -r '.identities[].wraps[] | select(.type=="age") | .ciphertext' keyring.json |
+  while read -r c; do printf '%s' "$c" | base64 -d | age -d -i break-glass.txt; echo; done > identities.txt
+
+# Passphrase wrapper (age prompts for the passphrase once per identity):
+jq -r '.identities[].wraps[] | select(.type=="passphrase") | .ciphertext' keyring.json |
+  while read -r c; do printf '%s' "$c" | base64 -d > wrap.age; age -d wrap.age; echo; done > identities.txt
 ```
 
-Passphrase wraps decrypt the same way with `age -d` (it prompts for the
-passphrase).
+`age` reads a passphrase only from a terminal. For scripted recovery use the
+`batchpass` plugin that ships with age v1.3+ (`age-plugin-batchpass` must be
+on `PATH`):
+
+```sh
+export AGE_PASSPHRASE='...'
+jq -r '.identities[].wraps[] | select(.type=="passphrase") | .ciphertext' keyring.json |
+  while read -r c; do printf '%s' "$c" | base64 -d | age -d -j batchpass; echo; done > identities.txt
+grep -c '^AGE-SECRET-KEY-' identities.txt   # one line per identity in the keyring
+```
+
+KMS wrappers (AWS, Azure, GCP, Vault) need bilge or the provider's SDK;
+keep a passphrase or offline age wrapper as well if you want to recover
+with the `age` CLI alone.
 
 ### kopia format
 
-Kopia blobs live under `<prefix>/kopia/`. Each unit is a kopia snapshot
-source `bilge@bilge:/<unit key>`. The repository password is derived from
-the **oldest** identity in the keyring:
+Kopia blobs live under `<prefix>/kopia/` (on a filesystem destination,
+`<path>/kopia/`). Each unit is a kopia snapshot source
+`bilge@bilge:/<unit key>`. The repository password is derived from the
+**oldest** identity in the keyring (`identities[0]`), so it survives key
+rotation:
 
 ```text
 password = hex( HKDF-SHA256( ikm  = "<AGE-SECRET-KEY-... of identities[0]>",
@@ -225,10 +271,16 @@ IKM=$(grep -m1 '^AGE-SECRET-KEY-' identities.txt)   # identities[0] is listed fi
 PASS=$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "key:$IKM" \
   -kdfopt salt:bilge-keyring-v1 -kdfopt info:bilge:kopia-repository HKDF | tr -d ':' | tr 'A-F' 'a-f')
 kopia repository connect s3 --bucket example-bilge-backups --prefix github/kopia/ --password "$PASS"
+# or, for a filesystem destination:
+kopia repository connect filesystem --path /srv/bilge-backups/kopia --password "$PASS"
 kopia snapshot list --all
 kopia restore <kopia-snapshot-id> ./widgets-workspace
-git clone ./widgets-workspace/repo.git widgets
 ```
+
+The restored directory is a [unit workspace](#unit-workspace). Turn it into a
+repository as described in [From a workspace to a repository](#from-a-workspace-to-a-repository).
+`kopia repository connect` remembers the password in the OS keychain; run
+`kopia repository disconnect` when you are done.
 
 With `encryption: none`, the kopia password is the public constant
 `bilge-pump-unencrypted-repository-v1`.
@@ -244,51 +296,122 @@ These formats store plain objects under the destination prefix:
 <prefix>/units/<unit key>/snapshots/<id>/<object><ext>   payload objects
 ```
 
-The unit key looks like `github/<source>/<owner>/repo/<name>`;
-`snapshot.json` lists every payload object with its size and SHA-256. The
-extension `<ext>` records the codec chain, applied left to right on write
+The unit key looks like `<provider>/<host>/<owner>/repo/<name>`, for
+example `github/github.com/example-org/repo/widgets`.
+`snapshot.json` lists every payload object with its key, size and SHA-256
+(of the stored bytes). The snapshot's manifest (the exact refs, `headRef`
+and LFS counts) is embedded in `snapshot.json` as `.manifest` on unencrypted
+destinations, and stored as the object `manifest.json<ext>`
+(`.manifestObject` in `snapshot.json`) on encrypted ones. The extension
+`<ext>` records the codec chain, applied left to right on write
 (`.zst.age` = zstd, then age). With `encryption: none` there is no `.age`;
 with compression off there is no `.zst` (or `.gz`/`.s2`). Decode right to
 left:
 
 ```sh
 age -d -i identities.txt repo.bundle.zst.age | zstd -d > repo.bundle
+age -d -i identities.txt manifest.json.zst.age | zstd -d > manifest.json
 ```
 
 !!! note "Filesystem destinations"
     The filesystem backend keeps each object's metadata in a sidecar tree
     `<path>/.bilge-meta/…`; ignore it when recovering by hand.
 
-- **bundle.** Objects per snapshot: `repo.bundle`, `wiki.bundle` (if any),
-  `lfs.tar` + `lfs.idx` (LFS objects), `metadata.tar`, `manifest.json`.
-  A snapshot is either a *full* bundle or a *differential* against the
-  newest full before it (`snapshot.json` has `"full": true`, or names the
-  base in `"parent"`), so a restore needs
-  at most two bundles:
-  ```sh
-  git clone --mirror full/repo.bundle widgets.git
-  git -C widgets.git fetch ../diff/repo.bundle '+refs/*:refs/*'   # only if differential
-  git clone widgets.git widgets
-  ```
-  Branches deleted between the full and the differential remain after the
-  fetch; `manifest.json` lists the exact refs of the snapshot.
-- **archive.** One object per snapshot, `archive.tar<ext>`, containing the
-  whole unit workspace:
-  ```sh
-  age -d -i identities.txt archive.tar.zst.age | zstd -d | tar -x -C ./widgets-workspace
-  git clone ./widgets-workspace/repo.git widgets
-  ```
-- **mirror.** Repository files are stored once and shared by all snapshots
-  under `units/<unit key>/mirror/{repo,wiki}/<path>` and LFS objects under
-  `units/<unit key>/mirror/lfs/objects/…`. Each snapshot has `files.json<ext>`
-  (the files that make up that snapshot), `metadata.tar<ext>` and, on
-  encrypted destinations, `manifest.json<ext>`. Without encryption or
-  immutability the mirror is a browsable bare repository you can `git clone`
-  directly. Otherwise each file is age-encrypted individually (never
-  compressed): decrypt the files listed in `files.json` into a directory,
-  then set the refs recorded in the snapshot's manifest.
+#### bundle
 
-The unit workspace layout inside every format is the same:
+Objects per snapshot: `repo.bundle`, `wiki.bundle` (if the unit has a
+wiki), `lfs.tar` (LFS objects not already in the base full snapshot),
+`lfs.idx` (JSON list of every LFS object in the snapshot), `metadata.tar`
+and `manifest.json`. A differential snapshot omits `repo.bundle` or
+`wiki.bundle` when there were no new git objects, and `lfs.tar` when there
+were no new LFS objects.
+
+A snapshot is either a *full* (`snapshot.json` has `"full": true`) or a
+*differential* against the newest full before it (it names that full in
+`"parent"`), so a restore needs at most two snapshots. Decode the objects of
+the full into `full/` and, for a differential, those of the differential
+into `diff/`, then:
+
+```sh
+git clone --mirror full/repo.bundle widgets.git
+[ -f diff/repo.bundle ] && git -C widgets.git fetch ../diff/repo.bundle '+refs/*:refs/*'
+
+# Make the refs exactly those of the snapshot. The fetch cannot delete
+# branches or tags removed between the full and the differential.
+M=diff/manifest.json   # full/manifest.json when restoring a full
+jq -r '.refs | to_entries[] | "\(.key) \(.value)"' "$M" > snapshot-refs.txt
+git -C widgets.git for-each-ref --format='%(refname)' | while read -r r; do
+  grep -q "^$r " snapshot-refs.txt || git -C widgets.git update-ref -d "$r"
+done
+while read -r r sha; do git -C widgets.git update-ref "$r" "$sha"; done < snapshot-refs.txt
+git -C widgets.git symbolic-ref HEAD "$(jq -r .headRef "$M")"
+
+# LFS objects: the full's lfs.tar plus the differential's, if any.
+for t in full/lfs.tar diff/lfs.tar; do [ -f "$t" ] && tar -x -C widgets.git -f "$t"; done
+
+git clone widgets.git widgets
+```
+
+The wiki is restored the same way from `wiki.bundle` (with `.wikiRefs` of
+the manifest).
+
+#### archive
+
+One payload object per snapshot, `archive.tar<ext>`, containing the whole
+[unit workspace](#unit-workspace) (plus `manifest.json<ext>` on encrypted
+destinations):
+
+```sh
+mkdir widgets-workspace
+age -d -i identities.txt archive.tar.zst.age | zstd -d | tar -x -C ./widgets-workspace
+```
+
+Then continue with [From a workspace to a repository](#from-a-workspace-to-a-repository).
+
+#### mirror
+
+Repository files are stored once and shared by all snapshots under
+`units/<unit key>/mirror/{repo,wiki}/<path>` and LFS objects under
+`units/<unit key>/mirror/lfs/objects/…`. Each snapshot has `files.json<ext>`
+(the files that make up that snapshot), `metadata.tar<ext>` and, on
+encrypted destinations, `manifest.json<ext>`.
+
+Without encryption or immutability the mirror directory is a browsable bare
+repository with the refs of the **latest** snapshot, which you can
+`git clone` directly. For any other case, including point-in-time restores,
+rebuild the repository from the snapshot's `files.json`. Its `.parts` maps
+`repo`, `wiki` and `lfs` to the files of the snapshot, each with the object
+`key` (relative to `<prefix>`) and `codec`. Mirror files are never
+compressed: they are age-encrypted individually (codec `age`), or stored
+as-is (codec `none`). Ref files are not part of `files.json`; refs come from
+the manifest.
+
+```sh
+P=/srv/bilge-backups                                    # destination prefix
+S=$P/units/<unit key>/snapshots/<id>
+age -d -i identities.txt $S/files.json.zst.age    | zstd -d > files.json
+age -d -i identities.txt $S/manifest.json.zst.age | zstd -d > manifest.json
+
+git init --bare widgets.git
+jq -r '.parts | to_entries[] | .key as $p | .value | to_entries[] | "\($p) \(.key) \(.value.key)"' files.json |
+  while read -r part rel key; do
+    case $part in repo) d=widgets.git ;; lfs) d=widgets.git/lfs ;; wiki) d=wiki.git ;; esac
+    mkdir -p "$(dirname "$d/$rel")"
+    age -d -i identities.txt "$P/$key" > "$d/$rel"     # codec "none": cp "$P/$key" "$d/$rel"
+  done
+jq -r '.refs | to_entries[] | "\(.key) \(.value)"' manifest.json |
+  while read -r r sha; do git -C widgets.git update-ref "$r" "$sha"; done
+git -C widgets.git symbolic-ref HEAD "$(jq -r .headRef manifest.json)"
+git -C widgets.git fsck
+git clone widgets.git widgets
+```
+
+For a wiki, run `git init --bare wiki.git` first and set its refs from
+`.wikiRefs`.
+
+#### Unit workspace
+
+The unit workspace layout (restored by kopia, contained in archives) is:
 
 ```text
 repo.git/        bare mirror (all refs)
@@ -297,4 +420,25 @@ lfs/objects/…    LFS objects
 metadata/*.jsonl metadata, one JSON record per line
 metadata/attachments/…
 manifest.json    refs, artifacts, counts, SHA-256 checksums
+```
+
+#### From a workspace to a repository
+
+LFS objects are kept next to `repo.git`, not inside it, so a plain
+`git clone` of `repo.git` fails to check out LFS files
+(`remote missing object`). Put them where `git-lfs` looks for a local
+remote's objects first:
+
+```sh
+cp -R widgets-workspace/lfs widgets-workspace/repo.git/
+git clone widgets-workspace/repo.git widgets
+git -C widgets show-ref; jq .refs widgets-workspace/manifest.json   # compare
+```
+
+To push the restored repository to a new server, push the bare mirror
+(after the `cp` above) including all LFS objects:
+
+```sh
+git -C widgets-workspace/repo.git lfs push --all https://git.example.com/team/widgets.git
+git -C widgets-workspace/repo.git push --mirror https://git.example.com/team/widgets.git
 ```

@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +24,9 @@ type leaseDoc struct {
 	Token   string    `json:"token"`
 	Expires time.Time `json:"expires"`
 	Renewed time.Time `json:"renewed"`
+	// Scope identifies the process-ID namespace the owner's PID belongs to
+	// (see procScope). A dead-owner takeover needs it to match ours.
+	Scope string `json:"scope,omitempty"`
 }
 
 // Lease is a time-limited exclusive claim on a storage key.
@@ -74,22 +80,59 @@ func writeLease(ctx context.Context, b storage.Backend, key string, d leaseDoc, 
 	return b.Put(ctx, key, bytes.NewReader(data), int64(len(data)), storage.PutOptions{ContentType: "application/json", IfNotExists: ifNotExists})
 }
 
+// Hooks for tests.
+var (
+	processAlive  = processRunning
+	localHostname = os.Hostname
+	localScope    = procScope
+)
+
+// ownerGone reports whether a lease owner of the form "<host>/<pid>" (see
+// format/internal/common.Owner) names a process on this host that is no
+// longer running, i.e. a writer that crashed or was killed without releasing
+// its lease. It is conservative: other hosts, unparsable owners, this
+// process's own PID and any doubt about the process count as alive, so such
+// leases are only taken over once they expire. Hosts sharing a destination
+// must have distinct host names. The lease's scope must also equal ours:
+// containers that share a host name (e.g. replicas started with the same
+// hostname) have separate PID namespaces, and a PID from another namespace
+// says nothing about this one. An empty scope never matches.
+func ownerGone(owner, scope string) bool {
+	if scope == "" || scope != localScope() {
+		return false
+	}
+	i := strings.LastIndexByte(owner, '/')
+	if i <= 0 {
+		return false
+	}
+	pid, err := strconv.Atoi(owner[i+1:])
+	if err != nil || pid <= 0 || pid == os.Getpid() {
+		return false
+	}
+	host, err := localHostname()
+	if err != nil || host == "" || host != owner[:i] {
+		return false
+	}
+	return !processAlive(pid)
+}
+
 // AcquireLease claims key for owner for ttl. A lease whose expiry has
-// passed may be taken over. It returns ErrLeaseHeld when another owner holds
-// a live lease.
+// passed, or whose owner is a process on this host that is no longer
+// running, may be taken over. It returns ErrLeaseHeld when another owner
+// holds a live lease.
 func AcquireLease(ctx context.Context, b storage.Backend, key, owner string, ttl time.Duration) (*Lease, error) {
 	if ttl <= 0 {
 		return nil, errors.New("lease ttl must be positive")
 	}
 	l := &Lease{b: b, key: key, owner: owner, ttl: ttl, token: newToken()}
 	now := time.Now().UTC()
-	doc := leaseDoc{Owner: owner, Token: l.token, Expires: now.Add(ttl), Renewed: now}
+	doc := leaseDoc{Owner: owner, Token: l.token, Expires: now.Add(ttl), Renewed: now, Scope: localScope()}
 	atomic := b.Capabilities().AtomicCreate
 
 	existing, err := readLease(ctx, b, key)
 	switch {
 	case err == nil:
-		if existing.Expires.After(now) && existing.Token != "" {
+		if existing.Expires.After(now) && existing.Token != "" && !ownerGone(existing.Owner, existing.Scope) {
 			return nil, fmt.Errorf("%w: %s (expires %s)", ErrLeaseHeld, existing.Owner, existing.Expires.Format(time.RFC3339))
 		}
 		// Stale: take over by deleting then recreating.
@@ -136,7 +179,7 @@ func (l *Lease) Renew(ctx context.Context) error {
 		return fmt.Errorf("%w: lease %s was taken over by %s", ErrLeaseHeld, l.key, cur.Owner)
 	}
 	now := time.Now().UTC()
-	return writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Token: l.token, Expires: now.Add(l.ttl), Renewed: now}, false)
+	return writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Token: l.token, Expires: now.Add(l.ttl), Renewed: now, Scope: localScope()}, false)
 }
 
 // Release deletes the lease if still owned. Safe to call more than once.

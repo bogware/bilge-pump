@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("ld\x00.\nld/e\x00..\nfe/sentinel")

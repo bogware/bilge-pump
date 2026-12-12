@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,9 @@ func ParseDuration(s string) (Duration, error) {
 	if strings.HasPrefix(s, "-") {
 		neg = true
 		s = s[1:]
+		if s == "" {
+			return 0, fmt.Errorf("invalid duration %q", "-")
+		}
 	}
 	var total time.Duration
 	rest := s
@@ -55,6 +59,9 @@ func ParseDuration(s string) (Duration, error) {
 			if err != nil {
 				return 0, fmt.Errorf("invalid duration %q: %w", s, err)
 			}
+			if total > math.MaxInt64-d {
+				return 0, fmt.Errorf("invalid duration %q: out of range", s)
+			}
 			total += d
 			continue
 		}
@@ -62,7 +69,12 @@ func ParseDuration(s string) (Duration, error) {
 		if err != nil {
 			return 0, fmt.Errorf("invalid duration %q: %w", s, err)
 		}
-		total += time.Duration(f * float64(mult))
+		v := f * float64(mult)
+		// float64(math.MaxInt64) rounds up to 2^63, which no longer fits.
+		if v >= float64(math.MaxInt64) || time.Duration(v) > math.MaxInt64-total {
+			return 0, fmt.Errorf("invalid duration %q: out of range", s)
+		}
+		total += time.Duration(v)
 	}
 	if neg {
 		total = -total
@@ -114,7 +126,11 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &secs); err != nil {
 		return fmt.Errorf("duration must be a string like \"30d\" or a number of seconds")
 	}
-	*d = Duration(secs * float64(time.Second))
+	ns := secs * float64(time.Second)
+	if math.IsNaN(ns) || math.Abs(ns) >= float64(math.MaxInt64) {
+		return fmt.Errorf("duration %v seconds is out of range", secs)
+	}
+	*d = Duration(ns)
 	return nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -111,7 +112,10 @@ func walkSorted(root, rel string, fn func(rel string, d fs.DirEntry) error) erro
 }
 
 // SafeRel validates an archive entry name and returns it cleaned. It rejects
-// absolute paths, drive letters, backslashes and parent traversal.
+// absolute paths, drive letters, backslashes and parent traversal, and
+// names that are not local on the host OS (on Windows: reserved device
+// names such as NUL or COM1, and segments ending in a dot or space, which
+// Windows silently rewrites).
 func SafeRel(name string) (string, error) {
 	if name == "" || strings.Contains(name, "\\") || strings.HasPrefix(name, "/") || strings.Contains(name, ":") {
 		return "", fmt.Errorf("unsafe archive path %q", name)
@@ -121,15 +125,58 @@ func SafeRel(name string) (string, error) {
 		return "", fmt.Errorf("unsafe archive path %q", name)
 	}
 	for _, seg := range strings.Split(clean, "/") {
-		if seg == ".." {
+		if seg == ".." || (runtime.GOOS == "windows" && (strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " "))) {
 			return "", fmt.Errorf("unsafe archive path %q", name)
 		}
+	}
+	if !filepath.IsLocal(filepath.FromSlash(clean)) {
+		return "", fmt.Errorf("unsafe archive path %q", name)
 	}
 	return clean, nil
 }
 
+// noSymlinkOnPath fails if any existing component of rel below root
+// (including rel itself) is a symlink. Extraction never follows symlinks,
+// so a link planted by an earlier entry cannot redirect later writes.
+func noSymlinkOnPath(root, rel string) error {
+	p := root
+	for _, seg := range strings.Split(rel, "/") {
+		p = filepath.Join(p, seg)
+		fi, err := os.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("archive entry %s would be written through a symlink", rel)
+		}
+	}
+	return nil
+}
+
+// symlinkStaysInside reports whether a symlink at rel with the given
+// target resolves (lexically) inside the extraction root. Absolute,
+// rooted and drive-relative targets are rejected.
+func symlinkStaysInside(rel, linkname string) bool {
+	if linkname == "" || strings.HasPrefix(linkname, "/") || strings.ContainsAny(linkname, "\\:") {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		for _, seg := range strings.Split(linkname, "/") {
+			if seg != "." && seg != ".." && (strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ")) {
+				return false
+			}
+		}
+	}
+	joined := path.Join(path.Dir(rel), linkname)
+	return joined != ".." && !strings.HasPrefix(joined, "../")
+}
+
 // Extract unpacks a tar stream into dst. filter (optional) receives the
-// cleaned slash path. Symlinks must stay inside dst.
+// cleaned slash path. Symlinks must stay inside dst, and no entry is ever
+// written through a symlink.
 func Extract(r io.Reader, dst string, filter TarFilter) error {
 	tr := tar.NewReader(r)
 	absDst, err := filepath.Abs(dst)
@@ -173,6 +220,9 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 			continue
 		}
 		target := filepath.Join(absDst, filepath.FromSlash(rel))
+		if err := noSymlinkOnPath(absDst, rel); err != nil {
+			return err
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o700); err != nil {
@@ -201,19 +251,13 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 				_ = os.Chtimes(target, hdr.ModTime, hdr.ModTime)
 			}
 		case tar.TypeSymlink:
-			link := filepath.FromSlash(hdr.Linkname)
-			resolved := link
-			if !filepath.IsAbs(link) {
-				resolved = filepath.Join(filepath.Dir(target), link)
-			}
-			resolved = filepath.Clean(resolved)
-			if resolved != absDst && !strings.HasPrefix(resolved, absDst+string(filepath.Separator)) {
+			if !symlinkStaysInside(rel, hdr.Linkname) {
 				return fmt.Errorf("archive symlink %s escapes destination", rel)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 				return err
 			}
-			if err := os.Symlink(link, target); err != nil {
+			if err := os.Symlink(filepath.FromSlash(hdr.Linkname), target); err != nil {
 				return fmt.Errorf("creating symlink %s: %w", rel, err)
 			}
 		default:

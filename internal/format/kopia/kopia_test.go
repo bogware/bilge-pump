@@ -479,3 +479,90 @@ func TestStorageMapping(t *testing.T) {
 		t.Errorf("expected unsupported azure auth error, got %v", err)
 	}
 }
+
+// TestRecreatedRepositorySharedCache covers a destination that is wiped and
+// re-created with a new keyring while the per-destination cache directory
+// (keyed by destination name) still holds the previous repository's format
+// blob. Kopia caches that blob for 15 minutes; using it made Init fail with
+// a misleading "password does not match" error.
+func TestRecreatedRepositorySharedCache(t *testing.T) {
+	cacheDir := tempDir(t)
+	openWith := func(repoDir string, k *keyring.Keyring) error {
+		f, err := bformat.Open(context.Background(), bformat.Options{
+			Destination: destination(repoDir, true), Keyring: k,
+			CacheDir: cacheDir, TempDir: tempDir(t), Logger: slog.New(slog.DiscardHandler),
+		})
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return f.Init(context.Background())
+	}
+	k1, _ := testKeyring(t)
+	if err := openWith(tempDir(t), k1); err != nil {
+		t.Fatalf("first repository: %v", err)
+	}
+	k2, _ := testKeyring(t)
+	if err := openWith(tempDir(t), k2); err != nil {
+		t.Fatalf("re-created repository with the same cache dir: %v", err)
+	}
+	if err := openWith(tempDir(t), k1); err != nil {
+		t.Fatalf("third repository with the same cache dir: %v", err)
+	}
+}
+
+// TestCorruptionNotMaskedByCache: once a snapshot has been read (restore or
+// deep verify), a corrupted data pack in storage must still be detected by
+// Verify with data reads and must make a new restore fail, instead of both
+// being served from the local cache.
+func TestCorruptionNotMaskedByCache(t *testing.T) {
+	ctx := context.Background()
+	repoDir := tempDir(t)
+	k, _ := testKeyring(t)
+	f := open(t, repoDir, k)
+	s := write(t, f, makeWorkspace(t, unit("widgets")), time.Now().UTC(), nil)
+
+	if err := f.Materialize(ctx, s.ID, filepath.Join(tempDir(t), "warm"), nil); err != nil {
+		t.Fatalf("materialize: %v", err)
+	}
+	if rep, err := f.Verify(ctx, bformat.VerifyOptions{ReadDataPercent: 100}); err != nil || len(rep.Errors) > 0 {
+		t.Fatalf("verify before corruption: %+v %v", rep, err)
+	}
+
+	// Flip a byte in the middle of every data pack blob ("p" prefix).
+	var packs int
+	root := filepath.Join(repoDir, "team", "backups", "kopia", "p")
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		if err != nil || len(data) == 0 {
+			return err
+		}
+		data[len(data)/2] ^= 0xFF
+		_ = os.Chmod(p, 0o600)
+		if werr := os.WriteFile(p, data, 0o600); werr != nil {
+			t.Fatal(werr)
+		}
+		packs++
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if packs == 0 {
+		t.Fatal("no data pack blobs found to corrupt")
+	}
+
+	rep, err := f.Verify(ctx, bformat.VerifyOptions{ReadDataPercent: 100})
+	if err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	if len(rep.Errors) == 0 {
+		t.Fatalf("verify did not detect %d corrupted pack blob(s): %+v", packs, rep)
+	}
+	if err := f.Materialize(ctx, s.ID, filepath.Join(tempDir(t), "again"), nil); err == nil {
+		t.Fatal("materialize succeeded from the local cache despite corrupted pack blobs")
+	}
+}

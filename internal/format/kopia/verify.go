@@ -24,20 +24,27 @@ const maxVerifyErrors = 1000
 // Verify implements format.Format. It checks that every content referenced
 // by matching snapshots exists in the index and in a stored pack blob, and
 // downloads ReadDataPercent of file contents to validate checksums and
-// decryption.
+// decryption. It uses a separate connection without local caches, so all
+// reads (indexes, directory metadata and file data) come from storage and a
+// locally cached copy cannot hide a corrupt or missing blob.
 func (f *Format) Verify(ctx context.Context, opts bformat.VerifyOptions) (*bformat.VerifyReport, error) {
 	start := time.Now()
-	rep, err := f.repository(ctx)
-	if err != nil {
+	if _, err := f.repository(ctx); err != nil {
 		return nil, err
-	}
-	if err := rep.Refresh(ctx); err != nil {
-		f.log.Debug("kopia index refresh failed", "error", redact.Error(err))
 	}
 	infos, err := f.List(ctx, opts.Filter)
 	if err != nil {
 		return nil, err
 	}
+	rep, err := f.openUncached(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if cerr := rep.Close(context.WithoutCancel(ctx)); cerr != nil {
+			f.log.Debug("closing verification connection", "error", redact.Error(cerr))
+		}
+	}()
 	report := &bformat.VerifyReport{Snapshots: len(infos)}
 
 	var blobMap map[blob.ID]blob.Metadata

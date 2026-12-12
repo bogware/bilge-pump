@@ -365,6 +365,11 @@ func (s *Store) ReadDoc(ctx context.Context, key string) (*SnapshotDoc, error) {
 	if d.FormatVersion > DocFormatVersion {
 		return nil, fmt.Errorf("snapshot document %s has format version %d, newer than supported %d; upgrade bilge", key, d.FormatVersion, DocFormatVersion)
 	}
+	// A document must describe the snapshot stored at its location;
+	// otherwise state, restore and prune would act on another snapshot.
+	if d.ID == "" || strings.ContainsAny(d.ID, "/\\") || DocKey(d.UnitKey, d.ID) != key {
+		return nil, fmt.Errorf("snapshot document %s describes snapshot %q of unit %q, which does not match its location; the document is corrupt or was moved", key, d.ID, d.UnitKey)
+	}
 	s.cachePut(key, &d)
 	return &d, nil
 }

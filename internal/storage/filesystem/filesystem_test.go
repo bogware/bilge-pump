@@ -96,3 +96,38 @@ func TestComplianceCannotBeShortened(t *testing.T) {
 		t.Fatalf("delete after expiry: %v", err)
 	}
 }
+
+// TestSweepsStaleTempFiles: a writer killed mid-upload leaves its partial
+// temp file behind; opening the backend later removes old ones and keeps
+// recent ones (possibly in use by a concurrent writer).
+func TestSweepsStaleTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.FilesystemStorage{Path: dir}
+	b, err := New("fs", "", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(b.Root(), ".bilge-tmp")
+	if err := os.MkdirAll(tmp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stale, fresh := filepath.Join(tmp, "stale"), filepath.Join(tmp, "fresh")
+	for _, p := range []string{stale, fresh} {
+		if err := os.WriteFile(p, []byte("partial"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(stale, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New("fs", "", cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stale temp file not removed: %v", err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("recent temp file removed: %v", err)
+	}
+}

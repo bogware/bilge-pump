@@ -198,3 +198,17 @@ notifications:
 		}
 	}
 }
+
+func TestNegativeDurationsRejected(t *testing.T) {
+	y := strings.Replace(sampleYAML, "keepWithin: 2w", "keepWithin: -30d", 1)
+	y = strings.Replace(y, "period: 30d", "period: -1h", 1)
+	_, err := Parse([]byte(y), YAML)
+	if err == nil {
+		t.Fatal("negative durations accepted")
+	}
+	for _, want := range []string{"policies[0].retention.keepWithin", "destinations[0].immutability.period"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not name %s:\n%v", want, err)
+		}
+	}
+}

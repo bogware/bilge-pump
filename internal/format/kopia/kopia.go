@@ -80,9 +80,12 @@ const (
 	clientUser = "bilge"
 )
 
-// Cache sizes for kopia's local content/metadata caches.
+// Cache sizes for kopia's local content/metadata caches. File data is not
+// cached: backups never read it (deduplication uses the index), and a local
+// copy would let verification and restores succeed from the cache while
+// the stored pack blob is corrupt or missing.
 const (
-	contentCacheBytes  = 512 << 20
+	contentCacheBytes  = 0
 	metadataCacheBytes = 512 << 20
 )
 
@@ -152,15 +155,47 @@ func (f *Format) Init(ctx context.Context) error {
 	f.password = pw
 	redact.Register(pw)
 
-	base := filepath.Join(f.opts.CacheDir, "kopia")
-	cacheDir := filepath.Join(base, "cache")
+	cacheDir := filepath.Join(f.opts.CacheDir, "kopia", "cache")
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
 		return fmt.Errorf("creating kopia cache dir: %w", err)
+	}
+	// File data was cached by earlier versions; that cache is no longer
+	// used or swept, so reclaim its space (best effort).
+	_ = os.RemoveAll(filepath.Join(cacheDir, "contents"))
+	rep, err := f.connect(ctx, content.CachingOptions{
+		CacheDirectory:         cacheDir,
+		ContentCacheSizeBytes:  contentCacheBytes,
+		MetadataCacheSizeBytes: metadataCacheBytes,
+	}, true)
+	if err != nil {
+		return err
+	}
+	f.rep = rep
+	return nil
+}
+
+// openUncached opens an additional connection to the (existing) repository
+// that bypasses all local caches, so that every read is served by storage.
+// The caller must close it. Init must have succeeded.
+func (f *Format) openUncached(ctx context.Context) (repo.Repository, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.connect(ctx, content.CachingOptions{}, false)
+}
+
+// connect connects to the repository with the given caching options,
+// creating it first when create is set and it does not exist yet. The
+// password must have been derived (f.password).
+func (f *Format) connect(ctx context.Context, caching content.CachingOptions, create bool) (repo.Repository, error) {
+	pw := f.password
+	base := filepath.Join(f.opts.CacheDir, "kopia")
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return nil, fmt.Errorf("creating kopia cache dir: %w", err)
 	}
 
 	sr, err := openStorage(ctx, f.dest, f.opts.Secrets, true)
 	if err != nil {
-		return errors.New(redact.Error(err))
+		return nil, errors.New(redact.Error(err))
 	}
 	for _, w := range sr.warnings {
 		f.log.Warn(w)
@@ -177,23 +212,27 @@ func (f *Format) Init(ctx context.Context) error {
 			Hostname:    clientHost,
 			Username:    clientUser,
 			Description: "bilge-pump destination " + f.dest.Name,
+			// Always read the authoritative format blob when opening. The
+			// cache directory is keyed by destination name, so a cached blob
+			// may belong to a previous repository at that name (wiped and
+			// re-created, or another config using the same name); kopia
+			// would otherwise trust it for up to 15 minutes and report an
+			// invalid password. Negative means "skip the cache on first
+			// access" and keeps the cache for later refreshes.
+			FormatBlobCacheDuration: -1,
 		},
-		CachingOptions: content.CachingOptions{
-			CacheDirectory:         cacheDir,
-			ContentCacheSizeBytes:  contentCacheBytes,
-			MetadataCacheSizeBytes: metadataCacheBytes,
-		},
+		CachingOptions: caching,
 	}
 
 	err = repo.Connect(ctx, configFile, st, pw, connOpts)
-	if errors.Is(err, repo.ErrRepositoryNotInitialized) {
+	if create && errors.Is(err, repo.ErrRepositoryNotInitialized) {
 		if ierr := f.initialize(ctx, st, pw); ierr != nil {
-			return ierr
+			return nil, ierr
 		}
 		err = repo.Connect(ctx, configFile, st, pw, connOpts)
 	}
 	if err != nil {
-		return f.wrapOpenErr("connecting to kopia repository", err)
+		return nil, f.wrapOpenErr("connecting to kopia repository", err)
 	}
 
 	rep, err := repo.Open(ctx, configFile, pw, &repo.Options{
@@ -202,10 +241,9 @@ func (f *Format) Init(ctx context.Context) error {
 		},
 	})
 	if err != nil {
-		return f.wrapOpenErr("opening kopia repository", err)
+		return nil, f.wrapOpenErr("opening kopia repository", err)
 	}
-	f.rep = rep
-	return nil
+	return rep, nil
 }
 
 func (f *Format) wrapOpenErr(what string, err error) error {

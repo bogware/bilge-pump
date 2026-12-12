@@ -75,7 +75,33 @@ func New(name, prefix string, cfg config.FilesystemStorage) (*Backend, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, fmt.Errorf("filesystem storage: creating %s: %w", root, err)
 	}
-	return &Backend{name: name, root: root, fsync: config.BoolOr(cfg.Fsync, true), readOnly: cfg.ReadOnlyFiles, now: time.Now}, nil
+	b := &Backend{name: name, root: root, fsync: config.BoolOr(cfg.Fsync, true), readOnly: cfg.ReadOnlyFiles, now: time.Now}
+	b.sweepTemp(staleTempAge)
+	return b, nil
+}
+
+// staleTempAge is how old a temp file must be before sweepTemp removes it.
+// It is far longer than any single object write, so files of writes still
+// in progress in other processes are never touched.
+const staleTempAge = 24 * time.Hour
+
+// sweepTemp removes temp files left under .bilge-tmp by writers that were
+// killed or crashed mid-write. Best effort: errors are ignored.
+func (b *Backend) sweepTemp(olderThan time.Duration) {
+	dir := filepath.Join(b.root, objkey.TmpDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := b.now().Add(-olderThan)
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && fi.ModTime().Before(cutoff) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // Name implements storage.Backend.

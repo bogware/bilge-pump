@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -73,6 +74,7 @@ func oneOf(val string, allowed ...string) bool {
 // Validate checks structural and referential integrity.
 func Validate(c *Config) error {
 	v := &validator{}
+	negativeDurations(v, reflect.ValueOf(c), "")
 	if !oneOf(c.Git.Engine, "auto", "system", "builtin") {
 		v.add("git.engine must be auto, system or builtin")
 	}
@@ -488,3 +490,47 @@ func validateStorage(v *validator, p string, s Storage) {
 
 // ErrNoPolicies is returned when an operation needs a policy and none exist.
 var ErrNoPolicies = errors.New("no policies configured")
+
+var durationType = reflect.TypeFor[Duration]()
+
+// negativeDurations reports every negative Duration anywhere in the
+// configuration (e.g. "keepWithin: -30d"): none has a meaning, and code
+// treats them as unset, which would silently weaken retention.
+func negativeDurations(v *validator, rv reflect.Value, path string) {
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !rv.IsNil() {
+			negativeDurations(v, rv.Elem(), path)
+		}
+	case reflect.Struct:
+		t := rv.Type()
+		for i := range t.NumField() {
+			f := t.Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "" || name == "-" {
+				name = f.Name
+			}
+			p := name
+			if path != "" {
+				p = path + "." + name
+			}
+			negativeDurations(v, rv.Field(i), p)
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range rv.Len() {
+			negativeDurations(v, rv.Index(i), fmt.Sprintf("%s[%d]", path, i))
+		}
+	case reflect.Map:
+		iter := rv.MapRange()
+		for iter.Next() {
+			negativeDurations(v, iter.Value(), fmt.Sprintf("%s[%v]", path, iter.Key()))
+		}
+	case reflect.Int64:
+		if rv.Type() == durationType && rv.Int() < 0 {
+			v.add("%s: duration must not be negative (%s)", path, time.Duration(rv.Int()))
+		}
+	}
+}
