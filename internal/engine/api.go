@@ -192,9 +192,11 @@ type RestoreTarget struct {
 	Force bool `json:"force,omitempty"`
 	// AllowCommitReferences pushes history whose commit messages reference
 	// issues or pull requests in other repositories on the target's server
-	// (e.g. "fixes example-org/widgets#12"). By default the restore refuses:
-	// the server would add events to those issues, and closing keywords
-	// could close them, writing into the source the restore came from.
+	// (e.g. "fixes example-org/widgets#12"), or Azure DevOps work items
+	// ("#12") where commit mention linking could not be turned off. By
+	// default the restore refuses: the server would link or add events to
+	// those items, and closing keywords could close them, writing into
+	// resources the restore must not change.
 	AllowCommitReferences bool `json:"allowCommitReferences,omitempty"`
 }
 

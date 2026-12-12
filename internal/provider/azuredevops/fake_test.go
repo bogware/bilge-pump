@@ -75,7 +75,7 @@ func (f *fakeADO) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"unauthorized"}`, http.StatusUnauthorized)
 		return
 	}
-	if r.URL.Query().Get("api-version") == "" {
+	if r.URL.Query().Get("api-version") == "" && !strings.Contains(r.URL.Path, "/_api/") { // the web UI's endpoints take none
 		http.Error(w, `{"message":"api-version missing"}`, http.StatusBadRequest)
 		return
 	}

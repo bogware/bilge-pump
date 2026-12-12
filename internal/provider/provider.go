@@ -227,3 +227,22 @@ func New(ctx context.Context, src config.Source, opts Options) (Provider, error)
 	}
 	return f(ctx, src, opts)
 }
+
+// Extra keys a provider sets on the target unit EnsureRepo returns.
+const (
+	// ExtraCommitLinksDisabled ("true") reports that the target repository
+	// no longer acts on work item mentions in pushed commit messages, so the
+	// engine need not check them (see CommitLinkDisabler).
+	ExtraCommitLinksDisabled = "commitLinksDisabled"
+	// ExtraCommitLinksError says why turning commit links off failed.
+	ExtraCommitLinksError = "commitLinksError"
+)
+
+// CommitLinkDisabler is implemented by providers whose servers act on
+// mentions in pushed commit messages (Azure Repos links and resolves work
+// items mentioned as "#12") and whose EnsureRepo turns that off on the
+// target repository, reporting success with ExtraCommitLinksDisabled. The
+// engine checks commit messages only when it could not.
+type CommitLinkDisabler interface {
+	DisablesCommitLinks() bool
+}

@@ -251,10 +251,19 @@ func (e *Engine) restoreGit(ctx context.Context, req RestoreRequest, ws string, 
 		return err
 	}
 	res.TargetURL = redact.URL(t.URL)
-	if host, owner, name, ok := gitRemoteRepo(t.URL); ok && gitrefs.GitHubHost(host) {
-		scan := func(msg string) []string { return gitrefs.GitHub(host, owner, name, msg) }
-		if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, res); err != nil {
-			return err
+	if host, owner, name, ok := gitRemoteRepo(t.URL); ok {
+		var scan func(string) []string
+		switch {
+		case gitrefs.GitHubHost(host):
+			scan = func(msg string) []string { return gitrefs.GitHub(host, owner, name, msg) }
+		case gitrefs.AzureDevOpsHost(host):
+			// A plain git push cannot turn commit mention linking off.
+			scan = gitrefs.AzureDevOps
+		}
+		if scan != nil {
+			if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, "", res); err != nil {
+				return err
+			}
 		}
 	}
 	if !req.DryRun {
@@ -410,9 +419,20 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 		if name == "" {
 			name = m.Unit.Name
 		}
+		var scan func(string) []string
 		if rs, ok := p.(commitReferenceScanner); ok {
-			scan := func(msg string) []string { return rs.ForeignReferences(t.Owner, name, msg) }
-			if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, res); err != nil {
+			scan = func(msg string) []string { return rs.ForeignReferences(t.Owner, name, msg) }
+		}
+		// Providers that turn commit links off on the target are checked
+		// once the target is prepared, and only if that failed.
+		ld, late := p.(provider.CommitLinkDisabler)
+		late = late && ld.DisablesCommitLinks()
+		if scan != nil && (!late || req.DryRun) {
+			note := ""
+			if late {
+				note = "; the restore turns off commit mention linking on the target repository before pushing, and refuses to push if it cannot"
+			}
+			if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, note, res); err != nil {
 				return err
 			}
 		}
@@ -423,6 +443,14 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 			target, err = p.EnsureRepo(ctx, provider.RepoTarget{Owner: t.Owner, Name: name, Visibility: t.Visibility, Create: t.Create, AllowExisting: t.AllowExisting}, m)
 			if err != nil {
 				return fmt.Errorf("preparing target repository: %w", err)
+			}
+			if check, note := lateCommitCheck(target); scan != nil && late && check {
+				if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, note, res); err != nil {
+					if !t.AllowExisting {
+						return fmt.Errorf("%w\nThe target repository %s/%s exists now; turn off commit mention linking and resolution in its settings, then re-run the restore with --allow-existing", err, t.Owner, name)
+					}
+					return err
+				}
 			}
 		}
 		if target.Repo != nil {
@@ -566,21 +594,22 @@ type projectEnsurer interface {
 // commitReferenceScanner is implemented by providers whose servers act on
 // references in pushed commit messages: GitHub adds "referenced this issue"
 // events to issues in other repositories and closes them on keywords such
-// as "fixes". ForeignReferences lists the references in message that point
-// outside owner/name.
+// as "fixes"; Azure Repos links and resolves the work items of the target
+// organization that "#12" names. ForeignReferences lists the references in
+// message that point outside owner/name.
 type commitReferenceScanner interface {
 	ForeignReferences(owner, name, message string) []string
 }
 
 // ErrCommitReferences reports restored history whose commit messages
 // reference issues outside the restore target.
-var ErrCommitReferences = errors.New("restored history references issues outside the restore target")
+var ErrCommitReferences = errors.New("restored history references issues or work items outside the restore target")
 
 // checkCommitReferences refuses to push history whose commit messages the
 // target server would resolve to issues in other repositories, typically
 // the source itself ("fixes example-org/widgets#12"): pushing would write
 // into them. A dry run reports it as a warning.
-func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, ws string, m *model.UnitManifest, kinds model.ArtifactSet, scan func(string) []string, res *RestoreResult) error {
+func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, ws string, m *model.UnitManifest, kinds model.ArtifactSet, scan func(string) []string, note string, res *RestoreResult) error {
 	if req.Target.AllowCommitReferences || !kinds.Has(model.ArtifactGit) || len(m.Refs) == 0 {
 		return nil
 	}
@@ -618,14 +647,27 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 	if len(refs) > 5 {
 		sample += ", ..."
 	}
-	msg := fmt.Sprintf("%d commit message(s) reference %d issue(s) or pull request(s) in other repositories on the target server (%s); "+
-		"pushing them would add events to those issues and could close them through keywords such as \"fixes\"", commits, len(refs), sample)
+	msg := fmt.Sprintf("%d commit message(s) reference %d issue(s), pull request(s) or work item(s) outside the restore target on the target server (%s); "+
+		"pushing them would link or add events to those items and could close them through keywords such as \"fixes\"%s", commits, len(refs), sample, note)
 	if req.DryRun {
 		res.Warnings = append(res.Warnings, msg+"; the restore will refuse to push unless commit references are allowed (--allow-commit-references)")
 		return nil
 	}
 	return fmt.Errorf("%w: %s. Restore to a different server, or pass --allow-commit-references (allowCommitReferences) "+
 		"if those issues may receive the events", ErrCommitReferences, msg)
+}
+
+// lateCommitCheck reports whether restored commit messages must still be
+// checked once a provider that turns commit links off has prepared target
+// (it could not), and the reason to show.
+func lateCommitCheck(target model.Unit) (check bool, note string) {
+	if target.Repo == nil || target.Repo.Extra[provider.ExtraCommitLinksDisabled] == "true" {
+		return false, ""
+	}
+	if why := target.Repo.Extra[provider.ExtraCommitLinksError]; why != "" {
+		note = "; commit mention linking could not be turned off on the target repository (" + why + ")"
+	}
+	return true, note
 }
 
 // gitRemoteRepo extracts host, owner and repository name from an HTTPS,

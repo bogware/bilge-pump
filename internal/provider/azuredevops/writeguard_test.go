@@ -370,6 +370,7 @@ func TestNewRepoInUnownedProjectIsRepoScoped(t *testing.T) {
 	}
 	want := []string{
 		"POST /contoso/Fabrikam/_apis/git/repositories",
+		"POST /contoso/p-fab/_api/_versioncontrol/UpdateRepositoryOption", // commit mention linking off, on the new repository
 		"POST /contoso/Fabrikam/_apis/git/repositories/id-widgets-restored/pullrequests",
 		"POST /contoso/Fabrikam/_apis/git/repositories/id-widgets-restored/pullRequests/41/threads",
 	}
@@ -638,6 +639,14 @@ func TestClassifier(t *testing.T) {
 		{"POST", "https://dev.azure.com/contoso/Fabrikam/_apis/git/repositories", `{"name":"new"}`, "create repo contoso/Fabrikam/new"},
 		{"POST", "https://dev.azure.com/contoso/" + pid + "/_apis/git/repositories", `{"name":"new","project":{"id":"` + pid + `"}}`, "create repo contoso/Fabrikam/new"},
 		{"POST", "https://dev.azure.com/contoso/Fabrikam/_apis/git/repositories", `{"name":"new","project":{"id":"11111111-1111-1111-1111-111111111111"}}`, "error"},
+
+		// The web UI's repository option endpoint (commit mention linking)
+		// changes the repository its query names; no other web UI route.
+		{"POST", "https://dev.azure.com/contoso/" + pid + "/_api/_versioncontrol/UpdateRepositoryOption?__v=5&repositoryId=" + rid, `{"option":"{}"}`, repo},
+		{"POST", "https://dev.azure.com/contoso/" + pid + "/_api/_versioncontrol/UpdateRepositoryOption?__v=5", `{"option":"{}"}`, "error"},
+		{"POST", "https://dev.azure.com/contoso/Tailwind/_api/_versioncontrol/UpdateRepositoryOption?repositoryId=" + rid, `{}`, "error"},
+		{"POST", "https://dev.azure.com/contoso/_api/_versioncontrol/UpdateRepositoryOption?repositoryId=" + rid, `{}`, "error"},
+		{"POST", "https://dev.azure.com/contoso/" + pid + "/_api/_versioncontrol/DeleteRepository?repositoryId=" + rid, `{}`, "error"},
 		{"POST", "https://contoso.visualstudio.com/DefaultCollection/Fabrikam/_apis/git/repositories", `{"name":"new"}`, "create repo contoso/Fabrikam/new"},
 
 		{"POST", "https://dev.azure.com/contoso/Fabrikam/_apis/git/repositories/widgets/pullrequests", "{}", repo},

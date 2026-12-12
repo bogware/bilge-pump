@@ -75,7 +75,7 @@
       <label for="sshKey">SSH key secret reference</label><input id="sshKey" name="sshKey" type="text" value="{{$q.Get "sshKey"}}" placeholder="file:/run/secrets/restore_key" autocomplete="off" spellcheck="false" pattern="(env|file|keyring|vault|aws-sm|aws-ssm|azure-kv|gcp-sm):.+" title="A secret reference such as env:RESTORE_TOKEN, never the secret itself">
       <div class="hint">Secret values are never entered here: give a reference (env:, file:, keyring:, vault:, aws-sm:, gcp-sm:, azure-kv:).</div>
       <label class="inline"><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push (overwrite existing refs)</label>
-      <label class="inline"><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference issues in other repositories on the target server</label>
+      <label class="inline"><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference issues in other repositories or work items on the target server</label>
     </div>
     <div data-when-ttype="provider">
       <label for="source">Provider source</label><select id="source" name="source">{{range .D.Sources}}<option value="{{.Name}}" {{if eq ($q.Get "source") .Name}}selected{{end}}>{{.Name}} ({{.Type}})</option>{{end}}</select>
@@ -87,9 +87,9 @@
         <label><input type="checkbox" name="allowExisting" value="1" {{if $q.Get "allowExisting"}}checked{{end}}> Allow existing (empty) repository</label>
         <label><input type="checkbox" name="pullrefs" value="1" {{if $q.Get "pullrefs"}}checked{{end}}> Include pull-request refs</label>
         <label><input type="checkbox" name="force" value="1" {{if $q.Get "force"}}checked{{end}}> Force-push</label>
-        <label><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference other repositories' issues</label>
+        <label><input type="checkbox" name="commitrefs" value="1" {{if $q.Get "commitrefs"}}checked{{end}}> Push even if commit messages reference other repositories' issues or work items</label>
       </div>
-      <div class="hint">By default a restore stops if its commit messages reference issues in other repositories (often the source): the server would add events to them, and "fixes" keywords could close them.</div>
+      <div class="hint">By default a restore stops if its commit messages reference issues in other repositories (often the source), or Azure DevOps work items it could not stop the server from linking: the server would link or add events to them, and "fixes" keywords could close them.</div>
       {{if .D.Sandboxes}}<div class="hint">Operators may restore only to drill sandboxes: {{join .D.Sandboxes ", "}}. Other targets need an admin.</div>{{else}}<div class="hint">Provider restores require an admin unless the target is a policy's drill sandbox.</div>{{end}}
     </div>
     <div class="row"><a class="btn" href="/restore?step=2&amp;dest={{$q.Get "dest"}}&amp;unit={{$q.Get "unit"}}">Back</a><button class="btn primary" type="submit">Next</button></div>

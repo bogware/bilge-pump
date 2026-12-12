@@ -13,6 +13,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/gitrefs"
 	"github.com/bogware/bilge-pump/internal/gitx"
 	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/provider"
 )
 
 func TestCheckCommitReferences(t *testing.T) {
@@ -47,23 +48,23 @@ func TestCheckCommitReferences(t *testing.T) {
 
 	// Restoring to another repository must not push the reference.
 	req := RestoreRequest{Target: RestoreTarget{Type: TargetProvider}}
-	err = e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), &RestoreResult{})
+	err = e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), "", &RestoreResult{})
 	if !errors.Is(err, ErrCommitReferences) || !strings.Contains(err.Error(), "example-org/widgets#90") {
 		t.Fatalf("want ErrCommitReferences naming the reference, got %v", err)
 	}
 	// A dry run warns instead.
 	res := &RestoreResult{}
 	req.DryRun = true
-	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), res); err != nil || len(res.Warnings) != 1 {
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), "", res); err != nil || len(res.Warnings) != 1 {
 		t.Fatalf("dry run: err %v, warnings %q", err, res.Warnings)
 	}
 	// Explicitly allowed, or referencing only the target itself: no error.
 	req = RestoreRequest{Target: RestoreTarget{Type: TargetProvider, AllowCommitReferences: true}}
-	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), &RestoreResult{}); err != nil {
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org-restore", "widgets"), "", &RestoreResult{}); err != nil {
 		t.Fatalf("allowed: %v", err)
 	}
 	req.Target.AllowCommitReferences = false
-	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org", "widgets"), &RestoreResult{}); err != nil {
+	if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan("example-org", "widgets"), "", &RestoreResult{}); err != nil {
 		t.Fatalf("self references: %v", err)
 	}
 }
@@ -99,5 +100,52 @@ func TestPushRefusalHint(t *testing.T) {
 		if (want == "") != (got == "") || !strings.Contains(got, want) {
 			t.Errorf("pushRefusalHint(%q) = %q, want mention of %q", msg, got, want)
 		}
+	}
+}
+
+// A target whose provider turned commit links off skips the commit message
+// check; one where that failed (or was not reported) is checked.
+func TestLateCommitCheck(t *testing.T) {
+	repo := func(extra map[string]string) model.Unit {
+		return model.Unit{Repo: &model.RepoInfo{Extra: extra}}
+	}
+	if check, _ := lateCommitCheck(repo(map[string]string{provider.ExtraCommitLinksDisabled: "true"})); check {
+		t.Error("checked a target with commit links off")
+	}
+	if check, note := lateCommitCheck(repo(map[string]string{provider.ExtraCommitLinksError: "404 not found"})); !check || !strings.Contains(note, "404 not found") {
+		t.Errorf("failed disable: check=%v note=%q", check, note)
+	}
+	if check, _ := lateCommitCheck(repo(nil)); !check {
+		t.Error("unreported state not checked")
+	}
+}
+
+// Azure DevOps mentions ("#4") are found by the provider's scanner and
+// refused like GitHub references.
+func TestCheckCommitReferencesAzureDevOps(t *testing.T) {
+	git, err := gitx.NewSystem(config.Git{})
+	if err != nil {
+		t.Skip("git not available")
+	}
+	ws := t.TempDir()
+	src := filepath.Join(t.TempDir(), "src")
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main", src},
+		{"-C", src, "commit", "-q", "--allow-empty", "-m", "Fixes #4"},
+		{"clone", "-q", "--mirror", src, filepath.Join(ws, model.WorkspaceRepoDir)},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Octo User", "GIT_AUTHOR_EMAIL=user@example.com",
+			"GIT_COMMITTER_NAME=Octo User", "GIT_COMMITTER_EMAIL=user@example.com", "GIT_CONFIG_NOSYSTEM=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	e := &Engine{git: git}
+	m := &model.UnitManifest{Refs: map[string]string{"refs/heads/main": "x"}}
+	kinds := model.NewArtifactSet(model.ArtifactGit)
+	err = e.checkCommitReferences(context.Background(), RestoreRequest{}, ws, m, kinds, gitrefs.AzureDevOps, "; why", &RestoreResult{})
+	if !errors.Is(err, ErrCommitReferences) || !strings.Contains(err.Error(), "#4") || !strings.Contains(err.Error(), "; why") {
+		t.Fatalf("err = %v", err)
 	}
 }

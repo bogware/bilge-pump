@@ -85,3 +85,32 @@ func GitHubHost(host string) bool {
 	host, _, _ = strings.Cut(strings.ToLower(host), ":")
 	return host == "github.com" || host == "www.github.com" || strings.HasSuffix(host, ".ghe.com")
 }
+
+// adoMentionRE matches the work item mentions Azure Repos acts on in commit
+// messages: "#" and a number, at the start or after a space or punctuation.
+var adoMentionRE = regexp.MustCompile(`(?:^|[\s(\[{,;:!?])#(\d+)\b`)
+
+// AzureDevOps lists the work item mentions ("#12") in a commit message.
+// Azure Repos links each to the work item with that number in the
+// organization the commit is pushed to, and resolves it on keywords such as
+// "fixes", so every mention points outside a restored copy.
+func AzureDevOps(message string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range adoMentionRE.FindAllStringSubmatch(message, -1) {
+		id := strings.TrimLeft(m[1], "0")
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, "#"+id)
+	}
+	return out
+}
+
+// AzureDevOpsHost reports whether host serves Azure Repos: dev.azure.com,
+// its SSH host, and the older *.visualstudio.com hosts.
+func AzureDevOpsHost(host string) bool {
+	host, _, _ = strings.Cut(strings.ToLower(host), ":")
+	return host == "dev.azure.com" || host == "ssh.dev.azure.com" || strings.HasSuffix(host, ".visualstudio.com")
+}

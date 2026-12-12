@@ -236,7 +236,7 @@ restore report lists every secret that needs its real value.`,
 	fl.BoolVar(&f.includePull, "include-pull-refs", false, "push refs/pull/* as refs/bilge/pull/*")
 	fl.BoolVar(&f.create, "create", false, "provider: create the repository if missing")
 	fl.BoolVar(&f.allow, "allow-existing", false, "allow restoring again into a non-empty repository that bilge created earlier (never into one it did not create)")
-	fl.BoolVar(&f.allowCommitRefs, "allow-commit-references", false, "git/provider: push history whose commit messages reference issues in other repositories on the target server (the server would add events to them; closing keywords can close them)")
+	fl.BoolVar(&f.allowCommitRefs, "allow-commit-references", false, "git/provider: push history whose commit messages reference issues in other repositories or work items on the target server (the server would link or add events to them; closing keywords can close them)")
 	fl.BoolVar(&f.notifyUsers, "notify-users", false, "provider: let the restore notify people (assignments, review requests, mentions); default is a quiet restore")
 	fl.StringVar(&f.visibility, "visibility", "", "provider: visibility for created repositories (public, private, internal)")
 	fl.StringVar(&f.userMap, "user-map", "", "YAML file mapping source users to target users")

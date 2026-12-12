@@ -191,6 +191,27 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 	f.on("DELETE", `/contoso/Fabrikam/_apis/git/(repositories|recycleBin/repositories)/.*`, func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
 		w.WriteHeader(http.StatusNoContent)
 	})
+	options := map[string]bool{"ForksEnabled": true, "WitMentionsEnabled": true, "WitResolutionMentionsEnabled": true}
+	f.on("POST", `/contoso/p-fab/_api/_versioncontrol/UpdateRepositoryOption`, func(w http.ResponseWriter, r *http.Request, _ []string, b []byte) {
+		var req struct{ Option string }
+		var opt struct {
+			Key   string
+			Value bool
+		}
+		if json.Unmarshal(b, &req) != nil || json.Unmarshal([]byte(req.Option), &opt) != nil || r.URL.Query().Get("repositoryId") != "id-widgets-bilge-drill-1" {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		options[opt.Key] = opt.Value
+		writeJSON(w, map[string]any{})
+	})
+	f.on("GET", `/contoso/p-fab/_api/_versioncontrol/RepositoryOptions`, func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
+		var list []any
+		for k, v := range options {
+			list = append(list, map[string]any{"key": k, "value": v})
+		}
+		writeJSON(w, map[string]any{"__wrappedArray": list})
+	})
 	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
 	ctx := writeCtx(guard.NewMemoryLedger())
 
@@ -203,6 +224,14 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 	}
 	if u.Repo.CloneURL != "https://example.com/widgets-bilge-drill-1" || u.Repo.Extra[extraRepoID] != "id-widgets-bilge-drill-1" {
 		t.Fatalf("unit = %+v", u.Repo)
+	}
+	// Commit mention linking is turned off before restored history is
+	// pushed, and reported so the engine skips its commit message check.
+	if options["WitMentionsEnabled"] || options["WitResolutionMentionsEnabled"] || !options["ForksEnabled"] {
+		t.Errorf("repository options = %v", options)
+	}
+	if u.Repo.Extra[provider.ExtraCommitLinksDisabled] != "true" {
+		t.Errorf("commit links not reported disabled: %v", u.Repo.Extra)
 	}
 	if err := p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "widgets"}); err == nil || !strings.Contains(err.Error(), "refusing") {
 		t.Fatalf("safety rail not enforced: %v", err)

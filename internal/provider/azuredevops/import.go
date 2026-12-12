@@ -80,7 +80,61 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 	default:
 		return model.Unit{}, err
 	}
-	return p.repoUnit(org, pr, repo), nil
+	u := p.repoUnit(org, pr, repo)
+	// Pushing restored history must not link or resolve work items that
+	// commit messages mention by number ("fixes #12"): those numbers name
+	// work items of the target organization, which bilge must not change.
+	// The engine refuses to push such history when this fails.
+	if err := p.disableCommitLinks(ctx, org, pr, repo); err == nil {
+		u.Repo.Extra[provider.ExtraCommitLinksDisabled] = "true"
+	} else {
+		u.Repo.Extra[provider.ExtraCommitLinksError] = err.Error()
+	}
+	return u, nil
+}
+
+// commitLinkOptions are the repository options that make Azure Repos act on
+// work item mentions in pushed commit messages: linking the commit to the
+// work item, and resolving it on keywords such as "fixes".
+var commitLinkOptions = []string{"WitMentionsEnabled", "WitResolutionMentionsEnabled"}
+
+// disableCommitLinks turns off commit mention linking and resolution on a
+// repository bilge created or owns, then reads the options back. There is no
+// REST API for these options; this uses the web UI's endpoint, so a server
+// that lacks it reports an error and the restore stays fail-closed.
+func (p *Provider) disableCommitLinks(ctx context.Context, org string, pr *project, repo repository) error {
+	base := p.c.host(svcCore, org) + "/" + url.PathEscape(pr.ID) + "/_api/_versioncontrol/"
+	q := url.Values{"__v": {"5"}, "repositoryId": {repo.ID}}.Encode()
+	for _, k := range commitLinkOptions {
+		opt, err := json.Marshal(map[string]any{"key": k, "value": false})
+		if err != nil {
+			return err
+		}
+		if _, err := p.c.do(ctx, request{method: http.MethodPost, url: base + "UpdateRepositoryOption?" + q, body: map[string]string{"option": string(opt)}}, nil); err != nil {
+			return fmt.Errorf("turning off %s: %w", k, err)
+		}
+	}
+	var resp struct {
+		Options []struct {
+			Key   string `json:"key"`
+			Value any    `json:"value"`
+		} `json:"__wrappedArray"`
+	}
+	if _, err := p.c.getJSON(ctx, base+"RepositoryOptions?"+q, &resp); err != nil {
+		return fmt.Errorf("reading repository options: %w", err)
+	}
+	off := map[string]bool{}
+	for _, o := range resp.Options {
+		if v, ok := o.Value.(bool); ok && !v {
+			off[o.Key] = true
+		}
+	}
+	for _, k := range commitLinkOptions {
+		if !off[k] {
+			return fmt.Errorf("repository option %s is still on", k)
+		}
+	}
+	return nil
 }
 
 // EnsureProject makes sure the project named by owner ("org/project")

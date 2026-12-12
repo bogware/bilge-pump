@@ -100,6 +100,11 @@ func (p *Provider) rememberRepo(projectID string, r repository) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	rc := r
+	if rc.Project.ID == "" {
+		// Record where the repository was seen, so a lookup by ID under
+		// another project does not match it.
+		rc.Project.ID = projectID
+	}
 	p.repos[strings.ToLower(r.ID)] = &rc
 	p.repos[strings.ToLower(projectID+"/"+r.Name)] = &rc
 }
@@ -208,7 +213,7 @@ func (p *Provider) classify(req *http.Request) (guard.Request, error) {
 	projectSeg, idx := "", -1
 	for i, s := range rest {
 		ls := strings.ToLower(s)
-		if ls == "_apis" || ls == "_git" {
+		if ls == "_apis" || ls == "_git" || ls == "_api" {
 			idx = i
 			break
 		}
@@ -221,8 +226,12 @@ func (p *Provider) classify(req *http.Request) (guard.Request, error) {
 		return c, errors.New("not an API route")
 	}
 	isGit := strings.EqualFold(rest[idx], "_git")
+	isWebAPI := strings.EqualFold(rest[idx], "_api") // the web UI's endpoints
 	api := rest[idx+1:]
 	lapi := lower(api)
+	if isWebAPI && (idx != 1 || len(lapi) != 2 || lapi[0] != "_versioncontrol" || lapi[1] != "updaterepositoryoption") {
+		return c, errors.New("unsupported web UI route")
+	}
 	if !isGit && req.Method == http.MethodPost && readOnlyPOST(lapi) {
 		return guard.Request{}, nil
 	}
@@ -254,6 +263,14 @@ func (p *Provider) classify(req *http.Request) (guard.Request, error) {
 		return c, nil
 	}
 	switch {
+	case isWebAPI:
+		// A repository option (commit mention linking): the repository is
+		// named by the query.
+		id := req.URL.Query().Get("repositoryId")
+		if id == "" {
+			return c, errors.New("repository option change names no repository")
+		}
+		return target(id)
 	case isGit:
 		if len(api) == 0 || idx != 1 {
 			return c, errors.New("not a repository route")

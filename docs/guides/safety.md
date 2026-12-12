@@ -115,6 +115,18 @@ through the server, out of the guard's reach.
   `--allow-commit-references` once those issues may receive the events.
   Git targets on GitHub Enterprise Server hosts aren't scanned; restore to
   them through a GitHub source instead.
+- **Azure Repos history**: a commit message that mentions `#12` links the
+  commit to work item 12 *of the organization it is pushed to*, and
+  "fixes #12" resolves it. Those numbers never name the restored copies, so
+  in an organization that already has work items they would change
+  unrelated ones. Before pushing into a repository it created or owns,
+  bilge turns off **Commit mention linking** and **Commit mention work item
+  resolution** in the repository's settings and reads them back. If that
+  fails, or the target is a git URL on dev.azure.com or visualstudio.com
+  (where a push can't change settings), the restore refuses to push history
+  that mentions work items unless you pass `--allow-commit-references`.
+  These settings have no REST API; bilge uses the endpoint the repository
+  settings page uses, which a PAT with Code (read & write) scope can call.
 
 ## Credentials
 

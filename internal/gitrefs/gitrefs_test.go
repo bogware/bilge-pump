@@ -50,3 +50,19 @@ func TestGitHubHost(t *testing.T) {
 		}
 	}
 }
+
+func TestAzureDevOps(t *testing.T) {
+	msg := "Fixes #2, see #03 and (#2); not a#5, AB#7, &#39;, page#frag or #x\n#41 done"
+	got := strings.Join(AzureDevOps(msg), " ")
+	if got != "#2 #3 #41" {
+		t.Errorf("AzureDevOps = %q", got)
+	}
+	for host, want := range map[string]bool{
+		"dev.azure.com": true, "ssh.dev.azure.com:22": true, "contoso.visualstudio.com": true,
+		"vs-ssh.visualstudio.com": true, "github.com": false, "azure.com": false,
+	} {
+		if AzureDevOpsHost(host) != want {
+			t.Errorf("AzureDevOpsHost(%q) != %v", host, want)
+		}
+	}
+}
