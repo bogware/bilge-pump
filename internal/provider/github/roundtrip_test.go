@@ -321,6 +321,32 @@ func TestImportDryRunMakesNoChanges(t *testing.T) {
 	}
 }
 
+// A dry run against a repository a real restore would create first reads
+// it as empty: no requests for it, no not-found warnings, full counts.
+func TestImportDryRunMissingTarget(t *testing.T) {
+	dir := exportWidgets(t)
+	tg := newTarget(t)
+	p := newTestProvider(t, tg.f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
+	tu := model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "not-created-yet"}
+	rep, err := p.Import(context.Background(), tu, roundTripKinds, provider.NewWorkspaceReader(dir), provider.ImportOptions{DryRun: true, Attribution: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range rep.Warnings {
+		if strings.Contains(w, "404") || strings.Contains(w, "Not Found") {
+			t.Errorf("not-found warning for a target that does not exist yet: %s", w)
+		}
+	}
+	for _, c := range tg.f.allCalls() {
+		if strings.Contains(c.Path, "/repos/example-org/not-created-yet/") {
+			t.Errorf("dry run queried the missing target: %s %s", c.Method, c.Path)
+		}
+	}
+	if rep.Created[model.ArtifactLabels] == 0 || rep.Created[model.ArtifactIssues] == 0 || rep.Created[model.ArtifactReleases] == 0 {
+		t.Errorf("dry run should count planned work: %+v (skipped %+v)", rep.Created, rep.Skipped)
+	}
+}
+
 func TestSealSecret(t *testing.T) {
 	pub, priv, _ := box.GenerateKey(rand.Reader)
 	enc, err := sealSecret(base64.StdEncoding.EncodeToString(pub[:]), "value")

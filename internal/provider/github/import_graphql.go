@@ -47,6 +47,9 @@ func (im *importer) targetRepo(ctx context.Context) (*targetRepo, error) {
 }
 
 func (im *importer) repoDiscussions(ctx context.Context) error {
+	if im.missing {
+		return im.countMissing("discussions", model.ArtifactDiscussions)
+	}
 	discussions, err := im.loadAll("discussions")
 	if err != nil || len(discussions) == 0 {
 		return err
@@ -171,6 +174,9 @@ const mSetField = `mutation($p:ID!,$i:ID!,$f:ID!,$v:ProjectV2FieldValue!){update
 const qIssueNode = `query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$n){... on Issue{id} ... on PullRequest{id}}}}`
 
 func (im *importer) repoProjects(ctx context.Context) error {
+	if im.missing {
+		return im.countMissing("projects_v2", model.ArtifactProjects)
+	}
 	tr, err := im.targetRepo(ctx)
 	if err != nil {
 		return err
@@ -428,6 +434,19 @@ func (im *importer) projectItem(ctx context.Context, pid string, it obj, fields 
 		if err := im.mutate(ctx, mSetField, map[string]any{"p": pid, "i": itemID, "f": fi.id, "v": value}, nil); err != nil {
 			im.warn("setting project field %s: %v", str(fv, "field", "name"), err)
 		}
+	}
+	return nil
+}
+
+// countMissing reports the items in metadata file name as would-be-created:
+// a dry run against a target that does not exist yet cannot look it up.
+func (im *importer) countMissing(name string, kind model.ArtifactKind) error {
+	items, err := im.loadAll(name)
+	if err != nil {
+		return err
+	}
+	for range items {
+		im.created(kind)
 	}
 	return nil
 }

@@ -34,6 +34,9 @@ type importer struct {
 	restored map[int64]int64
 	// milestones maps source milestone numbers to target numbers.
 	milestones map[int64]int64
+	// missing is set by dry runs whose target does not exist yet: target
+	// reads come back empty and the report counts what would be created.
+	missing bool
 	// draftPRs lists pull requests opened as drafts (instead of ready for
 	// review) so code owners were not asked for reviews.
 	draftPRs []int64
@@ -69,6 +72,10 @@ func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.Ar
 	switch {
 	case im.dry && !exists:
 		im.warn("dry run: %s does not exist yet; a real restore creates it first", res)
+		im.missing = true
+		if target.Type == model.UnitRepo {
+			im.a = a.withAbsent(im.repoPath())
+		}
 	case im.dry:
 		if err := g.CheckWrite(res); err != nil {
 			im.warn("dry run: a real restore would be refused: %v", err)

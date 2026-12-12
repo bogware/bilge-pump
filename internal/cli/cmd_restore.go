@@ -361,10 +361,7 @@ func RenderRestoreResult(p *printer, res *engine.RestoreResult) {
 			p.Printf("%s %s\n", p.style(styleWarn, "warning:"), w)
 		}
 	}
-	steps := append([]string{}, res.ManualSteps...)
-	if res.Import != nil {
-		steps = append(steps, res.Import.ManualSteps...)
-	}
+	steps := res.ManualSteps // the engine already includes the import's steps
 	if len(steps) > 0 {
 		p.Println()
 		p.Heading("Manual follow-up steps:")

@@ -290,6 +290,11 @@ func (im *importer) putPlaceholderSecret(ctx context.Context, base, keyPath, nam
 		im.warn("secret %s (%s) already exists in the target; left unchanged", name, label)
 		return nil
 	}
+	if im.dry {
+		im.created(model.ArtifactSecrets)
+		im.rep.PlaceholderSecrets = append(im.rep.PlaceholderSecrets, label+": "+name)
+		return nil
+	}
 	var key struct {
 		KeyID string `json:"key_id"`
 		Key   string `json:"key"`

@@ -27,6 +27,25 @@ type api struct {
 	http *http.Client
 	ep   endpoints
 	clk  clock
+	// absent is a path prefix (e.g. "repos/owner/name") whose resources
+	// don't exist yet: dry runs against a target that a real restore would
+	// create read it as empty instead of asking the server.
+	absent string
+}
+
+// withAbsent returns a copy of a that treats GETs under prefix as not found.
+func (a *api) withAbsent(prefix string) *api {
+	c := *a
+	c.absent = strings.ToLower(prefix)
+	return &c
+}
+
+func (a *api) isAbsent(path string) bool {
+	if a.absent == "" {
+		return false
+	}
+	p := strings.ToLower(path)
+	return p == a.absent || strings.HasPrefix(p, a.absent+"/") || strings.HasPrefix(p, a.absent+"?")
 }
 
 func newAPI(ep endpoints, transport http.RoundTripper, ua string, clk clock) (*api, error) {
@@ -184,6 +203,9 @@ func (a *api) do(ctx context.Context, method, path string, body, out any, hdr ..
 }
 
 func (a *api) get(ctx context.Context, path string, out any) (*gh.Response, error) {
+	if a.isAbsent(path) {
+		return nil, &gh.ErrorResponse{Response: &http.Response{StatusCode: http.StatusNotFound, Request: &http.Request{Method: http.MethodGet}}, Message: "not created yet (dry run)"}
+	}
 	return a.do(ctx, http.MethodGet, path, nil, out)
 }
 
@@ -200,6 +222,9 @@ func (a *api) exists(ctx context.Context, path string, out any) (bool, error) {
 // wrapped responses ({"total_count":..,"secrets":[...]}); empty means the
 // response is a bare array.
 func (a *api) list(ctx context.Context, path, key string, fn func(json.RawMessage) error) error {
+	if a.isAbsent(path) {
+		return nil // nothing there yet
+	}
 	next := withQuery(path, "per_page", "100")
 	for page := 0; next != ""; page++ {
 		var raw json.RawMessage

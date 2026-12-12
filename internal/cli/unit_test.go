@@ -12,6 +12,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/engine"
+	"github.com/bogware/bilge-pump/internal/provider"
 )
 
 var update = flag.Bool("update", false, "regenerate golden files (schema/bilge.schema.json)")
@@ -268,4 +269,18 @@ func testConfigStruct() *config.Config {
 		Name:     "disabled",
 		Schedule: config.Schedule{Cron: "0 2 * * *", Enabled: config.Bool(false)},
 	}}}
+}
+
+// The engine merges the import's manual steps into the result; they are
+// printed once.
+func TestRenderRestoreManualStepsOnce(t *testing.T) {
+	var buf bytes.Buffer
+	step := "review the visibility of example-sandbox/widgets"
+	RenderRestoreResult(&printer{out: &buf}, &engine.RestoreResult{
+		Status: engine.StatusSuccess, ManualSteps: []string{step},
+		Import: &provider.ImportReport{ManualSteps: []string{step}},
+	})
+	if n := strings.Count(buf.String(), step); n != 1 {
+		t.Fatalf("manual step printed %d times:\n%s", n, buf.String())
+	}
 }
