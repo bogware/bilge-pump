@@ -36,6 +36,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,16 @@ type policy struct {
 	restore     bool
 	githubOwner map[string]bool
 	adoOrg      map[string]bool
+	// deny lists identifiers (project names, GUIDs) of existing resources:
+	// a write naming one in its path or query is refused even inside a
+	// sandbox organization.
+	deny map[string]bool
+	// adoMaxWorkItem is the highest work item ID that existed before the
+	// test: writes to (or links that point at) those are refused.
+	adoMaxWorkItem int
+	// userWrites allows creating repositories under the authenticated user
+	// and writing gists (off: the account is usually a backup source).
+	userWrites bool
 }
 
 func main() {
@@ -60,9 +71,17 @@ func main() {
 	var gh, ado listFlag
 	flag.Var(&gh, "github-owner", "GitHub org/user that may be written to in restore mode (repeatable)")
 	flag.Var(&ado, "ado-org", "Azure DevOps organization that may be written to in restore mode (repeatable)")
+	var deny listFlag
+	flag.Var(&deny, "deny", "identifier of an existing resource (project name, GUID) that no write may name (repeatable)")
+	maxWI := flag.Int("ado-max-work-item", 0, "highest pre-existing Azure DevOps work item ID; writes to or links at IDs up to it are refused")
+	userWrites := flag.Bool("allow-user-writes", false, "restore mode: allow creating repositories under the authenticated user and writing gists")
 	flag.Parse()
 
-	pol := &policy{restore: *mode == "restore", githubOwner: map[string]bool{}, adoOrg: map[string]bool{}}
+	pol := &policy{restore: *mode == "restore", githubOwner: map[string]bool{}, adoOrg: map[string]bool{},
+		deny: map[string]bool{}, adoMaxWorkItem: *maxWI, userWrites: *userWrites}
+	for _, d := range deny {
+		pol.deny[d] = true
+	}
 	if *mode != "readonly" && *mode != "restore" {
 		log.Fatalf("-mode must be readonly or restore")
 	}
@@ -206,8 +225,53 @@ func (p *proxy) handle(req *http.Request) *http.Response {
 
 var gitWrite = regexp.MustCompile(`(?i)/git-receive-pack$`)
 
-// allowed decides whether a request may pass.
+// readReasons are the decisions that let a request through as a read.
+var readReasons = map[string]bool{"read": true, "git fetch": true, "ado read-only POST": true, "graphql query": true,
+	"lfs download": true, "app token exchange": true, "device flow": true}
+
+var workItemRef = regexp.MustCompile(`(?i)/workitems/(\d+)`)
+
+// allowed decides whether a request may pass: the classifier, then for
+// writes the deny list and the pre-existing work item limit.
 func (p *proxy) allowed(req *http.Request) (bool, string, error) {
+	ok, why, err := p.classify(req)
+	if err != nil || !ok || readReasons[why] {
+		return ok, why, err
+	}
+	for _, s := range strings.Split(strings.ToLower(req.URL.Path), "/") {
+		if p.pol.deny[s] {
+			return false, why + ": names protected " + s, nil
+		}
+	}
+	for _, vs := range req.URL.Query() {
+		for _, v := range vs {
+			if p.pol.deny[strings.ToLower(v)] {
+				return false, why + ": names protected " + v, nil
+			}
+		}
+	}
+	if p.pol.adoMaxWorkItem > 0 {
+		texts := []string{req.URL.Path}
+		if strings.Contains(req.Header.Get("Content-Type"), "json") {
+			body, err := peek(req)
+			if err != nil {
+				return false, "", err
+			}
+			texts = append(texts, string(body))
+		}
+		for _, t := range texts {
+			for _, m := range workItemRef.FindAllStringSubmatch(t, -1) {
+				if id, _ := strconv.Atoi(m[1]); id > 0 && id <= p.pol.adoMaxWorkItem {
+					return false, why + ": touches pre-existing work item " + m[1], nil
+				}
+			}
+		}
+	}
+	return ok, why, nil
+}
+
+// classify applies the host and owner rules.
+func (p *proxy) classify(req *http.Request) (bool, string, error) {
 	host := strings.ToLower(req.URL.Hostname())
 	path := req.URL.Path
 	segs := strings.Split(strings.Trim(path, "/"), "/")
@@ -261,9 +325,9 @@ func (p *proxy) allowed(req *http.Request) (bool, string, error) {
 		case seg(0) == "repos" || seg(0) == "orgs" || seg(0) == "users":
 			return p.githubOwner(seg(1), "github "+seg(0))
 		case seg(0) == "user" && seg(1) == "repos" && req.Method == http.MethodPost:
-			return p.restoreOnly("create repo under the authenticated user")
+			return p.userWrite("create repo under the authenticated user")
 		case seg(0) == "gists":
-			return p.restoreOnly("gist write")
+			return p.userWrite("gist write")
 		case seg(0) == "app" && seg(1) == "installations":
 			return true, "app token exchange", nil
 		}
@@ -286,6 +350,13 @@ func (p *proxy) allowed(req *http.Request) (bool, string, error) {
 		return p.adoOrgAllowed(strings.TrimSuffix(host, ".visualstudio.com"), "ado write (legacy host)")
 	}
 	return false, "write to unknown host", nil
+}
+
+func (p *proxy) userWrite(what string) (bool, string, error) {
+	if !p.pol.userWrites {
+		return false, what + " (user writes not allowed)", nil
+	}
+	return p.restoreOnly(what)
 }
 
 func (p *proxy) restoreOnly(what string) (bool, string, error) {
@@ -327,7 +398,7 @@ func (p *proxy) ownerAllowed(host string, segs []string, what string) (bool, str
 	switch {
 	case host == "github.com" || host == "gist.github.com":
 		if host == "gist.github.com" {
-			return true, what + " to a gist (restore mode)", nil
+			return p.userWrite(what + " to a gist")
 		}
 		return p.githubOwner(first, what)
 	case host == "dev.azure.com":

@@ -8,7 +8,8 @@ import (
 
 func TestPolicy(t *testing.T) {
 	ro := &proxy{pol: &policy{githubOwner: map[string]bool{}, adoOrg: map[string]bool{}}}
-	rw := &proxy{pol: &policy{restore: true, githubOwner: map[string]bool{"example-sandbox": true}, adoOrg: map[string]bool{"fabrikam-sandbox": true}}}
+	rw := &proxy{pol: &policy{restore: true, githubOwner: map[string]bool{"example-sandbox": true}, adoOrg: map[string]bool{"fabrikam-sandbox": true},
+		deny: map[string]bool{"legacy": true, "0f1e2d3c-0000-4000-8000-000000000001": true}, adoMaxWorkItem: 3}}
 	cases := []struct {
 		p           *proxy
 		method, url string
@@ -40,9 +41,33 @@ func TestPolicy(t *testing.T) {
 		{rw, "POST", "https://dev.azure.com/contoso/proj/_git/repo/git-receive-pack", "", false},
 		{rw, "PATCH", "https://contoso.visualstudio.com/proj/_apis/wit/workitems/1", "{}", false},
 		{rw, "PUT", "https://example.com/anything", "{}", false},
+		// Existing resources inside the sandbox organization stay read-only.
+		{rw, "POST", "https://dev.azure.com/fabrikam-sandbox/Restore-Test/_apis/wit/workitems/$Task", "{}", true},
+		{rw, "POST", "https://dev.azure.com/fabrikam-sandbox/Legacy/_apis/wit/workitems/$Task", "{}", false},
+		{rw, "GET", "https://dev.azure.com/fabrikam-sandbox/Legacy/_apis/wit/workitems/1", "", true},
+		{rw, "PATCH", "https://dev.azure.com/fabrikam-sandbox/_apis/git/repositories/0F1E2D3C-0000-4000-8000-000000000001", "{}", false},
+		{rw, "POST", "https://dev.azure.com/fabrikam-sandbox/_apis/policy/configurations?repositoryId=0f1e2d3c-0000-4000-8000-000000000001", "{}", false},
+		{rw, "PATCH", "https://dev.azure.com/fabrikam-sandbox/_apis/wit/workitems/2", "[]", false},
+		{rw, "PATCH", "https://dev.azure.com/fabrikam-sandbox/_apis/wit/workitems/7", "[]", true},
+		{rw, "POST", "https://dev.azure.com/fabrikam-sandbox/Restore-Test/_git/Legacy/git-receive-pack", "", false},
+		// The authenticated user's account is a source: no repos or gists.
+		{rw, "POST", "https://api.github.com/user/repos", "{}", false},
+		{rw, "POST", "https://api.github.com/gists", "{}", false},
 	}
+	// A link pointing at a pre-existing work item adds the reverse link to it.
+	link := `[{"op":"add","path":"/relations/-","value":{"rel":"System.LinkTypes.Related","url":"https://dev.azure.com/fabrikam-sandbox/_apis/wit/workItems/3"}}]`
+	cases = append(cases, struct {
+		p      *proxy
+		method string
+		url    string
+		body   string
+		want   bool
+	}{rw, "PATCH", "https://dev.azure.com/fabrikam-sandbox/_apis/wit/workitems/9", link, false})
 	for _, c := range cases {
 		req, _ := http.NewRequest(c.method, c.url, strings.NewReader(c.body))
+		if strings.HasPrefix(c.body, "[") || strings.HasPrefix(c.body, "{") {
+			req.Header.Set("Content-Type", "application/json-patch+json")
+		}
 		got, reason, err := c.p.allowed(req)
 		if err != nil {
 			got = false
