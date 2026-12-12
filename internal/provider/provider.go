@@ -246,3 +246,11 @@ const (
 type CommitLinkDisabler interface {
 	DisablesCommitLinks() bool
 }
+
+// DefaultBranchSetter is implemented by providers that can point a restored
+// repository's default branch at ref (a full ref name such as
+// "refs/heads/main") after its history is pushed. Without it, or if it
+// fails, the restore reports a manual step.
+type DefaultBranchSetter interface {
+	SetDefaultBranch(ctx context.Context, target model.Unit, ref string) error
+}

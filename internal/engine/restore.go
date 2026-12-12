@@ -271,7 +271,15 @@ func (e *Engine) restoreGit(ctx context.Context, req RestoreRequest, ws string, 
 			return err
 		}
 	}
-	return e.pushWorkspace(ctx, req, ws, m, kinds, t.URL, "", creds, res)
+	if err := e.pushWorkspace(ctx, req, ws, m, kinds, t.URL, "", creds, res); err != nil {
+		return err
+	}
+	// A push cannot set a remote's default branch; servers usually pick
+	// main, master or the first branch pushed.
+	if branch := pushedHead(m, kinds); branch != "" && branch != "main" && branch != "master" && !req.DryRun {
+		res.ManualSteps = append(res.ManualSteps, fmt.Sprintf("Set the default branch of the restored repository to %s.", branch))
+	}
+	return nil
 }
 
 // claimGitTarget makes sure a plain git remote may receive a restore (see
@@ -345,10 +353,6 @@ func (e *Engine) pushWorkspace(ctx context.Context, req RestoreRequest, ws strin
 		}
 		return fmt.Errorf("pushing git data: %w", err)
 	}
-	if m.HeadRef != "" {
-		res.ManualSteps = appendIf(res.ManualSteps, !strings.HasSuffix(m.HeadRef, "/main") && !strings.HasSuffix(m.HeadRef, "/master"),
-			fmt.Sprintf("set the default branch of the restored repository to %s", strings.TrimPrefix(m.HeadRef, "refs/heads/")))
-	}
 	lfsDir := filepath.Join(ws, model.WorkspaceLFSDir)
 	if _, err := os.Stat(lfsDir); err == nil && kinds.Has(model.ArtifactLFS) {
 		if !e.git.Capabilities().LFS {
@@ -375,13 +379,6 @@ func (e *Engine) pushWorkspace(ctx context.Context, req RestoreRequest, ws strin
 		}
 	}
 	return nil
-}
-
-func appendIf(s []string, cond bool, v string) []string {
-	if cond {
-		return append(s, v)
-	}
-	return s
 }
 
 func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws string, m *model.UnitManifest, kinds model.ArtifactSet, res *RestoreResult) error {
@@ -469,6 +466,15 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 					return fmt.Errorf("%w\nThe target repository %s/%s exists now; once the problem is fixed, re-run the restore with --allow-existing to continue into it", err, t.Owner, name)
 				}
 				return err
+			}
+			if branch := pushedHead(m, kinds); branch != "" && !req.DryRun {
+				if ds, ok := p.(provider.DefaultBranchSetter); ok {
+					if err := ds.SetDefaultBranch(ctx, target, m.HeadRef); err != nil {
+						res.ManualSteps = append(res.ManualSteps, fmt.Sprintf("Set the default branch of %s/%s to %s (setting it automatically failed: %v).", t.Owner, name, branch, redact.Error(err)))
+					}
+				} else {
+					res.ManualSteps = append(res.ManualSteps, fmt.Sprintf("Make sure the default branch of %s/%s is %s.", t.Owner, name, branch))
+				}
 			}
 		} else if !req.DryRun {
 			return errors.New("provider did not return clone URLs for the target repository")
@@ -658,6 +664,19 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 	}
 	return fmt.Errorf("%w: %s. Restore to a different server, or pass --allow-commit-references (allowCommitReferences) "+
 		"if those issues may receive the events", ErrCommitReferences, msg)
+}
+
+// pushedHead returns the branch the source's HEAD pointed at, when the
+// restore pushes it.
+func pushedHead(m *model.UnitManifest, kinds model.ArtifactSet) string {
+	branch, ok := strings.CutPrefix(m.HeadRef, "refs/heads/")
+	if !ok || !kinds.Has(model.ArtifactGit) {
+		return ""
+	}
+	if _, pushed := m.Refs[m.HeadRef]; !pushed {
+		return ""
+	}
+	return branch
 }
 
 // lateCommitCheck reports whether restored commit messages must still be

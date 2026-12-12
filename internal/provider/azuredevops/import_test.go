@@ -337,3 +337,27 @@ func TestImportReleaseDefinitionRemapsQueues(t *testing.T) {
 		t.Errorf("fallback not reported: %q", rep.ManualSteps)
 	}
 }
+
+func TestSetDefaultBranch(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	f.json("GET", "/contoso/Fabrikam/_apis/git/repositories/r-1", map[string]any{"id": "r-1", "name": "widgets", "defaultBranch": "refs/heads/master", "project": map[string]any{"id": "p-fab"}})
+	f.json("PATCH", "/contoso/Fabrikam/_apis/git/repositories/r-1", map[string]any{"id": "r-1"})
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	ctx, _ := ownedProjectCtx(t, p, "contoso", "Fabrikam", "p-fab")
+	repo := func(kind string) model.Unit {
+		return model.Unit{Type: model.UnitRepo, Owner: "contoso/Fabrikam", Name: "widgets", Repo: &model.RepoInfo{Extra: map[string]string{extraRepoID: "r-1", extraKind: kind}}}
+	}
+	if err := p.SetDefaultBranch(ctx, repo(kindWiki), "refs/heads/main"); err != nil || len(f.writes()) != 0 {
+		t.Fatalf("wiki: err %v, writes %v", err, f.writes())
+	}
+	if err := p.SetDefaultBranch(ctx, repo(kindRepo), "refs/heads/main"); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.requests("PATCH", "/contoso/Fabrikam/_apis/git/repositories/r-1"); len(w) != 1 || !strings.Contains(w[0].Body, `"defaultBranch":"refs/heads/main"`) {
+		t.Fatalf("patches = %+v", w)
+	}
+	if err := p.SetDefaultBranch(ctx, repo(kindRepo), "refs/heads/master"); err != nil || len(f.writes()) != 1 {
+		t.Fatalf("unchanged branch: err %v, writes %v", err, f.writes())
+	}
+}
