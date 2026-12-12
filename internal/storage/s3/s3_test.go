@@ -2,6 +2,7 @@ package s3
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/aws/smithy-go"
@@ -48,6 +49,34 @@ func TestMapErr(t *testing.T) {
 	}
 	if !isAccessDenied(&smithy.GenericAPIError{Code: "AccessDenied"}) {
 		t.Error("AccessDenied not detected")
+	}
+}
+
+// TestIsLockDenied covers the Object Lock refusals of AWS (AccessDenied) and
+// MinIO (400 InvalidRequest "Object is WORM protected ..."), which the
+// MinIO integration suite returns for a raw delete of a locked version.
+func TestIsLockDenied(t *testing.T) {
+	for _, e := range []*smithy.GenericAPIError{
+		{Code: "AccessDenied", Message: "Access Denied because object protected by object lock."},
+		{Code: "InvalidRequest", Message: "Object is WORM protected and cannot be overwritten"},
+		{Code: "ObjectLocked", Message: "x"},
+	} {
+		if !isLockDenied(e) {
+			t.Errorf("isLockDenied(%s: %s) = false", e.Code, e.Message)
+		}
+		if !isLockDenied(fmt.Errorf("wrapped: %w", e)) {
+			t.Errorf("isLockDenied(wrapped %s) = false", e.Code)
+		}
+	}
+	for _, e := range []error{
+		&smithy.GenericAPIError{Code: "InvalidRequest", Message: "Missing required header for this request: Content-Md5"},
+		&smithy.GenericAPIError{Code: "SlowDown"},
+		errors.New("AccessDenied"),
+		nil,
+	} {
+		if isLockDenied(e) {
+			t.Errorf("isLockDenied(%v) = true", e)
+		}
 	}
 }
 

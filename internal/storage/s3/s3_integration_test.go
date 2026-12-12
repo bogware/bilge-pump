@@ -185,8 +185,8 @@ func TestIntegrationLockIsEnforced(t *testing.T) {
 	if err == nil {
 		t.Fatal("service accepted deleting a locked version")
 	}
-	if !isAccessDenied(err) {
-		t.Fatalf("want AccessDenied from the service, got %v", err)
+	if !isLockDenied(err) {
+		t.Fatalf("want an Object Lock denial from the service, got %v", err)
 	}
 	time.Sleep(time.Until(until) + 1500*time.Millisecond)
 	if err := b.Delete(ctx, key); err != nil {

@@ -51,7 +51,9 @@ LABEL org.opencontainers.image.title="bilge" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${DATE}"
 
-RUN apk add --no-cache git git-lfs openssh-client ca-certificates tzdata \
+# apk upgrade picks up security fixes published after the base image was built.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache git git-lfs openssh-client ca-certificates tzdata \
  && git lfs install --system --skip-repo \
  && addgroup -g 65532 -S bilge \
  && adduser -u 65532 -S -G bilge -h /home/bilge -s /sbin/nologin bilge \

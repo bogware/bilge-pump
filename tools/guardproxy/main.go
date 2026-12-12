@@ -193,6 +193,14 @@ func (p *proxy) handle(req *http.Request) *http.Response {
 	}
 	l.Decision, l.Status = "allow", resp.StatusCode
 	p.record(l)
+	// The client speaks HTTP/1.1 to us whatever upstream used (often
+	// HTTP/2); relay the response as HTTP/1.1.
+	resp.Proto, resp.ProtoMajor, resp.ProtoMinor = "HTTP/1.1", 1, 1
+	if resp.ContentLength < 0 && req.Method != http.MethodHead {
+		// Unknown length: frame the body with chunked encoding so the
+		// kept-alive client connection knows where it ends.
+		resp.TransferEncoding = []string{"chunked"}
+	}
 	return resp
 }
 

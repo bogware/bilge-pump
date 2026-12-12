@@ -8,6 +8,14 @@ bin/
 dist/
 coverage/
 site/
+# Local caches and runtime state (Go/lint caches, backups, keys); see .gitignore.
+.cache/
+.bilge/
+tmp/
+*.exe
+*.test
+*.out
+*.prof
 docs/
 examples/
 deploy/helm/

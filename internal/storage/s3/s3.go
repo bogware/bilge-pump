@@ -262,6 +262,28 @@ func isAccessDenied(err error) bool {
 	return false
 }
 
+// isLockDenied reports whether the service refused an operation because of
+// Object Lock retention or a legal hold. AWS answers AccessDenied; MinIO and
+// some other S3-compatible stores answer 400 InvalidRequest ("Object is WORM
+// protected and cannot be overwritten") or ObjectLocked instead.
+func isLockDenied(err error) bool {
+	if isAccessDenied(err) {
+		return true
+	}
+	var ae smithy.APIError
+	if !errors.As(err, &ae) {
+		return false
+	}
+	switch ae.ErrorCode() {
+	case "ObjectLocked":
+		return true
+	case "InvalidRequest":
+		msg := strings.ToLower(ae.ErrorMessage())
+		return strings.Contains(msg, "worm protected") || strings.Contains(msg, "object is locked")
+	}
+	return false
+}
+
 func toLockMode(m storage.RetentionMode) (tmtypes.ObjectLockMode, types.ObjectLockRetentionMode) {
 	switch m {
 	case storage.RetentionCompliance:
@@ -518,7 +540,7 @@ func (b *Backend) Delete(ctx context.Context, key string) error {
 	for _, v := range vs {
 		_, err := b.client.DeleteObject(ctx, &awss3.DeleteObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(full), VersionId: aws.String(v.id)})
 		if err != nil {
-			if isAccessDenied(err) && b.lockEnabled {
+			if isLockDenied(err) && b.lockEnabled {
 				return objkey.Wrap(kind, "delete", key, objkey.Mark(storage.ErrImmutable, err))
 			}
 			if !errors.Is(mapErr(err), storage.ErrNotFound) {
@@ -546,7 +568,7 @@ func (b *Backend) SetRetention(ctx context.Context, key string, mode storage.Ret
 		Retention: &types.ObjectLockRetention{Mode: m, RetainUntilDate: &u},
 	})
 	if err != nil {
-		if isAccessDenied(err) {
+		if isLockDenied(err) {
 			return objkey.Wrap(kind, "set retention", key, objkey.Mark(storage.ErrImmutable, err))
 		}
 		return objkey.Wrap(kind, "set retention", key, mapErr(err))

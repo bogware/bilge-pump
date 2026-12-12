@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -583,8 +584,21 @@ func TestPushRefSpecs(t *testing.T) {
 }
 
 func TestShellQuote(t *testing.T) {
-	if got := shellQuote(`C:\Users\o'k\key`); got != `'C:/Users/o'\''k/key'` {
-		t.Fatalf("got %s", got)
+	cases := map[string]string{
+		`/home/o'k/.ssh/id_ed25519`: `'/home/o'\''k/.ssh/id_ed25519'`,
+		`/tmp/a b/$HOME/key`:        `'/tmp/a b/$HOME/key'`,
+	}
+	// A backslash is a path separator only on Windows; elsewhere it is an
+	// ordinary file name character and must survive quoting unchanged.
+	if runtime.GOOS == "windows" {
+		cases[`C:\Users\o'k\key`] = `'C:/Users/o'\''k/key'`
+	} else {
+		cases[`/srv/keys/o'k\key`] = `'/srv/keys/o'\''k\key'`
+	}
+	for in, want := range cases {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
+		}
 	}
 }
 

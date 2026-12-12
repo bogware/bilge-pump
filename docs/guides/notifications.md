@@ -40,7 +40,11 @@ policies:
     notifications: [ops-slack, oncall]
 ```
 
-!!! note "Quote the `on` key in YAML"
+!!! note "`events:` and the older `on:` key"
+    Notifiers list their events under `events:`. The older spelling `on:` is
+    still accepted as an alias, quoted or not (a bare `on:` is read as a
+    boolean by YAML 1.1 parsers; bilge handles that case). Use only one of the
+    two keys on a notifier; setting both is a configuration error.
 
 ## Events
 
