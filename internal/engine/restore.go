@@ -388,13 +388,20 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 	var target model.Unit
 	switch m.Unit.Type {
 	case model.UnitOrg:
-		target = model.Unit{Type: model.UnitOrg, Provider: p.Kind(), Source: t.Source, Owner: t.Owner}
+		owner := t.Owner
+		pe, projects := p.(projectEnsurer)
+		if projects && strings.Contains(m.Unit.Owner, "/") && !strings.Contains(owner, "/") && t.Name != "" {
+			// A project-level unit (Azure DevOps) restores into ORG/PROJECT:
+			// provider:SOURCE/ORG/PROJECT gives the project as the name.
+			owner += "/" + t.Name
+		}
+		target = model.Unit{Type: model.UnitOrg, Provider: p.Kind(), Source: t.Source, Owner: owner}
 		// Providers whose org-level units live in projects (Azure DevOps)
 		// create the target project, so project-level artifacts land in a
 		// project bilge owns.
-		if pe, ok := p.(projectEnsurer); ok && !req.DryRun {
-			e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: "preparing project " + t.Owner, Fields: map[string]any{"phase": "ensure-project"}})
-			if target, err = pe.EnsureProject(ctx, t.Owner, t.Create, m); err != nil {
+		if projects && !req.DryRun {
+			e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: "preparing project " + owner, Fields: map[string]any{"phase": "ensure-project"}})
+			if target, err = pe.EnsureProject(ctx, owner, t.Create, m); err != nil {
 				return fmt.Errorf("preparing target project: %w", err)
 			}
 		}

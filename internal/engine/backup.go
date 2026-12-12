@@ -648,6 +648,9 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 	for i := range m.Warnings {
 		m.Warnings[i] = redact.String(m.Warnings[i])
 	}
+	for _, n := range ww.UnavailableNotes() {
+		m.Unavailable = append(m.Unavailable, redact.String(n))
+	}
 	if err := model.WriteManifest(ws, m); err != nil {
 		return nil, fmt.Errorf("writing manifest: %w", err)
 	}

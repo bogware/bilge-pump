@@ -153,6 +153,10 @@ type MetadataWriter interface {
 	Skip(kind model.ArtifactKind, reason string)
 	// Warn records a non-fatal problem.
 	Warn(format string, args ...any)
+	// Unavailable records a part that was not captured because the feature
+	// is disabled or not offered (plan, server version, owner type): there
+	// is nothing to lose, so it is a note, not a warning.
+	Unavailable(what, reason string)
 }
 
 // RecordWriter writes JSON records one per line.

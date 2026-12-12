@@ -141,3 +141,4 @@ func (discardWriter) Attachment(_ model.ArtifactKind, name string, r io.Reader) 
 }
 func (discardWriter) Skip(model.ArtifactKind, string) {}
 func (discardWriter) Warn(string, ...any)             {}
+func (discardWriter) Unavailable(string, string)      {}

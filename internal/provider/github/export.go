@@ -102,10 +102,20 @@ func (x *exporter) optional(ctx context.Context, what string, fn func() error) e
 		return ctx.Err()
 	}
 	if skippable(err) {
-		x.w.Warn("%s not captured: %s", what, skipReason(err))
+		x.notCaptured(what, err)
 		return nil
 	}
 	return fmt.Errorf("%s: %w", what, err)
+}
+
+// notCaptured records a part that could not be read: a note when the
+// feature is disabled or not offered, otherwise a warning.
+func (x *exporter) notCaptured(what string, err error) {
+	if featureUnavailable(err) {
+		x.w.Unavailable(what, skipReason(err))
+		return
+	}
+	x.w.Warn("%s not captured: %s", what, skipReason(err))
 }
 
 // stream copies a list endpoint into a JSONL stream. transform may modify
@@ -249,8 +259,10 @@ func (x *exporter) repoSettings(ctx context.Context) error {
 	if err := fetch("autolinks", x.repoPath("autolinks"), ""); err != nil {
 		return err
 	}
-	if err := fetch("custom_properties", x.repoPath("properties", "values"), ""); err != nil {
-		return err
+	if str(o, "owner", "type") == "Organization" { // custom properties exist for organization repositories only
+		if err := fetch("custom_properties", x.repoPath("properties", "values"), ""); err != nil {
+			return err
+		}
 	}
 	if str(o, "has_pages") == "true" {
 		if err := fetch("pages", x.repoPath("pages"), ""); err != nil {
@@ -270,7 +282,7 @@ func (x *exporter) repoSettings(ctx context.Context) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	default:
-		x.w.Warn("vulnerability alert setting not captured: %s", skipReason(err))
+		x.notCaptured("vulnerability alert setting", err)
 	}
 	return x.w.Document(model.ArtifactSettings, "repository_settings", extra)
 }
@@ -505,7 +517,7 @@ func (x *exporter) repoBranchPolicies(ctx context.Context) error {
 		var pr json.RawMessage
 		if _, err := x.a.get(ctx, x.repoPath("branches", name, "protection"), &pr); err != nil {
 			if skippable(err) {
-				x.w.Warn("protection of branch %q not captured: %s", name, skipReason(err))
+				x.notCaptured(fmt.Sprintf("protection of branch %q", name), err)
 				return nil
 			}
 			return err
@@ -539,7 +551,7 @@ func (x *exporter) rulesets(ctx context.Context, base, listPath string) error {
 		var raw json.RawMessage
 		if _, err := x.a.get(ctx, base+"/"+str(r, "id"), &raw); err != nil {
 			if skippable(err) {
-				x.w.Warn("ruleset %q not captured: %s", str(r, "name"), skipReason(err))
+				x.notCaptured(fmt.Sprintf("ruleset %q", str(r, "name")), err)
 				continue
 			}
 			return err
@@ -664,7 +676,7 @@ func (x *exporter) repoSecrets(ctx context.Context) error {
 				return err
 			}
 			lastErr = err
-			x.w.Warn("%s secret names not captured: %s", scope, skipReason(err))
+			x.notCaptured(scope+" secret names", err)
 			continue
 		}
 		ok++
@@ -755,7 +767,7 @@ func (x *exporter) repoSecurity(ctx context.Context) error {
 				return err
 			}
 			lastErr = err
-			x.w.Warn("%s not captured: %s", strings.ReplaceAll(part.name, "_", " "), skipReason(err))
+			x.notCaptured(strings.ReplaceAll(part.name, "_", " "), err)
 			continue
 		}
 		ok++

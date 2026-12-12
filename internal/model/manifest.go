@@ -48,6 +48,10 @@ type UnitManifest struct {
 	Skipped []SkippedArtifact `json:"skipped,omitempty"`
 	// Warnings are non-fatal problems encountered during capture.
 	Warnings []string `json:"warnings,omitempty"`
+	// Unavailable lists parts not captured because the feature is disabled
+	// or not offered for the unit (e.g. code scanning not set up): nothing
+	// was lost, so they are not warnings.
+	Unavailable []string `json:"unavailable,omitempty"`
 
 	// GitObjectFormat is "sha1" or "sha256".
 	GitObjectFormat string `json:"gitObjectFormat,omitempty"`

@@ -130,20 +130,42 @@ func skippable(err error) bool {
 	return false
 }
 
-// skipReason renders a short, secret-free reason for Skip.
-func skipReason(err error) string {
-	st := statusOf(err)
-	msg := ""
+// apiMessage returns the server's message carried by err.
+func apiMessage(err error) string {
 	var ae *apiError
 	var er *gh.ErrorResponse
 	switch {
 	case errors.As(err, &ae):
-		msg = ae.Message
+		return ae.Message
 	case errors.As(err, &er):
-		msg = er.Message
-	default:
-		msg = err.Error()
+		return er.Message
 	}
+	return err.Error()
+}
+
+// featureUnavailable reports errors meaning the feature is disabled or not
+// offered (plan, server version, repository state) rather than a missing
+// permission: GitHub says so in the message.
+func featureUnavailable(err error) bool {
+	switch statusOf(err) {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusGone, http.StatusUnprocessableEntity, http.StatusNotImplemented:
+	default:
+		return false
+	}
+	m := strings.ToLower(apiMessage(err))
+	for _, s := range []string{"disabled", "not enabled", "must be enabled", "upgrade to github", "not available",
+		"no analysis found", "not protected", "not supported"} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// skipReason renders a short, secret-free reason for Skip.
+func skipReason(err error) string {
+	st := statusOf(err)
+	msg := apiMessage(err)
 	hint := ""
 	switch st {
 	case http.StatusNotFound:

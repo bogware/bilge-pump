@@ -199,7 +199,7 @@ func (x *exporter) orgSecrets(ctx context.Context) error {
 				return err
 			}
 			lastErr = err
-			x.w.Warn("organization %s secret names not captured: %s", scope, skipReason(err))
+			x.notCaptured("organization "+scope+" secret names", err)
 			continue
 		}
 		ok++

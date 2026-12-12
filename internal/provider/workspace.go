@@ -27,6 +27,7 @@ type WorkspaceWriter struct {
 	entries  map[string]*model.ArtifactEntry // by relative path
 	skipped  []model.SkippedArtifact
 	warnings []string
+	notes    []string
 }
 
 // NewWorkspaceWriter prepares metadata/ inside workspace, removing metadata
@@ -219,6 +220,20 @@ func (w *WorkspaceWriter) record(e model.ArtifactEntry) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.entries[e.Path] = &e
+}
+
+// Unavailable implements MetadataWriter.
+func (w *WorkspaceWriter) Unavailable(what, reason string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.notes = append(w.notes, what+": "+reason)
+}
+
+// UnavailableNotes returns the parts recorded as unavailable.
+func (w *WorkspaceWriter) UnavailableNotes() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.notes...)
 }
 
 // Result returns the captured artifact entries (sorted by path), skipped
