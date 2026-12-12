@@ -87,3 +87,17 @@ func TestGitRemoteRepo(t *testing.T) {
 		}
 	}
 }
+
+func TestPushRefusalHint(t *testing.T) {
+	for msg, want := range map[string]string{
+		"remote: error: GH007: Your push would publish a private email address.": "GitHub App",
+		"remote: error: GH013: Repository rule violations found":                 "push protection",
+		"remote: error: GH006: Protected branch update failed":                   "branch protection",
+		"error: failed to push some refs":                                        "",
+	} {
+		got := pushRefusalHint(errors.New(msg))
+		if (want == "") != (got == "") || !strings.Contains(got, want) {
+			t.Errorf("pushRefusalHint(%q) = %q, want mention of %q", msg, got, want)
+		}
+	}
+}

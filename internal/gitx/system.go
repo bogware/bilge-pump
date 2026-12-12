@@ -269,7 +269,7 @@ type CommandError struct {
 }
 
 func (e *CommandError) Error() string {
-	s := e.Stderr
+	s := compactStderr(e.Stderr)
 	if len(s) > 2000 {
 		s = "..." + s[len(s)-2000:]
 	}
@@ -1009,3 +1009,25 @@ func (s *System) Checkout(ctx context.Context, dir, dst, rev string) error {
 }
 
 var _ Engine = (*System)(nil)
+
+// compactStderr drops repeated lines (servers often repeat the same refusal
+// for every rejected commit) so the reason fits in an error message.
+func compactStderr(s string) string {
+	var out []string
+	count := map[string]int{}
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if count[line]++; count[line] == 1 {
+			out = append(out, line)
+		}
+	}
+	for i, line := range out {
+		if n := count[line]; n > 1 {
+			out[i] = fmt.Sprintf("%s (x%d)", line, n)
+		}
+	}
+	return strings.Join(out, "\n")
+}

@@ -715,3 +715,11 @@ func TestCommitMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactStderr(t *testing.T) {
+	in := "remote: error: GH007: blocked.        \nremote: see settings\nremote: error: GH007: blocked.\nremote: see settings\nerror: failed to push some refs\n"
+	want := "remote: error: GH007: blocked. (x2)\nremote: see settings (x2)\nerror: failed to push some refs"
+	if got := compactStderr(in); got != want {
+		t.Fatalf("compactStderr =\n%s\nwant\n%s", got, want)
+	}
+}

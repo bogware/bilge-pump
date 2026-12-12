@@ -331,6 +331,9 @@ func (e *Engine) pushWorkspace(ctx context.Context, req RestoreRequest, ws strin
 	}
 	e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: fmt.Sprintf("pushing %d refs", res.RefsPushed), Fields: map[string]any{"phase": "push"}})
 	if err := e.git.Push(ctx, repoDir, url, pushOptions(creds, req.Target.IncludePullRefs, req.Target.Force)); err != nil {
+		if hint := pushRefusalHint(err); hint != "" {
+			return fmt.Errorf("pushing git data: %w\n%s", err, hint)
+		}
 		return fmt.Errorf("pushing git data: %w", err)
 	}
 	if m.HeadRef != "" {
@@ -427,6 +430,9 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 				return err
 			}
 			if err := e.pushWorkspace(ctx, req, ws, m, kinds, target.Repo.CloneURL, target.Repo.WikiURL, creds, res); err != nil {
+				if !req.DryRun && !t.AllowExisting {
+					return fmt.Errorf("%w\nThe target repository %s/%s exists now; once the problem is fixed, re-run the restore with --allow-existing to continue into it", err, t.Owner, name)
+				}
 				return err
 			}
 		} else if !req.DryRun {
@@ -641,4 +647,25 @@ func gitRemoteRepo(raw string) (host, owner, name string, ok bool) {
 func isDir(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.IsDir()
+}
+
+// pushRefusalHint explains server-side refusals of a restore push that
+// bilge cannot work around, since the restored history must not change.
+func pushRefusalHint(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "GH007"):
+		return "hint: GitHub refused the push because the pushing account blocks pushes that expose its private email address, " +
+			"and restored commits were authored with it. Restore with a token of another account or a GitHub App, or turn off " +
+			"\"Block command line pushes that expose my email\" for the account while the restore runs."
+	case strings.Contains(msg, "GH013"):
+		return "hint: a repository rule or secret scanning push protection on the target refused the push (the message above names " +
+			"the rule or the secrets found). Restore into a repository the rule does not cover, or allow the push as the message describes."
+	case strings.Contains(msg, "GH006"):
+		return "hint: branch protection on the target refused the push. Restore into a repository without branch protection; " +
+			"bilge restores branch protection itself after pushing."
+	case strings.Contains(msg, "pre-receive hook declined"):
+		return "hint: a server-side pre-receive hook on the target refused the push; check the hook's message above."
+	}
+	return ""
 }
