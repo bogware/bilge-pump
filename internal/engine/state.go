@@ -99,7 +99,7 @@ func (e *Engine) provider(ctx context.Context, name string) (provider.Provider, 
 	if !ok {
 		return nil, fmt.Errorf("unknown source %q", name)
 	}
-	p, err := provider.New(ctx, *src, provider.Options{Secrets: e.secrets.Func(), UserAgent: version.UserAgent()})
+	p, err := provider.New(ctx, *src, provider.Options{Secrets: e.secrets.Func(), UserAgent: version.UserAgent(), Logger: e.log.With("source", name)})
 	if err != nil {
 		return nil, fmt.Errorf("source %s: %w", name, err)
 	}

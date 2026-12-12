@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"sync"
 
@@ -185,6 +186,9 @@ type Options struct {
 	Secrets func(ctx context.Context, ref config.SecretRef) (string, error)
 	// UserAgent for API requests.
 	UserAgent string
+	// Logger receives operational messages (long rate limit waits); nil
+	// discards them.
+	Logger *slog.Logger
 }
 
 // Factory constructs a provider from a source config.

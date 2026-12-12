@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -94,6 +95,8 @@ func TestSecondaryRateLimitRetry(t *testing.T) {
 	})
 	clk := newFakeClock()
 	p := newTestProvider(t, f, config.GitHubSource{Organizations: []string{"example-org"}}, clk)
+	var logs strings.Builder
+	p.rt.log = slog.New(slog.NewTextHandler(&logs, nil))
 	var me struct {
 		Login string `json:"login"`
 	}
@@ -106,6 +109,11 @@ func TestSecondaryRateLimitRetry(t *testing.T) {
 	s := clk.slept()
 	if len(s) != 2 || s[0] < 30*time.Second || s[1] != 7*time.Second {
 		t.Fatalf("unexpected sleeps %v", s)
+	}
+	// The long wait is reported (a waiting restore must not look hung);
+	// the short one is not.
+	if got := logs.String(); strings.Count(got, "rate limit reached") != 1 || !strings.Contains(got, "GET /api/v3/user") {
+		t.Errorf("log = %q", got)
 	}
 }
 

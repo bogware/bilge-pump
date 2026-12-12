@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -108,6 +109,10 @@ type retryTransport struct {
 	// (GitHub recommends at least one second to avoid secondary limits).
 	mutationGap time.Duration
 
+	// log reports long rate limit waits (nil: none), so a restore that is
+	// waiting does not look hung.
+	log *slog.Logger
+
 	mu           sync.Mutex
 	resetAt      time.Time // primary limit exhausted until
 	lastMutation time.Time
@@ -199,11 +204,18 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return resp, nil
 		}
 		drain(resp)
+		if !budget && wait >= longWait && t.log != nil {
+			t.log.Warn("GitHub rate limit reached; waiting before retrying", "wait", wait.Round(time.Second).String(),
+				"status", resp.StatusCode, "request", req.Method+" "+req.URL.Path)
+		}
 		if err := t.clock.Sleep(ctx, wait); err != nil {
 			return nil, err
 		}
 	}
 }
+
+// longWait is the rate limit wait worth reporting.
+const longWait = 30 * time.Second
 
 type cancelBody struct {
 	io.ReadCloser

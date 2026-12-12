@@ -29,6 +29,7 @@ type Provider struct {
 	ep   endpoints
 	auth *authenticator
 	clk  clock
+	rt   *retryTransport
 
 	// maxAttachmentBytes bounds individual attachment / asset downloads.
 	maxAttachmentBytes int64
@@ -65,6 +66,7 @@ func newProvider(ctx context.Context, src config.Source, opts provider.Options, 
 		return nil, err
 	}
 	rt := newRetryTransport(base, src.HTTP, clk)
+	rt.log = opts.Logger
 	if d.mutationGap != nil {
 		rt.mutationGap = *d.mutationGap
 	}
@@ -105,7 +107,7 @@ func newProvider(ctx context.Context, src config.Source, opts provider.Options, 
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
-	return &Provider{name: src.Name, cfg: cfg, ep: ep, auth: auth, clk: clk, maxAttachmentBytes: 2 << 30}, nil
+	return &Provider{name: src.Name, cfg: cfg, ep: ep, auth: auth, clk: clk, rt: rt, maxAttachmentBytes: 2 << 30}, nil
 }
 
 // Name implements provider.Provider.
