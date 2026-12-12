@@ -507,6 +507,7 @@ GitRemote configures the git-remote replica format.
 | `createWith` | `string` | CreateWith names a configured source used to create missing target repositories through the provider API. |
 | `targetOwner` | `string` | TargetOwner overrides the owner used with CreateWith. |
 | `includePullRefs` | `bool` | IncludePullRefs pushes refs/pull/* as refs/bilge/pull/* (default false). |
+| `allowCommitReferences` | `bool` | AllowCommitReferences pushes history whose commit messages reference issues in other repositories (GitHub) or work items (Azure Repos, where commit mention linking could not be turned off) on the replica's server. By default such a replica is refused: the server would add events or links to those items, typically in the source. |
 
 ### Policy
 

@@ -13,6 +13,9 @@ import (
 // the first branch pushed to an empty repository its default, which need
 // not be the source's.
 func (p *Provider) SetDefaultBranch(ctx context.Context, target model.Unit, ref string) error {
+	if target.Type == model.UnitGist {
+		return nil // gists have no default branch to choose
+	}
 	branch, ok := strings.CutPrefix(ref, "refs/heads/")
 	if !ok || target.Type != model.UnitRepo || target.Owner == "" || target.Name == "" {
 		return errors.New("not a branch of a repository")

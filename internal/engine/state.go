@@ -152,16 +152,17 @@ func (e *Engine) destination(ctx context.Context, name string) (*destination, er
 		}
 	}
 	f, err := format.Open(ctx, format.Options{
-		Destination: *cfg,
-		Storage:     d.storage,
-		Keyring:     d.keyring,
-		Git:         e.git,
-		CacheDir:    cacheDir,
-		TempDir:     e.cfg.Workspace.TempDir,
-		Logger:      e.log.With("destination", name),
-		Secrets:     e.secrets.Func(),
-		Hostname:    e.hostname,
-		ToolVersion: version.Version,
+		Destination:      *cfg,
+		Storage:          d.storage,
+		Keyring:          d.keyring,
+		Git:              e.git,
+		CacheDir:         cacheDir,
+		TempDir:          e.cfg.Workspace.TempDir,
+		Logger:           e.log.With("destination", name),
+		Secrets:          e.secrets.Func(),
+		CommitReferences: e.commitRefScanner,
+		Hostname:         e.hostname,
+		ToolVersion:      version.Version,
 	})
 	if err != nil {
 		if d.storage != nil {
@@ -193,27 +194,27 @@ func (e *Engine) destination(ctx context.Context, name string) (*destination, er
 }
 
 // ensureReplicaRepo creates git-remote replica repositories via a source.
-func (e *Engine) ensureReplicaRepo(ctx context.Context, dest config.Destination, unit model.Unit) error {
+func (e *Engine) ensureReplicaRepo(ctx context.Context, dest config.Destination, unit model.Unit) (bool, error) {
 	if dest.GitRemote == nil || dest.GitRemote.CreateWith == "" {
-		return nil
+		return false, nil
 	}
 	p, err := e.provider(ctx, dest.GitRemote.CreateWith)
 	if err != nil {
-		return err
+		return false, err
 	}
 	owner := dest.GitRemote.TargetOwner
 	if owner == "" {
 		// Never default to the source owner: the replica would resolve to
 		// the source repository itself.
-		return fmt.Errorf("destination %s: gitRemote.targetOwner is required with createWith", dest.Name)
+		return false, fmt.Errorf("destination %s: gitRemote.targetOwner is required with createWith", dest.Name)
 	}
 	// AllowExisting only matters for repositories bilge created on an
 	// earlier run; the write guard refuses anything else.
-	_, err = p.EnsureRepo(ctx, provider.RepoTarget{Owner: owner, Name: unit.Name, Create: true, AllowExisting: true, Visibility: "private"}, nil)
+	u, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: owner, Name: unit.Name, Create: true, AllowExisting: true, Visibility: "private"}, nil)
 	if err != nil {
-		return fmt.Errorf("creating replica repository %s/%s: %s", owner, unit.Name, redact.Error(err))
+		return false, fmt.Errorf("creating replica repository %s/%s: %s", owner, unit.Name, redact.Error(err))
 	}
-	return nil
+	return u.Repo != nil && u.Repo.Extra[provider.ExtraCommitLinksDisabled] == "true", nil
 }
 
 // workspaceDir returns the persistent workspace path of a unit.

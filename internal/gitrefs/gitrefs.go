@@ -83,7 +83,7 @@ func NeutralizeGitHub(host, owner, name, text string) string {
 // references in pushed commits.
 func GitHubHost(host string) bool {
 	host, _, _ = strings.Cut(strings.ToLower(host), ":")
-	return host == "github.com" || host == "www.github.com" || strings.HasSuffix(host, ".ghe.com")
+	return host == "github.com" || host == "www.github.com" || host == "ssh.github.com" || strings.HasSuffix(host, ".ghe.com")
 }
 
 // adoMentionRE matches the work item mentions Azure Repos acts on in commit

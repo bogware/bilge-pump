@@ -202,12 +202,27 @@ func (b *Builtin) CommitMessages(ctx context.Context, dir string, refPrefixes []
 			continue
 		}
 		h := plumbing.NewHash(r.Target)
-		if t, err := repo.TagObject(h); err == nil {
+		// Peel annotated tags, including tags of tags.
+		isCommit := true
+		for depth := 0; depth < 10; depth++ {
+			t, err := repo.TagObject(h)
+			if err != nil {
+				break // not a tag
+			}
+			if t.TargetType == plumbing.TagObject {
+				h = t.Target
+				continue
+			}
 			c, err := t.Commit()
 			if err != nil {
-				continue // tag of a tree or blob
+				isCommit = false // tag of a tree or blob
+				break
 			}
 			h = c.Hash
+			break
+		}
+		if !isCommit {
+			continue
 		}
 		stack = append(stack, h)
 	}

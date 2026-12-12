@@ -676,6 +676,15 @@ func TestCommitMessages(t *testing.T) {
 	sh(t, src, "update-ref", "refs/pull/1/head", "side")
 	blob := sh(t, src, "hash-object", "-w", "README.md")
 	sh(t, src, "tag", "blobtag", blob) // a tag of a blob must not break the walk
+	// A commit reachable only through a tag of a tag, and one whose message
+	// holds the old record separator.
+	sh(t, src, "checkout", "-q", "-b", "hidden")
+	sh(t, src, "commit", "-q", "--allow-empty", "-m", "Closes example-org/other#9 \x1e via nested tag")
+	sh(t, src, "tag", "-a", "inner", "-m", "inner")
+	sh(t, src, "tag", "-a", "outer", "inner", "-m", "outer")
+	sh(t, src, "tag", "-d", "inner")
+	sh(t, src, "checkout", "-q", "main")
+	sh(t, src, "branch", "-q", "-D", "hidden")
 	dst := filepath.Join(t.TempDir(), "repo.git")
 	if err := s.Mirror(ctx, fileURL(src), dst, MirrorOptions{}); err != nil {
 		t.Fatal(err)
@@ -696,7 +705,7 @@ func TestCommitMessages(t *testing.T) {
 			}
 		}
 		collect("refs/heads/", "refs/tags/")
-		want := []string{"update README.md", "Fixes example-org/other#3\n\nbody line", "on side"}
+		want := []string{"update README.md", "Fixes example-org/other#3\n\nbody line", "on side", "Closes example-org/other#9 \x1e via nested tag"}
 		for _, w := range want {
 			if got[w] != 1 {
 				t.Errorf("%s: message %q seen %d times; all: %v", e.Name(), w, got[w], got)
@@ -706,7 +715,7 @@ func TestCommitMessages(t *testing.T) {
 			t.Errorf("%s: got %d messages, want %d: %v", e.Name(), len(got), len(want), got)
 		}
 		collect("refs/tags/")
-		if len(got) != 2 || got["on side"] != 0 {
+		if len(got) != 3 || got["on side"] != 0 || got["Closes example-org/other#9 \x1e via nested tag"] != 1 {
 			t.Errorf("%s: tags only: %v", e.Name(), got)
 		}
 		stop := errors.New("stop")

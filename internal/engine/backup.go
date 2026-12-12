@@ -731,7 +731,7 @@ func (e *Engine) protectUnits(ctx context.Context, ds []discovered) error {
 	// does not make the rest of that organization off-limits.
 	rs := make([]guard.Resource, 0, len(ds))
 	for _, d := range ds {
-		rs = append(rs, guard.FromUnit(d.unit))
+		rs = append(rs, e.unitScopes(d.unit)...)
 	}
 	if err := g.Protect(true, rs...); err != nil {
 		return fmt.Errorf("recording backup sources in the write-guard ledger: %w", err)

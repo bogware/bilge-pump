@@ -438,6 +438,12 @@ type GitRemote struct {
 	TargetOwner string `json:"targetOwner,omitempty"`
 	// IncludePullRefs pushes refs/pull/* as refs/bilge/pull/* (default false).
 	IncludePullRefs bool `json:"includePullRefs,omitempty"`
+	// AllowCommitReferences pushes history whose commit messages reference
+	// issues in other repositories (GitHub) or work items (Azure Repos,
+	// where commit mention linking could not be turned off) on the
+	// replica's server. By default such a replica is refused: the server
+	// would add events or links to those items, typically in the source.
+	AllowCommitReferences bool `json:"allowCommitReferences,omitempty"`
 }
 
 // ----------------------------------------------------------------------------

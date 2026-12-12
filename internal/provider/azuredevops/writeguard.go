@@ -133,6 +133,11 @@ func (p *Provider) lookupRepo(ctx context.Context, org string, pr *project, name
 	if _, err := p.c.getJSON(ctx, u, &repo); err != nil {
 		return nil, err
 	}
+	// A repository ID may resolve under another project's URL: never
+	// attribute it to the project the request names.
+	if repo.Project.ID != "" && !strings.EqualFold(repo.Project.ID, pr.ID) {
+		return nil, fmt.Errorf("repository %s belongs to another project (%s), not %s", nameOrID, repo.Project.ID, pr.Name)
+	}
 	p.rememberRepo(pr.ID, repo)
 	return &repo, nil
 }

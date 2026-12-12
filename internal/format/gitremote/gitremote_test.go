@@ -29,13 +29,13 @@ func TestGitRemoteReplica(t *testing.T) {
 	targetRoot := t.TempDir()
 	tmpl := "file:///" + strings.TrimPrefix(filepath.ToSlash(targetRoot), "/") + "/{owner}/{name}.git"
 	created := 0
-	format.EnsureRepoHook = func(_ context.Context, _ config.Destination, u model.Unit) error {
+	format.EnsureRepoHook = func(_ context.Context, _ config.Destination, u model.Unit) (bool, error) {
 		p := filepath.Join(targetRoot, u.Owner, u.Name+".git")
 		if _, err := os.Stat(p); err == nil {
-			return nil
+			return false, nil
 		}
 		created++
-		return exec.Command("git", "init", "-q", "--bare", p).Run()
+		return false, exec.Command("git", "init", "-q", "--bare", p).Run()
 	}
 	defer func() { format.EnsureRepoHook = nil }()
 
@@ -201,5 +201,58 @@ func TestRepoNameFromURL(t *testing.T) {
 		if got := gitremote.RepoNameFromURL(in, "fallback"); got != want {
 			t.Errorf("RepoNameFromURL(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A replica on a server that acts on commit references is refused when the
+// history references items outside it, unless the destination allows it.
+func TestGitRemoteReplicaCommitReferences(t *testing.T) {
+	ctx := guard.WithGuard(context.Background(), guard.New(guard.Write, nil, "test"))
+	fx := formattest.NewFixture(t)
+	fx.Run("commit", "-q", "--allow-empty", "-m", "Fixes example-org/widgets#12")
+	targetRoot := t.TempDir()
+	tmpl := "file:///" + strings.TrimPrefix(filepath.ToSlash(targetRoot), "/") + "/replicas/{name}.git"
+	format.EnsureRepoHook = func(_ context.Context, _ config.Destination, u model.Unit) (bool, error) {
+		p := filepath.Join(targetRoot, u.Owner, u.Name+".git")
+		if _, err := os.Stat(p); err == nil {
+			return false, nil
+		}
+		return false, exec.Command("git", "init", "-q", "--bare", p).Run()
+	}
+	defer func() { format.EnsureRepoHook = nil }()
+
+	var scannedURL string
+	open := func(allow bool) format.Format {
+		opts := formattest.Options(t, gitremote.Kind, nil, nil, fx.Git)
+		opts.Destination.GitRemote = &config.GitRemote{URLTemplate: tmpl, CreateWith: "example-target", TargetOwner: "replicas", AllowCommitReferences: allow}
+		opts.CommitReferences = func(url string, _ bool) func(string) []string {
+			scannedURL = url
+			return func(msg string) []string {
+				if strings.Contains(msg, "example-org/widgets#12") {
+					return []string{"example-org/widgets#12"}
+				}
+				return nil
+			}
+		}
+		fm, err := format.Open(ctx, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fm
+	}
+	c := fx.Capture(nil, nil)
+	_, err := open(false).Write(ctx, fx.Request(c, time.Now()))
+	if !errors.Is(err, gitremote.ErrCommitReferences) || !strings.Contains(err.Error(), "example-org/widgets#12") {
+		t.Fatalf("err = %v", err)
+	}
+	if !strings.Contains(scannedURL, "/replicas/widgets.git") {
+		t.Errorf("scanned URL %q", scannedURL)
+	}
+	out, _ := exec.Command("git", "-C", filepath.Join(targetRoot, "replicas", "widgets.git"), "for-each-ref").Output()
+	if len(out) != 0 {
+		t.Fatalf("refs pushed despite the refusal:\n%s", out)
+	}
+	if _, err := open(true).Write(ctx, fx.Request(c, time.Now())); err != nil {
+		t.Fatalf("allowed: %v", err)
 	}
 }

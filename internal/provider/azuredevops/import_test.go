@@ -274,6 +274,8 @@ func TestCreditUser(t *testing.T) {
 	for _, c := range []struct{ unique, display, want string }{
 		{"octo-user@example.com", "Octo User", "Octo User"},
 		{"octo-user@example.com", "", "octo-user"},
+		{"guest_example.com#EXT#@contoso.onmicrosoft.com", "guest@example.com", "guest"},
+		{"", "plain@example.com", "plain"},
 		{"mapped@example.com", "Mapped User", "target-user@example.com"},
 		{`CONTOSO\octo`, "", `CONTOSO\octo`},
 	} {

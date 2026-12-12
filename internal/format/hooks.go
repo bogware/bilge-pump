@@ -11,4 +11,6 @@ import (
 // whose GitRemote.CreateWith names a provider source. The engine sets it at
 // startup (it owns provider construction); formats call it before pushing.
 // It must be idempotent: an existing repository is not an error.
-var EnsureRepoHook func(ctx context.Context, dest config.Destination, unit model.Unit) error
+// commitLinksOff reports that the repository no longer acts on work item
+// mentions in pushed commit messages (Azure Repos).
+var EnsureRepoHook func(ctx context.Context, dest config.Destination, unit model.Unit) (commitLinksOff bool, err error)

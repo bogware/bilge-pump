@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/gitx"
 	"github.com/bogware/bilge-pump/internal/guard"
@@ -201,6 +202,7 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 	}
 	gr := f.opts.Destination.GitRemote
 	url := TargetURL(gr.URLTemplate, u)
+	linksOff := false
 	if gr.CreateWith != "" {
 		if format.EnsureRepoHook == nil {
 			return model.SnapshotInfo{}, errors.New("gitRemote.createWith is set but repository creation is unavailable")
@@ -212,9 +214,11 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 		// Create the repository the URL template actually points at (the
 		// template may rename it, e.g. "{owner_path}-{name}").
 		target.Name = repoNameFromURL(url, u.Name)
-		if err := format.EnsureRepoHook(ctx, f.opts.Destination, target); err != nil {
+		off, err := format.EnsureRepoHook(ctx, f.opts.Destination, target)
+		if err != nil {
 			return model.SnapshotInfo{}, fmt.Errorf("ensuring target repository: %w", err)
 		}
+		linksOff = off
 	}
 	creds, err := f.credentials(ctx)
 	if err != nil {
@@ -232,6 +236,9 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 		return model.SnapshotInfo{}, err
 	}
 	prefixes, rename := pushPlan(refs, gr.IncludePullRefs)
+	if err := f.checkCommitReferences(ctx, repoDir, url, linksOff, gr); err != nil {
+		return model.SnapshotInfo{}, err
+	}
 	pushed := map[string]string{}
 	if len(prefixes) > 0 || len(rename) > 0 {
 		opts := gitx.PushOptions{Credentials: creds, RefPrefixes: prefixes, Rename: rename, Prune: true, Force: true}
@@ -518,4 +525,50 @@ func repoNameFromURL(raw, fallback string) string {
 		return fallback
 	}
 	return p
+}
+
+// ErrCommitReferences reports replicated history whose commit messages the
+// replica's server would resolve to items outside the replica.
+var ErrCommitReferences = errors.New("replicated history references issues or work items outside the replica")
+
+// checkCommitReferences refuses to push history whose commit messages the
+// replica's server would act on ("fixes example-org/widgets#12" adds events
+// to, and can close, an issue that is typically in the source), unless the
+// destination allows it.
+func (f *Format) checkCommitReferences(ctx context.Context, repoDir, url string, linksOff bool, gr *config.GitRemote) error {
+	if gr.AllowCommitReferences || f.opts.CommitReferences == nil {
+		return nil
+	}
+	scan := f.opts.CommitReferences(url, linksOff)
+	if scan == nil {
+		return nil
+	}
+	prefixes := []string{"refs/heads/", "refs/tags/", "refs/notes/"}
+	if gr.IncludePullRefs {
+		prefixes = append(prefixes, "refs/pull/")
+	}
+	seen := map[string]bool{}
+	var refs []string
+	err := f.git.CommitMessages(ctx, repoDir, prefixes, func(_, msg string) error {
+		for _, r := range scan(msg) {
+			if k := strings.ToLower(r); !seen[k] {
+				seen[k] = true
+				refs = append(refs, r)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("checking commit messages: %w", err)
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	sample := strings.Join(refs[:min(len(refs), 5)], ", ")
+	if len(refs) > 5 {
+		sample += ", ..."
+	}
+	return fmt.Errorf("replica %s: %w (%s): pushing would link or add events to them, and closing keywords such as \"fixes\" could close them. "+
+		"Replicate to a different server, or set gitRemote.allowCommitReferences on destination %s if they may receive the events",
+		guard.RedactURL(url), ErrCommitReferences, sample, f.opts.Destination.Name)
 }

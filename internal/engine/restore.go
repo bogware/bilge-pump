@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/bogware/bilge-pump/internal/gitrefs"
 	"github.com/bogware/bilge-pump/internal/gitx"
 	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
@@ -251,19 +250,10 @@ func (e *Engine) restoreGit(ctx context.Context, req RestoreRequest, ws string, 
 		return err
 	}
 	res.TargetURL = redact.URL(t.URL)
-	if host, owner, name, ok := gitRemoteRepo(t.URL); ok {
-		var scan func(string) []string
-		switch {
-		case gitrefs.GitHubHost(host):
-			scan = func(msg string) []string { return gitrefs.GitHub(host, owner, name, msg) }
-		case gitrefs.AzureDevOpsHost(host):
-			// A plain git push cannot turn commit mention linking off.
-			scan = gitrefs.AzureDevOps
-		}
-		if scan != nil {
-			if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, "", res); err != nil {
-				return err
-			}
+	// A plain git push cannot turn Azure Repos commit mention linking off.
+	if scan := e.commitRefScanner(t.URL, false); scan != nil {
+		if err := e.checkCommitReferences(ctx, req, ws, m, kinds, scan, "", res); err != nil {
+			return err
 		}
 	}
 	if !req.DryRun {
@@ -295,7 +285,7 @@ func (e *Engine) claimGitTarget(ctx context.Context, url string, creds gitx.Cred
 // disaster-recovery host whose ledger has no history.
 func (e *Engine) protectDestinationUnits(ctx context.Context, g *guard.Guard, d *destination, snap model.SnapshotInfo) error {
 	rs := e.configuredScopes()
-	add := func(u model.Unit) { rs = append(rs, guard.FromUnit(u)) }
+	add := func(u model.Unit) { rs = append(rs, e.unitScopes(u)...) }
 	add(snap.Unit)
 	all, err := d.format.List(ctx, model.SnapshotFilter{})
 	if err != nil {

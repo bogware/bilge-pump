@@ -110,6 +110,11 @@ type Options struct {
 	// TempDir for scratch files.
 	TempDir string
 	Logger  *slog.Logger
+	// CommitReferences returns the scanner for commit messages pushed to a
+	// git URL whose server acts on references in them ("fixes
+	// example-org/widgets#12" on GitHub, "#12" on Azure Repos unless
+	// linksOff), or nil (git-remote replicas).
+	CommitReferences func(url string, linksOff bool) func(message string) []string
 	// Secrets resolves secret references (git-remote credentials).
 	Secrets func(ctx context.Context, ref config.SecretRef) (string, error)
 	// Hostname / ToolVersion recorded in snapshots.

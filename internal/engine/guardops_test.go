@@ -5,6 +5,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/guard"
+	"github.com/bogware/bilge-pump/internal/model"
 )
 
 // TestConfiguredScopes: a whole organization that is backed up is off
@@ -43,5 +44,23 @@ func TestConfiguredScopes(t *testing.T) {
 		if (err == nil) != tc.allow {
 			t.Errorf("CheckCreate(%s) = %v, want allow=%v", tc.r, err, tc.allow)
 		}
+	}
+}
+
+// Organizations a GitHub enterprise source discovers are inputs like
+// configured ones: a repository unit protects the organization it is in.
+func TestUnitScopesEnterpriseOrg(t *testing.T) {
+	e := &Engine{cfg: &config.Config{Sources: []config.Source{
+		{Name: "ent", Type: "github", GitHub: &config.GitHubSource{Enterprises: []string{"contoso"}}},
+		{Name: "orgs", Type: "github", GitHub: &config.GitHubSource{Organizations: []string{"example-org"}}},
+	}}}
+	repo := model.Unit{Type: model.UnitRepo, Provider: "github", Host: "github.com", Source: "ent", Owner: "contoso-eng", Name: "widgets"}
+	rs := e.unitScopes(repo)
+	if len(rs) != 2 || rs[1].Kind != guard.KindOrg || rs[1].Owner != "contoso-eng" {
+		t.Fatalf("enterprise unit scopes = %+v", rs)
+	}
+	repo.Source = "orgs"
+	if rs := e.unitScopes(repo); len(rs) != 1 {
+		t.Fatalf("configured-org unit scopes = %+v", rs)
 	}
 }

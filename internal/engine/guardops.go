@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/bogware/bilge-pump/internal/guard"
+	"github.com/bogware/bilge-pump/internal/model"
 )
 
 // GuardEntries lists the write-guard ledger: resources bilge owns and
@@ -177,4 +178,22 @@ func adoHost(raw string) string {
 		return "dev.azure.com"
 	}
 	return strings.ToLower(u.Hostname())
+}
+
+// unitScopes returns the resources a backed-up unit makes inputs: the unit,
+// and for a GitHub source that backs up whole enterprises, the organization
+// it sits in (enterprise organizations are discovered, not configured, so
+// configuredScopes cannot name them).
+func (e *Engine) unitScopes(u model.Unit) []guard.Resource {
+	rs := []guard.Resource{guard.FromUnit(u)}
+	if u.Type == model.UnitOrg || u.Owner == "" || e.cfg == nil {
+		return rs
+	}
+	for _, s := range e.cfg.Sources {
+		if s.Name == u.Source && s.GitHub != nil && len(s.GitHub.Enterprises) > 0 {
+			rs = append(rs, guard.FromUnit(model.Unit{Type: model.UnitOrg, Provider: u.Provider, Host: u.Host, Owner: u.Owner}))
+			break
+		}
+	}
+	return rs
 }

@@ -899,3 +899,20 @@ func TestImportRefusesProtectedRepoInOwnedProject(t *testing.T) {
 		t.Fatalf("writes = %v", w)
 	}
 }
+
+// A repository fetched by ID under one project's URL that belongs to
+// another project is not attributed to the URL's project.
+func TestLookupRepoChecksProject(t *testing.T) {
+	f := newFake(t)
+	fabrikamProject(f)
+	f.json("GET", "/contoso/Fabrikam/_apis/git/repositories/r-other", map[string]any{"id": "r-other", "name": "secret", "project": map[string]any{"id": "p-tailwind"}})
+	f.json("GET", "/contoso/Fabrikam/_apis/git/repositories/r-own", map[string]any{"id": "r-own", "name": "widgets", "project": map[string]any{"id": "p-fab"}})
+	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
+	pr := &project{ID: "p-fab", Name: "Fabrikam"}
+	if _, err := p.lookupRepo(context.Background(), "contoso", pr, "r-other"); err == nil || !strings.Contains(err.Error(), "another project") {
+		t.Fatalf("foreign repository accepted: %v", err)
+	}
+	if r, err := p.lookupRepo(context.Background(), "contoso", pr, "r-own"); err != nil || r.Name != "widgets" {
+		t.Fatalf("own repository: %v %v", r, err)
+	}
+}

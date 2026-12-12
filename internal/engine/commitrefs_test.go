@@ -149,3 +149,33 @@ func TestCheckCommitReferencesAzureDevOps(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestCommitRefScanner(t *testing.T) {
+	e := &Engine{cfg: &config.Config{Sources: []config.Source{
+		{Name: "ghes", Type: "github", GitHub: &config.GitHubSource{APIURL: "https://git.contoso.com/api/v3"}},
+		{Name: "ados", Type: "azuredevops", AzureDevOps: &config.AzureDevOpsSource{URL: "https://tfs.contoso.com/tfs"}},
+	}}}
+	msg := "Fixes example-org/widgets#12 and #7"
+	for _, c := range []struct {
+		url      string
+		linksOff bool
+		want     string // joined references, "-" for no scanner
+	}{
+		{"https://github.com/example-org-restore/widgets.git", false, "example-org/widgets#12"},
+		{"ssh://git@ssh.github.com:443/example-org-restore/widgets.git", false, "example-org/widgets#12"},
+		{"https://git.contoso.com/example-org-restore/widgets.git", false, "example-org/widgets#12"},
+		{"https://dev.azure.com/fabrikam/Proj/_git/widgets", false, "#7"},
+		{"https://dev.azure.com/fabrikam/Proj/_git/widgets", true, "-"},
+		{"https://tfs.contoso.com/tfs/Coll/Proj/_git/widgets", false, "#7"},
+		{"https://git.example.com/srv/widgets.git", false, "-"},
+	} {
+		scan := e.commitRefScanner(c.url, c.linksOff)
+		got := "-"
+		if scan != nil {
+			got = strings.Join(scan(msg), " ")
+		}
+		if got != c.want {
+			t.Errorf("%s (linksOff %v): %q, want %q", c.url, c.linksOff, got, c.want)
+		}
+	}
+}

@@ -127,6 +127,12 @@ through the server, out of the guard's reach.
   that mentions work items unless you pass `--allow-commit-references`.
   These settings have no REST API; bilge uses the endpoint the repository
   settings page uses, which a PAT with Code (read & write) scope can call.
+- **git-remote replicas** push on every backup, so they get the same check
+  before each push: a replica on GitHub (including GitHub Enterprise Server
+  hosts of configured sources) or Azure Repos whose history references
+  items outside it is refused, unless the destination sets
+  `gitRemote.allowCommitReferences`. Replicas created through an Azure
+  DevOps source have commit mention linking turned off first.
 
 ## Credentials
 

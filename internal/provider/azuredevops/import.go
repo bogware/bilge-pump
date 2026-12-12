@@ -707,22 +707,24 @@ func (im *importer) mapUser(unique, display string) string {
 	return display
 }
 
-// creditUser names a source user in restored text (attribution notes,
-// pull request history): the mapped target user, else the display name. The
-// unique name of an Entra ID user is an email address, which restored text
-// must not spread into another organization; it is used only when there is
-// no display name, and then without its domain.
+// creditUser names a source user in restored text and in identity fields
+// that notify no one (attribution notes, pull request history, Created By):
+// the mapped target user, else the display name. The unique name of an
+// Entra ID user is an email address, and guest or personal accounts often
+// show their address as the display name; restored content must not spread
+// addresses into another organization, so an address loses its domain.
 func (im *importer) creditUser(unique, display string) string {
 	if v, ok := im.mappedUser(unique, display); ok {
 		return v
 	}
-	if display != "" {
-		return display
+	name := display
+	if name == "" {
+		name = unique
 	}
-	if local, _, ok := strings.Cut(unique, "@"); ok {
+	if local, _, ok := strings.Cut(name, "@"); ok && local != "" {
 		return local
 	}
-	return unique
+	return name
 }
 
 // neutralize disables @mentions in restored text unless the restore may

@@ -543,7 +543,7 @@ func (im *importer) createWorkItem(ctx context.Context, wi workItem, atts []atta
 				}
 			default:
 				if u, d := identity(raw); (u != "" || d != "") && isIdentityValue(raw) {
-					v = im.mapUser(u, d)
+					v = im.creditUser(u, d)
 				} else if err := json.Unmarshal(raw, &v); err != nil {
 					continue
 				} else if s, ok := v.(string); ok {
@@ -685,20 +685,33 @@ func (im *importer) remapReleaseQueues(ctx context.Context, stage map[string]any
 		}
 		name := src[int(qf)]
 		id := 0
+		var lookupErr error
 		if name != "" {
-			id, _ = im.queueID(ctx, cache, name)
+			id, lookupErr = im.queueID(ctx, cache, name)
+		}
+		what := "an unknown agent queue"
+		if name != "" {
+			what = fmt.Sprintf("agent queue %q, which the target project does not have", name)
 		}
 		if id == 0 {
-			if id, _ = im.queueID(ctx, cache, defaultQueue); id != 0 {
-				what := "an unknown agent queue"
-				if name != "" {
-					what = fmt.Sprintf("agent queue %q, which the target project does not have", name)
-				}
+			var err error
+			if id, err = im.queueID(ctx, cache, defaultQueue); id != 0 {
 				im.manual("Release %q stage %q used %s; it now runs on %q. Review the stage's agent pool.", def, str(stage, "name"), what, defaultQueue)
+			} else {
+				if lookupErr == nil {
+					lookupErr = err
+				}
+				why := ""
+				if lookupErr != nil {
+					why = fmt.Sprintf(" (looking up queues failed: %v)", lookupErr)
+				}
+				im.manual("Release %q stage %q used %s, and no %q queue was found%s; set the stage's agent pool before running it.", def, str(stage, "name"), what, defaultQueue, why)
 			}
 		}
 		if id != 0 {
 			di["queueId"] = id
+		} else {
+			delete(di, "queueId") // the source project's ID means nothing here
 		}
 	}
 }

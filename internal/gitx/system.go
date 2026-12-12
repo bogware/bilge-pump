@@ -471,18 +471,28 @@ func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []s
 			continue
 		}
 		name := f[len(f)-1]
-		// "<oid> commit <name>" or "<oid> tag <peeled type> <name>".
-		isCommit := f[1] == "commit" || (len(f) == 4 && f[2] == "commit")
-		if isCommit && HasRefPrefix(name, refPrefixes) {
+		if !HasRefPrefix(name, refPrefixes) {
+			continue
+		}
+		// "<oid> commit <name>" or "<oid> tag <type the tag points at> <name>".
+		switch {
+		case f[1] == "commit" || (len(f) == 4 && f[2] == "commit"):
 			tips.WriteString(name + "\n")
+		case len(f) == 4 && f[2] == "tag":
+			// A tag of a tag: peel it fully (rare, so one call each).
+			if oid, err := s.output(ctx, dir, nil, "--no-replace-objects", "rev-parse", "--verify", "-q", name+"^{commit}"); err == nil && strings.TrimSpace(oid) != "" {
+				tips.WriteString(strings.TrimSpace(oid) + "\n")
+			}
 		}
 	}
 	if tips.Len() == 0 {
 		return nil
 	}
 	w := &commitRecordWriter{fn: fn}
+	// The pushed objects are the originals: ignore refs/replace. Records
+	// are NUL-separated (-z); a message cannot hold a NUL in practice.
 	err = s.run(ctx, gitCmd{dir: dir, stdin: strings.NewReader(tips.String()), stdout: w,
-		args: []string{"log", "--stdin", "--format=%H%x00%B%x1e"}})
+		args: []string{"--no-replace-objects", "log", "-z", "--stdin", "--format=%H%n%B"}})
 	if w.err != nil {
 		return w.err
 	}
@@ -492,12 +502,13 @@ func (s *System) CommitMessages(ctx context.Context, dir string, refPrefixes []s
 	return w.flush()
 }
 
-// commitRecordWriter splits "git log --format=%H%x00%B%x1e" output into
+// commitRecordWriter splits "git log -z --format=%H%n%B" output into
 // (hash, message) records as it streams.
 type commitRecordWriter struct {
-	fn  func(oid, message string) error
-	buf []byte
-	err error
+	fn   func(oid, message string) error
+	buf  []byte
+	err  error
+	last string // the previous record's hash
 }
 
 func (w *commitRecordWriter) Write(p []byte) (int, error) {
@@ -506,7 +517,7 @@ func (w *commitRecordWriter) Write(p []byte) (int, error) {
 	}
 	w.buf = append(w.buf, p...)
 	for {
-		i := bytes.IndexByte(w.buf, 0x1e)
+		i := bytes.IndexByte(w.buf, 0)
 		if i < 0 {
 			return len(p), nil
 		}
@@ -521,11 +532,30 @@ func (w *commitRecordWriter) Write(p []byte) (int, error) {
 
 func (w *commitRecordWriter) emit(rec string) error {
 	rec = strings.TrimLeft(rec, "\n")
-	oid, msg, ok := strings.Cut(rec, "\x00")
-	if !ok {
-		return nil
+	oid, msg, _ := strings.Cut(rec, "\n")
+	if !isObjectID(oid) {
+		// A NUL inside a message split it: the rest belongs to the
+		// previous commit, and is still scanned.
+		if w.last == "" || rec == "" {
+			return nil
+		}
+		return w.fn(w.last, rec)
 	}
+	w.last = oid
 	return w.fn(oid, msg)
+}
+
+// isObjectID reports whether s is a SHA-1 or SHA-256 object name.
+func isObjectID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *commitRecordWriter) flush() error {

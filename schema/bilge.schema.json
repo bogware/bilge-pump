@@ -622,6 +622,9 @@
         },
         "includePullRefs": {
           "type": "boolean"
+        },
+        "allowCommitReferences": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
