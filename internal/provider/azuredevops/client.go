@@ -20,6 +20,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -310,6 +311,15 @@ func (c *client) send(ctx context.Context, r request) (*http.Response, error) {
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
+			}
+			if errors.Is(err, guard.ErrDenied) {
+				// Refused by the write guard: never retried. The guard's
+				// message names the method and path, never the query.
+				var ue *url.Error
+				if errors.As(err, &ue) {
+					err = ue.Err
+				}
+				return nil, err
 			}
 			lastErr = fmt.Errorf("azure devops: %s %s: %s", r.method, redact.URL(r.url), redact.Error(err))
 			if err := c.sleep(ctx, backoff(attempt)); err != nil {

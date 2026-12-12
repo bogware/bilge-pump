@@ -12,6 +12,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/version"
@@ -27,8 +28,12 @@ const (
 	extraProjectID = "ado.projectId"
 	extraRepoID    = "ado.repoId"
 	extraKind      = "ado.kind" // "repo" | "projectWiki"
-	kindRepo       = "repo"
-	kindWiki       = "projectWiki"
+	// extraProcessID and extraProcessName record the source project's
+	// process so that a restore can create the target project with it.
+	extraProcessID   = "ado.processId"
+	extraProcessName = "ado.processName"
+	kindRepo         = "repo"
+	kindWiki         = "projectWiki"
 )
 
 func init() { provider.Register(Kind, New) }
@@ -42,8 +47,14 @@ type Provider struct {
 	secrets func(context.Context, config.SecretRef) (string, error)
 	now     func() time.Time
 
+	// projectCreateTimeout bounds waiting for an asynchronous project
+	// creation; projectPollInterval is the delay between status reads.
+	projectCreateTimeout time.Duration
+	projectPollInterval  time.Duration
+
 	mu       sync.Mutex
 	projects map[string]*project          // "org/project" (lowercase) -> project
+	repos    map[string]*repository       // repo ID or "projectID/name" (lowercase) -> repository
 	policies map[string][]json.RawMessage // projectID -> policy configurations
 	hooks    map[string][]json.RawMessage // org -> service hook subscriptions
 	teams    map[string][]json.RawMessage // projectID -> teams
@@ -72,18 +83,45 @@ func New(ctx context.Context, src config.Source, opts provider.Options) (provide
 	if err != nil {
 		return nil, fmt.Errorf("azuredevops %s: %w", src.Name, err)
 	}
-	return &Provider{
-		name:     src.Name,
-		cfg:      *src.AzureDevOps,
-		c:        c,
-		creds:    creds,
-		secrets:  resolve,
-		now:      time.Now,
-		projects: map[string]*project{},
-		policies: map[string][]json.RawMessage{},
-		hooks:    map[string][]json.RawMessage{},
-		teams:    map[string][]json.RawMessage{},
-	}, nil
+	p := &Provider{
+		name:                 src.Name,
+		cfg:                  *src.AzureDevOps,
+		c:                    c,
+		creds:                creds,
+		secrets:              resolve,
+		now:                  time.Now,
+		projectCreateTimeout: 10 * time.Minute,
+		projectPollInterval:  2 * time.Second,
+		projects:             map[string]*project{},
+		repos:                map[string]*repository{},
+		policies:             map[string][]json.RawMessage{},
+		hooks:                map[string][]json.RawMessage{},
+		teams:                map[string][]json.RawMessage{},
+	}
+	// Every request, on every host and on every retry, passes the write
+	// guard: reads always, changes only when the guard on the request
+	// context allows the resource they act on.
+	c.http.Transport = guard.Transport(c.http.Transport, p.classify)
+	return p, nil
+}
+
+var (
+	_ provider.Provider            = (*Provider)(nil)
+	_ provider.WriteAccessReporter = (*Provider)(nil)
+)
+
+// WriteAccess implements provider.WriteAccessReporter. Azure DevOps does not
+// let a credential reliably report its own scopes (a PAT's scopes are not
+// introspectable with the PAT itself, and Entra ID tokens carry the full
+// permissions of their identity), so the answer is always unknown.
+func (p *Provider) WriteAccess(context.Context) (canWrite, known bool, detail string, err error) {
+	const scopes = "Code (Read), Work Items (Read), Build (Read), Release (Read), Project and Team (Read), " +
+		"Variable Groups (Read), Wiki (Read), Test Management (Read), Packaging (Read), Graph (Read), " +
+		"Identity (Read), Service Connections (Read), Audit Log (Read)"
+	if _, ok := p.creds.(*patSource); ok {
+		return false, false, "Azure DevOps cannot report the scopes of a personal access token. For backups use a PAT with read-only scopes only: " + scopes + ".", nil
+	}
+	return false, false, "Entra ID tokens (" + p.creds.describe() + ") carry every permission of their identity and cannot be limited per token. For backups grant the identity read-only access in Azure DevOps (for example the Readers group of each project), or use a PAT with read-only scopes: " + scopes + ".", nil
 }
 
 // Name implements provider.Provider.

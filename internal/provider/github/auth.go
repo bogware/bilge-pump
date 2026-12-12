@@ -15,6 +15,7 @@ import (
 	"github.com/bradleyfalzon/ghinstallation/v2"
 
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -31,7 +32,7 @@ const (
 type authenticator struct {
 	method string
 	ep     endpoints
-	rt     http.RoundTripper // retry transport (unauthenticated)
+	rt     http.RoundTripper // guarded retry transport (unauthenticated)
 	ua     string
 	clk    clock
 
@@ -53,7 +54,9 @@ type installation struct {
 	api     *api
 }
 
-func newAuthenticator(method string, ep endpoints, rt http.RoundTripper, ua string, clk clock, token string, appID, instID int64, privateKey []byte) (*authenticator, error) {
+// rt carries API requests; authRT carries the GitHub App's own requests
+// (JWT-authenticated reads and installation token exchanges).
+func newAuthenticator(method string, ep endpoints, rt, authRT http.RoundTripper, ua string, clk clock, token string, appID, instID int64, privateKey []byte) (*authenticator, error) {
 	a := &authenticator{method: method, ep: ep, rt: rt, ua: ua, clk: clk, byOwner: map[string]*installation{}, byID: map[int64]*installation{}}
 	switch method {
 	case authToken, authDevice:
@@ -72,7 +75,7 @@ func newAuthenticator(method string, ep endpoints, rt http.RoundTripper, ua stri
 		if appID == 0 || len(privateKey) == 0 {
 			return nil, errors.New("GitHub App auth needs appId and privateKey")
 		}
-		atr, err := ghinstallation.NewAppsTransport(rt, appID, privateKey)
+		atr, err := ghinstallation.NewAppsTransport(authRT, appID, privateKey)
 		if err != nil {
 			return nil, fmt.Errorf("parsing GitHub App private key: %w", err)
 		}
@@ -242,7 +245,11 @@ func DeviceLogin(ctx context.Context, apiBaseURL, clientID string, scopes []stri
 	if err != nil {
 		return "", err
 	}
-	hc := &http.Client{Timeout: time.Minute}
+	cls, err := newClassifier(ep)
+	if err != nil {
+		return "", err
+	}
+	hc := &http.Client{Timeout: time.Minute, Transport: guard.Transport(http.DefaultTransport, cls.classifyAuth)}
 	post := func(path string, form url.Values, out any) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, ep.Web+path, strings.NewReader(form.Encode()))
 		if err != nil {

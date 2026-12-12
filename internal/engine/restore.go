@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/notify"
 	"github.com/bogware/bilge-pump/internal/provider"
@@ -39,6 +40,11 @@ func (e *Engine) restore(ctx context.Context, req RestoreRequest) (res *RestoreR
 		// before anything started are returned as err.
 	}()
 
+	// Restores may create resources and write to what they created, never
+	// to anything else (see internal/guard).
+	g := guard.New(guard.Write, e.ledger, runID)
+	ctx = guard.WithGuard(ctx, g)
+
 	d, err := e.destination(ctx, req.Destination)
 	if err != nil {
 		return res, err
@@ -48,6 +54,11 @@ func (e *Engine) restore(ctx context.Context, req RestoreRequest) (res *RestoreR
 		return res, err
 	}
 	res.Snapshot = snap
+	if req.Target.Type != TargetLocal {
+		if err := e.protectDestinationUnits(ctx, g, d, snap); err != nil {
+			return res, err
+		}
+	}
 	e.emit(Event{Type: EvRestoreStart, RunID: runID, UnitKey: snap.UnitKey, Destination: req.Destination,
 		Message: fmt.Sprintf("restoring snapshot %s of %s (%s) to %s", snap.ID, snap.UnitKey, snap.Time.Format(time.RFC3339), describeTarget(req.Target))})
 
@@ -72,6 +83,9 @@ func (e *Engine) restore(ctx context.Context, req RestoreRequest) (res *RestoreR
 	m, err := model.ReadManifest(wsDir)
 	if err != nil {
 		return res, fmt.Errorf("reading snapshot manifest: %w", err)
+	}
+	if err := g.Protect(false, guard.FromUnit(m.Unit)); err != nil { // includes clone URLs
+		return res, err
 	}
 	if kinds == nil {
 		kinds = model.ArtifactSet{}
@@ -235,7 +249,44 @@ func (e *Engine) restoreGit(ctx context.Context, req RestoreRequest, ws string, 
 		return err
 	}
 	res.TargetURL = redact.URL(t.URL)
+	if !req.DryRun {
+		if err := e.claimGitTarget(ctx, t.URL, creds); err != nil {
+			return err
+		}
+	}
 	return e.pushWorkspace(ctx, req, ws, m, kinds, t.URL, "", creds, res)
+}
+
+// claimGitTarget makes sure a plain git remote may receive a restore (see
+// guard.ClaimRemote); --force never overrides this.
+func (e *Engine) claimGitTarget(ctx context.Context, url string, creds gitx.Credentials) error {
+	lister, _ := e.git.(gitx.RemoteLister)
+	return guard.ClaimRemote(ctx, lister, url, creds)
+}
+
+// protectDestinationUnits protects, for this run, the source of the
+// snapshot being restored and every unit backed up to the destination: they
+// are the inputs bilge must never write to. This works even on a fresh
+// disaster-recovery host whose ledger has no history.
+func (e *Engine) protectDestinationUnits(ctx context.Context, g *guard.Guard, d *destination, snap model.SnapshotInfo) error {
+	rs := e.configuredScopes()
+	add := func(u model.Unit) {
+		r := guard.FromUnit(u)
+		rs = append(append(rs, r), guard.Containers(r)...)
+	}
+	add(snap.Unit)
+	all, err := d.format.List(ctx, model.SnapshotFilter{})
+	if err != nil {
+		return fmt.Errorf("listing backed-up units to protect them: %w", err)
+	}
+	seen := map[string]bool{}
+	for _, s := range all {
+		if !seen[s.UnitKey] {
+			seen[s.UnitKey] = true
+			add(s.Unit)
+		}
+	}
+	return g.Protect(false, rs...)
 }
 
 func (e *Engine) targetCredentials(ctx context.Context, t RestoreTarget) (gitx.Credentials, error) {
@@ -330,6 +381,15 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 	switch m.Unit.Type {
 	case model.UnitOrg:
 		target = model.Unit{Type: model.UnitOrg, Provider: p.Kind(), Source: t.Source, Owner: t.Owner}
+		// Providers whose org-level units live in projects (Azure DevOps)
+		// create the target project, so project-level artifacts land in a
+		// project bilge owns.
+		if pe, ok := p.(projectEnsurer); ok && !req.DryRun {
+			e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: "preparing project " + t.Owner, Fields: map[string]any{"phase": "ensure-project"}})
+			if target, err = pe.EnsureProject(ctx, t.Owner, t.Create, m); err != nil {
+				return fmt.Errorf("preparing target project: %w", err)
+			}
+		}
 	default:
 		name := t.Name
 		if name == "" {
@@ -379,7 +439,7 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 	}
 	e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: "importing metadata", Fields: map[string]any{"phase": "metadata"}})
 	rep, err := p.Import(ctx, target, meta, provider.NewWorkspaceReader(ws), provider.ImportOptions{
-		UserMap: req.UserMap, Attribution: true, DryRun: req.DryRun, SourceUnit: m.Unit,
+		UserMap: req.UserMap, Attribution: true, DryRun: req.DryRun, SourceUnit: m.Unit, NotifyUsers: req.NotifyUsers,
 	})
 	res.Import = rep
 	if rep != nil {
@@ -471,4 +531,10 @@ func copyTree(src, dst string) error {
 		}
 		return out.Close()
 	})
+}
+
+// projectEnsurer is implemented by providers that can create the project an
+// org-level unit is restored into (Azure DevOps).
+type projectEnsurer interface {
+	EnsureProject(ctx context.Context, owner string, create bool, source *model.UnitManifest) (model.Unit, error)
 }

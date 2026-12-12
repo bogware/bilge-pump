@@ -132,7 +132,8 @@ Places or releases a legal hold. Flag: `--destination NAME`.
 | `--kinds LIST` | Artifact kinds to restore, comma-separated (default: all available) |
 | `--include-pull-refs` | Push `refs/pull/*` as `refs/bilge/pull/*` |
 | `--create` | provider: create the repository if missing |
-| `--allow-existing` | Allow restoring into an existing non-empty repository |
+| `--allow-existing` | Allow restoring again into a non-empty repository that bilge created earlier (never one it did not create) |
+| `--notify-users` | Let a provider restore assign people and send notifications (default: quiet) |
 | `--visibility V` | provider: `public`, `private` or `internal` for created repositories |
 | `--user-map FILE` | YAML file mapping source users to target users |
 | `--git-username U` | git: username for the target URL |
@@ -221,3 +222,17 @@ Runs the web console, REST API, scheduler and job workers. See
 | `BILGE_CACHE_DIR` | Default `workspace.cacheDir` |
 | `NO_COLOR` | Disable colors |
 | `HTTPS_PROXY` / `NO_PROXY` | Outbound proxy |
+
+## bilge guard
+
+Inspect and manage the write guard. See [Safety](../guides/safety.md).
+
+| Command | Description |
+|---|---|
+| `bilge guard list` | List owned resources and protected backup sources (`-o json` for JSON) |
+| `bilge guard adopt RESOURCE [--note TEXT]` | Hand an existing resource to bilge as a dedicated restore target. Refused for backup sources. |
+| `bilge guard forget RESOURCE` | Stop treating a resource as owned (protection is never removed) |
+| `bilge guard protect RESOURCE` | Protect a resource before its first backup |
+
+`RESOURCE` is `github:OWNER[/REPO]`, `github@HOST:OWNER[/REPO]`, `gist:ID`,
+`azuredevops:ORG/PROJECT[/REPO]` or `git:URL`.

@@ -152,7 +152,11 @@ type RestoreRequest struct {
 	Kinds []model.ArtifactKind `json:"kinds,omitempty"`
 	// UserMap maps source users to target users for metadata import.
 	UserMap map[string]string `json:"userMap,omitempty"`
-	DryRun  bool              `json:"dryRun,omitempty"`
+	// NotifyUsers lets a provider restore notify people (assignments,
+	// review requests, mentions). Default false: restores are quiet and only
+	// users named in UserMap are assigned.
+	NotifyUsers bool `json:"notifyUsers,omitempty"`
+	DryRun      bool `json:"dryRun,omitempty"`
 	// RunID may be preassigned by the server.
 	RunID string `json:"runId,omitempty"`
 }

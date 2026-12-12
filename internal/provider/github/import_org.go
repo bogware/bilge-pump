@@ -189,8 +189,14 @@ func (im *importer) orgTeams(ctx context.Context) error {
 	}
 	notMember := map[string]bool{}
 	for _, m := range members {
-		login := im.mapUser(str(m, "login"))
-		if login == "" {
+		src := str(m, "login")
+		if src == "" {
+			continue
+		}
+		login, ok := im.involve(src)
+		if !ok {
+			// Adding someone to a team notifies them.
+			im.manual("add %s to team %s (not added automatically: map the user in the user map, or enable user notifications)", src, str(m, "team"))
 			continue
 		}
 		if !im.isOrgMember(ctx, login) {

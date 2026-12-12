@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -24,10 +25,14 @@ const (
 // Export implements provider.Provider. Git kinds are handled by the engine.
 // Kinds that do not apply at a unit's level (e.g. work items on a repository
 // unit) are silently ignored because they are captured by another unit.
+//
+// Export only reads. When a guard is attached to ctx, the exported unit is
+// recorded as a protected backup source (projects as guard.KindProject, so
+// that no restore can ever write to them).
 func (p *Provider) Export(ctx context.Context, u model.Unit, kinds model.ArtifactSet, w provider.MetadataWriter) error {
 	switch {
 	case u.Type == model.UnitRepo && u.Repo != nil && u.Repo.Extra[extraKind] == kindWiki:
-		return nil // project wiki units carry git data only
+		return p.protectRepoUnit(ctx, u) // project wiki units carry git data only
 	case u.Type == model.UnitRepo:
 		return p.exportRepo(ctx, u, kinds, w)
 	case u.Type == model.UnitOrg && strings.Contains(u.Owner, "/"):
@@ -340,6 +345,29 @@ func (p *Provider) projectTeams(ctx context.Context, org string, pr *project) ([
 	p.teams[pr.ID] = all
 	p.mu.Unlock()
 	return all, nil
+}
+
+// protect records exported resources as protected backup sources when a
+// guard is attached to ctx.
+func protect(ctx context.Context, rs ...guard.Resource) error {
+	g := guard.FromContext(ctx)
+	if g == nil {
+		return nil
+	}
+	if err := g.Protect(true, rs...); err != nil {
+		return fmt.Errorf("recording backup source: %w", err)
+	}
+	return nil
+}
+
+// protectRepoUnit protects a repository (or project wiki) unit.
+func (p *Provider) protectRepoUnit(ctx context.Context, u model.Unit) error {
+	r := guard.FromUnit(u)
+	r.Provider, r.Host = Kind, p.guardHost()
+	if u.Repo != nil && u.Repo.Extra[extraRepoID] != "" {
+		r.ID = u.Repo.Extra[extraRepoID]
+	}
+	return protect(ctx, r)
 }
 
 func str(m map[string]any, k string) string {

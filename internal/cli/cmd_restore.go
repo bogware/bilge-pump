@@ -90,7 +90,7 @@ func loadUserMap(path string) (map[string]string, error) {
 type restoreFlags struct {
 	destination, snapshot, unit, at, to string
 	bare, includePull, create, allow    bool
-	force, dryRun                       bool
+	force, dryRun, notifyUsers          bool
 	ref, visibility, userMap            string
 	kinds                               []string
 	gitUser, gitPassword, gitSSHKey     string
@@ -156,6 +156,7 @@ func buildRestoreRequest(f restoreFlags, now time.Time) (engine.RestoreRequest, 
 		Target:      target,
 		Kinds:       kinds,
 		UserMap:     userMap,
+		NotifyUsers: f.notifyUsers,
 		DryRun:      f.dryRun,
 	}
 	return req, nil
@@ -232,7 +233,8 @@ restore report lists every secret that needs its real value.`,
 	fl.StringSliceVar(&f.kinds, "kinds", nil, "artifact kinds to restore, comma separated (default: all available)")
 	fl.BoolVar(&f.includePull, "include-pull-refs", false, "push refs/pull/* as refs/bilge/pull/*")
 	fl.BoolVar(&f.create, "create", false, "provider: create the repository if missing")
-	fl.BoolVar(&f.allow, "allow-existing", false, "allow restoring into an existing non-empty repository")
+	fl.BoolVar(&f.allow, "allow-existing", false, "allow restoring again into a non-empty repository that bilge created earlier (never into one it did not create)")
+	fl.BoolVar(&f.notifyUsers, "notify-users", false, "provider: let the restore notify people (assignments, review requests, mentions); default is a quiet restore")
 	fl.StringVar(&f.visibility, "visibility", "", "provider: visibility for created repositories (public, private, internal)")
 	fl.StringVar(&f.userMap, "user-map", "", "YAML file mapping source users to target users")
 	fl.StringVar(&f.gitUser, "git-username", "", "git: username for the target URL")

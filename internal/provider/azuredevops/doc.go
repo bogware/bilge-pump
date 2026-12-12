@@ -32,10 +32,11 @@
 // A project wiki is backed by a hidden git repository. It is backed up as its
 // own repository unit, so pages, page history and the .attachments folder are
 // captured with full git fidelity by the engine's normal mirror path. The unit
-// is restored by EnsureRepo creating (or reusing) the target project's wiki
-// and pushing into its repository. Code wikis are folders in ordinary
-// repositories. Their publication settings are recorded in the project unit's
-// wikis.json and are re-published on restore when the repository exists.
+// is restored by EnsureRepo creating (or reusing) the wiki of a target
+// project bilge owns and pushing into its repository. Code wikis are folders
+// in ordinary repositories. Their publication settings are recorded in the
+// project unit's wikis.json and are re-published on restore when the
+// repository exists.
 //
 // # Secrets
 //
@@ -65,5 +66,49 @@
 //     groups and team memberships reference credentials or source identities.
 //     They are reported as manual steps.
 //
-// Projects are never created; restore targets must name an existing project.
+// # Write guard
+//
+// bilge never changes what it backs up: it writes only to resources it
+// created (or that an operator adopted with `bilge guard adopt`). The
+// provider enforces this with internal/guard at three points:
+//
+//   - Every HTTP request, on every Azure DevOps host and on every retry,
+//     passes guard.Transport. Reads (GET/HEAD/OPTIONS and an explicit list
+//     of read-only POST queries such as WIQL and workitemsbatch) always
+//     pass. A change needs a write-mode guard on the request context and is
+//     attributed to the project or repository its URL names (names and GUIDs
+//     are resolved); organization-level changes and changes to unknown
+//     hosts are refused. A refused request is never retried.
+//   - Backups (Export) record every exported repository and project as a
+//     protected backup source in the guard ledger.
+//   - EnsureRepo creates missing projects and repositories (recording them
+//     as created) and uses an existing repository only when the guard
+//     allows writing to it. Empty repositories are no exception.
+//     DeleteRepo deletes only drill repositories bilge created, matched by
+//     their immutable ID.
+//
+// Import restores everything into a project bilge owns, with every change
+// scoped to that project. Into a project bilge does not own (a new
+// repository restored next to existing ones) only repository-scoped
+// artifacts are restored: active pull requests with their threads. Work
+// items, pipelines, branch policies and other project-level artifacts are
+// reported as skipped, and a project unit cannot be restored there at all.
+//
+// # Projects
+//
+// When a restore target names a missing project and creation is allowed,
+// the project is created (private, Git) with the source project's process
+// when the target organization has it (matched by ID, then name) or the
+// organization's default process otherwise. Creation is asynchronous; the
+// operation is polled until it succeeds or times out. Repositories Azure
+// DevOps creates with the project count as created by bilge.
+//
+// # Notifications
+//
+// Unless ImportOptions.NotifyUsers is set, a restore does not notify people:
+// work items are created and updated with suppressNotifications=true, are
+// assigned (System.AssignedTo) only to users the user map names, and
+// @mentions in restored text are neutralized. Pull requests are created
+// without reviewers and team members are never added (they are reported as
+// manual steps).
 package azuredevops

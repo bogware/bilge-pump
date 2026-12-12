@@ -52,6 +52,9 @@ func (p *Provider) exportProject(ctx context.Context, u model.Unit, kinds model.
 	if err != nil {
 		return err
 	}
+	if err := protect(ctx, p.projectRes(org, pr)); err != nil {
+		return err
+	}
 	pp := escapeSeg(pr.Name)
 	if kinds.Has(model.ArtifactAuditLog) {
 		w.Skip(model.ArtifactAuditLog, "the audit log is captured on the organization unit")

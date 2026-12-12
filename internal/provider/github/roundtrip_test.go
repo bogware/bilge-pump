@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/nacl/box"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -188,6 +189,7 @@ func newTarget(t *testing.T) *target {
 	tg := &target{f: newFakeGitHub(t), pub: pub, priv: priv, secrets: map[string]string{}}
 	f := tg.f
 	base := "/repos/example-org/widgets-restore"
+	f.json(http.MethodGet, base, 200, repoJSON(f, "example-org", "widgets-restore", nil))
 	f.json(http.MethodPatch, base, 200, map[string]any{})
 	f.json(http.MethodPut, base+"/topics", 200, map[string]any{})
 	f.list(base + "/labels")
@@ -233,9 +235,11 @@ func TestImportRoundTrip(t *testing.T) {
 	dir := exportWidgets(t)
 	tg := newTarget(t)
 	p := newTestProvider(t, tg.f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
-	tu := model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets-restore"}
+	l := guard.NewMemoryLedger()
+	ctx := writeCtx(l)
+	tu := createTarget(t, p, tg.f, ctx)
 	src := model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets"}
-	rep, err := p.Import(context.Background(), tu, roundTripKinds, provider.NewWorkspaceReader(dir), provider.ImportOptions{Attribution: true, SourceUnit: src})
+	rep, err := p.Import(ctx, tu, roundTripKinds, provider.NewWorkspaceReader(dir), provider.ImportOptions{Attribution: true, SourceUnit: src})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +288,7 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 
 	// Re-running is idempotent for issues (marker detection).
-	rep2, err := p.Import(context.Background(), tu, model.NewArtifactSet(model.ArtifactIssues), provider.NewWorkspaceReader(dir), provider.ImportOptions{Attribution: true, SourceUnit: src})
+	rep2, err := p.Import(ctx, tu, model.NewArtifactSet(model.ArtifactIssues), provider.NewWorkspaceReader(dir), provider.ImportOptions{Attribution: true, SourceUnit: src})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,9 +302,14 @@ func TestImportDryRunMakesNoChanges(t *testing.T) {
 	tg := newTarget(t)
 	p := newTestProvider(t, tg.f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
 	tu := model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets-restore"}
+	// No guard on the context: a dry run only reads, and reports that a
+	// real restore would be refused.
 	rep, err := p.Import(context.Background(), tu, roundTripKinds, provider.NewWorkspaceReader(dir), provider.ImportOptions{DryRun: true, Attribution: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(rep.Warnings, "\n"), "would be refused") {
+		t.Errorf("dry run should report the guard verdict: %v", rep.Warnings)
 	}
 	for _, c := range tg.f.allCalls() {
 		if c.Method != http.MethodGet && c.Method != http.MethodHead {

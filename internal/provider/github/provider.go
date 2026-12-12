@@ -11,6 +11,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/version"
@@ -93,7 +94,14 @@ func newProvider(ctx context.Context, src config.Source, opts provider.Options, 
 		}
 		key = []byte(pk)
 	}
-	auth, err := newAuthenticator(cfg.Auth.Method, ep, rt, ua, clk, token, cfg.Auth.AppID, cfg.Auth.InstallationID, key)
+	cls, err := newClassifier(ep)
+	if err != nil {
+		return nil, err
+	}
+	// The write guard sits outside the retry transport so a refused request
+	// fails once and is never retried. The authentication helpers get their
+	// own classifier that only lets token exchanges through.
+	auth, err := newAuthenticator(cfg.Auth.Method, ep, guard.Transport(rt, cls.classify), guard.Transport(rt, cls.classifyAuth), ua, clk, token, cfg.Auth.AppID, cfg.Auth.InstallationID, key)
 	if err != nil {
 		return nil, fmt.Errorf("github: %w", err)
 	}
@@ -525,10 +533,12 @@ func (p *Provider) gistUnit(o obj) model.Unit {
 // drillMarker must appear in the name of any repository DeleteRepo removes.
 const drillMarker = "-bilge-drill-"
 
-// DeleteRepo deletes a repository created by a restore drill. As a safety
-// rail it refuses any repository whose name does not contain
-// "-bilge-drill-". It is not part of provider.Provider; the engine discovers
-// it by type assertion.
+// DeleteRepo deletes a repository created by a restore drill. As safety
+// rails it refuses any repository whose name does not contain
+// "-bilge-drill-", and the write guard on ctx must confirm that bilge created
+// the live repository (same immutable ID) and that it is not a backup source.
+// It is not part of provider.Provider; the engine discovers it by type
+// assertion.
 func (p *Provider) DeleteRepo(ctx context.Context, u model.Unit) error {
 	if !strings.Contains(u.Name, drillMarker) {
 		return fmt.Errorf("refusing to delete %s/%s: only restore-drill repositories (name containing %q) may be deleted", u.Owner, u.Name, drillMarker)
@@ -540,12 +550,82 @@ func (p *Provider) DeleteRepo(ctx context.Context, u model.Unit) error {
 	if err != nil {
 		return err
 	}
-	_, err = a.do(ctx, http.MethodDelete, esc("repos", u.Owner, u.Name), nil, nil)
-	if isNotFound(err) {
-		return nil
-	}
+	var raw json.RawMessage
+	ok, err := a.exists(ctx, esc("repos", u.Owner, u.Name), &raw)
 	if err != nil {
+		return fmt.Errorf("looking up drill repository %s/%s: %w", u.Owner, u.Name, err)
+	}
+	if !ok {
+		return nil // already gone
+	}
+	o, err := decodeObj(raw)
+	if err != nil {
+		return err
+	}
+	live := p.repoUnit(o)
+	if !strings.EqualFold(live.Owner, u.Owner) || !strings.EqualFold(live.Name, u.Name) {
+		// GitHub redirected a renamed repository: never delete by redirect.
+		return fmt.Errorf("refusing to delete %s/%s: it now resolves to %s/%s", u.Owner, u.Name, live.Owner, live.Name)
+	}
+	if u.ID != "" && u.ID != live.ID {
+		return fmt.Errorf("refusing to delete %s/%s: %w: its ID %s does not match the restored repository's ID %s", u.Owner, u.Name, guard.ErrDenied, live.ID, u.ID)
+	}
+	res := p.unitResource(live)
+	g := guard.FromContext(ctx)
+	if err := g.CheckDelete(res); err != nil {
+		return fmt.Errorf("refusing to delete %s/%s: %w", u.Owner, u.Name, err)
+	}
+	_, err = a.do(guard.WithScope(ctx, res), http.MethodDelete, esc("repos", u.Owner, u.Name), nil, nil)
+	if err != nil && !isNotFound(err) {
 		return fmt.Errorf("deleting drill repository %s/%s: %w", u.Owner, u.Name, err)
 	}
+	if err := g.Deleted(res); err != nil {
+		return fmt.Errorf("deleted drill repository %s/%s but could not update the guard ledger: %w", u.Owner, u.Name, err)
+	}
 	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Credential write access (provider.WriteAccessReporter)
+// ---------------------------------------------------------------------------
+
+var _ provider.WriteAccessReporter = (*Provider)(nil)
+
+// writeScope reports whether a classic OAuth scope lets the token change
+// remote state.
+func writeScope(s string) bool {
+	switch s {
+	case "repo", "public_repo", "delete_repo", "workflow", "repo:status", "repo_deployment", "repo:invite",
+		"gist", "user", "user:follow", "project", "security_events", "codespace", "copilot", "notifications",
+		"delete:packages":
+		return true
+	}
+	return strings.HasPrefix(s, "admin:") || strings.HasPrefix(s, "write:") || strings.HasPrefix(s, "manage_")
+}
+
+// WriteAccess implements provider.WriteAccessReporter. Classic personal
+// access tokens and OAuth (device flow) tokens report their scopes in
+// X-OAuth-Scopes; fine-grained tokens and GitHub Apps cannot be introspected
+// this way. It only reads.
+func (p *Provider) WriteAccess(ctx context.Context) (canWrite, known bool, detail string, err error) {
+	if p.auth.method == authApp {
+		return false, false, "GitHub App permissions are set on the App and its installations; grant it read-only permissions for backups", nil
+	}
+	resp, err := p.auth.tokAPI.get(ctx, "user", nil)
+	if err != nil {
+		return false, false, "", fmt.Errorf("checking token scopes: %w", err)
+	}
+	if resp == nil || resp.Response == nil || len(resp.Header.Values("X-OAuth-Scopes")) == 0 {
+		return false, false, "fine-grained token: its permissions cannot be introspected; make sure it only grants read access", nil
+	}
+	var risky []string
+	for _, s := range strings.Split(resp.Header.Get("X-OAuth-Scopes"), ",") {
+		if s = strings.TrimSpace(s); s != "" && writeScope(s) {
+			risky = append(risky, s)
+		}
+	}
+	if len(risky) == 0 {
+		return false, true, "token scopes are read-only", nil
+	}
+	return true, true, "token scopes allow changes: " + strings.Join(risky, ", "), nil
 }

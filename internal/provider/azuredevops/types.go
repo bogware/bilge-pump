@@ -20,6 +20,21 @@ type project struct {
 	Capabilities   json.RawMessage `json:"capabilities,omitempty"`
 }
 
+// process returns the project's process template ID and name, when the
+// project was read with its capabilities.
+func (pr *project) process() (id, name string) {
+	var caps struct {
+		ProcessTemplate struct {
+			TemplateTypeID string `json:"templateTypeId"`
+			TemplateName   string `json:"templateName"`
+		} `json:"processTemplate"`
+	}
+	if len(pr.Capabilities) == 0 || json.Unmarshal(pr.Capabilities, &caps) != nil {
+		return "", ""
+	}
+	return caps.ProcessTemplate.TemplateTypeID, caps.ProcessTemplate.TemplateName
+}
+
 type repository struct {
 	ID              string     `json:"id"`
 	Name            string     `json:"name"`

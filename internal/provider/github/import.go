@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -32,6 +33,9 @@ type importer struct {
 	restored map[int64]int64
 	// milestones maps source milestone numbers to target numbers.
 	milestones map[int64]int64
+	// draftPRs lists pull requests opened as drafts (instead of ready for
+	// review) so code owners were not asked for reviews.
+	draftPRs []int64
 }
 
 // Import implements provider.Provider.
@@ -54,6 +58,28 @@ func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.Ar
 	if im.dry {
 		im.rep.Warnings = append(im.rep.Warnings, "dry run: no changes were made; counts show what would be created")
 	}
+	// Every write of this import must go to the target, and the target must
+	// be bilge's: created by it or adopted, never a backup source.
+	res, exists, err := p.liveResource(ctx, a, target)
+	if err != nil {
+		return nil, err
+	}
+	g := guard.FromContext(ctx)
+	switch {
+	case im.dry && !exists:
+		im.warn("dry run: %s does not exist yet; a real restore creates it first", res)
+	case im.dry:
+		if err := g.CheckWrite(res); err != nil {
+			im.warn("dry run: a real restore would be refused: %v", err)
+		}
+	case !exists:
+		return nil, fmt.Errorf("github: restore target %s does not exist", res)
+	default:
+		if err := g.CheckWrite(res); err != nil {
+			return nil, fmt.Errorf("github: refusing to restore metadata into %s: %w", res, err)
+		}
+	}
+	ctx = guard.WithScope(ctx, res)
 	switch target.Type {
 	case model.UnitRepo, "":
 		err = im.repo(ctx)
@@ -67,7 +93,45 @@ func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.Ar
 	if err != nil {
 		return im.rep, err
 	}
+	im.finish()
 	return im.rep, nil
+}
+
+// liveResource looks up the import target and returns it as a guard
+// resource with its immutable ID and git URLs. exists is false when the
+// target is missing (404).
+func (p *Provider) liveResource(ctx context.Context, a *api, target model.Unit) (guard.Resource, bool, error) {
+	var path string
+	switch target.Type {
+	case model.UnitOrg:
+		path = esc("orgs", target.Owner)
+	case model.UnitGist:
+		path = esc("gists", target.Name)
+	default:
+		path = esc("repos", target.Owner, target.Name)
+	}
+	var raw json.RawMessage
+	ok, err := a.exists(ctx, path, &raw)
+	if err != nil {
+		return guard.Resource{}, false, fmt.Errorf("looking up restore target: %w", err)
+	}
+	if !ok {
+		return p.unitResource(model.Unit{Type: target.Type, Owner: target.Owner, Name: target.Name}), false, nil
+	}
+	o, err := decodeObj(raw)
+	if err != nil {
+		return guard.Resource{}, false, err
+	}
+	var live model.Unit
+	switch target.Type {
+	case model.UnitOrg:
+		live = model.Unit{Type: model.UnitOrg, Owner: str(o, "login"), ID: str(o, "id")}
+	case model.UnitGist:
+		live = p.gistUnit(o)
+	default:
+		live = p.repoUnit(o)
+	}
+	return p.unitResource(live), true, nil
 }
 
 func (im *importer) created(k model.ArtifactKind) { im.rep.Created[k]++ }
@@ -116,6 +180,43 @@ func (im *importer) step(ctx context.Context, kind model.ArtifactKind, fn func(c
 
 func (im *importer) repoPath(parts ...string) string {
 	return esc(append([]string{"repos", im.t.Owner, im.t.Name}, parts...)...)
+}
+
+// finish adds report entries collected during the import.
+func (im *importer) finish() {
+	if len(im.draftPRs) > 0 {
+		nums := make([]string, len(im.draftPRs))
+		for i, n := range im.draftPRs {
+			nums[i] = "#" + strconv.FormatInt(n, 10)
+		}
+		im.manual("pull requests %s were open and ready for review in the source; they were restored as drafts so nobody was asked for a review: mark them ready for review when appropriate", strings.Join(nums, ", "))
+	}
+}
+
+// mappedUser returns the target login that UserMap explicitly maps login
+// to. A mapping is the operator's consent to involve that user.
+func (im *importer) mappedUser(login string) (string, bool) {
+	if login == "" {
+		return "", false
+	}
+	if v, ok := im.opts.UserMap[login]; ok && v != "" {
+		return v, true
+	}
+	if v, ok := im.opts.UserMap[strings.ToLower(login)]; ok && v != "" {
+		return v, true
+	}
+	return "", false
+}
+
+// involve returns the target login to assign, invite or add for a source
+// login: with NotifyUsers any (mapped) login, otherwise only users UserMap
+// maps explicitly.
+func (im *importer) involve(login string) (string, bool) {
+	if im.opts.NotifyUsers {
+		l := im.mapUser(login)
+		return l, l != ""
+	}
+	return im.mappedUser(login)
 }
 
 // mapUser maps a source login to a target login.
@@ -446,10 +547,13 @@ func labelNames(o obj) []string {
 	return out
 }
 
+// assignees returns the target assignees of a restored issue or pull
+// request. Assigning notifies, so unless NotifyUsers is set only users
+// explicitly mapped in UserMap are assigned.
 func (im *importer) assignees(o obj) []string {
 	var out []string
 	for _, a := range arr(o, "assignees") {
-		if l := im.mapUser(str(a, "login")); l != "" {
+		if l, ok := im.involve(str(a, "login")); ok {
 			out = append(out, l)
 		}
 	}
@@ -519,11 +623,17 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 			var out struct {
 				Number int64 `json:"number"`
 			}
+			// Opening a pull request ready for review asks code owners for
+			// reviews; drafts do not. Without NotifyUsers, open as a draft.
+			draft := boolean(o, "draft") || !im.opts.NotifyUsers
 			err := im.send(ctx, http.MethodPost, im.repoPath("pulls"), obj{
 				"title": str(o, "title"), "head": useHead, "base": base, "body": body,
-				"draft": boolean(o, "draft"), "maintainer_can_modify": false,
+				"draft": draft, "maintainer_can_modify": false,
 			}, &out)
 			if err == nil {
+				if draft && !boolean(o, "draft") && str(o, "state") == "open" {
+					im.draftPRs = append(im.draftPRs, out.Number)
+				}
 				return out.Number, nil
 			}
 			if statusOf(err) != http.StatusUnprocessableEntity {

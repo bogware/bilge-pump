@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -16,6 +17,10 @@ import (
 // replica creation), in which case a private repository with no description
 // is created. Gist sources create a new gist with a placeholder file whose
 // history the engine then replaces with a forced push.
+//
+// The write guard on ctx decides: an existing target must be owned by bilge
+// (created by it or adopted by an operator) and must not be a backup source;
+// a missing one is created and recorded in the guard's ledger.
 func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, source *model.UnitManifest) (model.Unit, error) {
 	if source != nil && source.Unit.Type == model.UnitGist {
 		return p.ensureGist(ctx, target, source)
@@ -23,6 +28,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 	if target.Owner == "" || target.Name == "" {
 		return model.Unit{}, errors.New("github: restore target needs owner and name")
 	}
+	g := guard.FromContext(ctx)
 	a, err := p.auth.forOwner(ctx, target.Owner)
 	if err != nil {
 		return model.Unit{}, err
@@ -37,6 +43,10 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 		if err != nil {
 			return model.Unit{}, err
 		}
+		u := p.repoUnit(o)
+		if err := g.CheckWrite(p.unitResource(u)); err != nil {
+			return model.Unit{}, fmt.Errorf("github: will not restore into existing repository %s/%s: choose a new target name, or adopt it with `bilge guard adopt` if it is a dedicated restore target that is not a backup source: %w", target.Owner, target.Name, err)
+		}
 		if !target.AllowExisting {
 			empty, err := p.repoEmpty(ctx, a, target.Owner, target.Name)
 			if err != nil {
@@ -46,10 +56,14 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 				return model.Unit{}, fmt.Errorf("github: repository %s/%s already exists and is not empty (use --allow-existing to restore into it)", target.Owner, target.Name)
 			}
 		}
-		return p.repoUnit(o), nil
+		return u, nil
 	}
 	if !target.Create {
 		return model.Unit{}, fmt.Errorf("github: repository %s/%s does not exist (enable creation to create it)", target.Owner, target.Name)
+	}
+	want := guard.Resource{Provider: Kind, Host: strings.ToLower(p.ep.WebHost), Kind: guard.KindRepo, Owner: target.Owner, Name: target.Name}
+	if err := g.CheckCreate(want); err != nil {
+		return model.Unit{}, fmt.Errorf("github: %w", err)
 	}
 
 	body := map[string]any{"name": target.Name, "auto_init": false}
@@ -92,17 +106,21 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 	body["private"] = vis != "public"
 	path := esc("orgs", target.Owner, "repos")
 	if isUser {
-		path = "user/repos"
+		path = "user/repos" // the guard takes the owner from the scope
 	}
 	var created json.RawMessage
-	if _, err := a.do(ctx, http.MethodPost, path, body, &created); err != nil {
+	if _, err := a.do(guard.WithScope(ctx, want), http.MethodPost, path, body, &created); err != nil {
 		return model.Unit{}, fmt.Errorf("creating %s/%s: %w", target.Owner, target.Name, err)
 	}
 	o, err := decodeObj(created)
 	if err != nil {
 		return model.Unit{}, err
 	}
-	return p.repoUnit(o), nil
+	u := p.repoUnit(o)
+	if err := g.Created(p.unitResource(u)); err != nil {
+		return model.Unit{}, fmt.Errorf("github: created %s/%s but could not record it as owned by bilge: %w", u.Owner, u.Name, err)
+	}
+	return u, nil
 }
 
 func (p *Provider) repoEmpty(ctx context.Context, a *api, owner, name string) (bool, error) {
@@ -136,6 +154,11 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 	if p.auth.method == authApp {
 		return model.Unit{}, errors.New("github: gists cannot be created with GitHub App authentication; use a token")
 	}
+	g := guard.FromContext(ctx)
+	want := guard.Resource{Provider: Kind, Host: strings.ToLower(p.ep.WebHost), Kind: guard.KindGist, Owner: target.Owner}
+	if err := g.CheckCreate(want); err != nil {
+		return model.Unit{}, fmt.Errorf("github: %w", err)
+	}
 	a := p.auth.tokAPI
 	public := source.Unit.Repo != nil && source.Unit.Repo.Visibility == "public"
 	if target.Visibility != "" {
@@ -151,7 +174,7 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 		"files":       map[string]any{"bilge-restore-placeholder.md": map[string]any{"content": "Restoring gist history with bilge…"}},
 	}
 	var created json.RawMessage
-	if _, err := a.do(ctx, http.MethodPost, "gists", body, &created); err != nil {
+	if _, err := a.do(guard.WithScope(ctx, want), http.MethodPost, "gists", body, &created); err != nil {
 		return model.Unit{}, fmt.Errorf("creating gist: %w", err)
 	}
 	o, err := decodeObj(created)
@@ -159,6 +182,11 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 		return model.Unit{}, err
 	}
 	u := p.gistUnit(o)
+	// Record the gist with its ID and both git URLs before handing out the
+	// push URL.
+	if err := g.Created(p.unitResource(u)); err != nil {
+		return model.Unit{}, fmt.Errorf("github: created gist %s but could not record it as owned by bilge: %w", u.ID, err)
+	}
 	// The gist starts with a placeholder commit: its history must be
 	// replaced, so pushes use the push URL with force.
 	u.Repo.CloneURL = str(o, "git_push_url")

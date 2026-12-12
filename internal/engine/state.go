@@ -15,6 +15,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/crypto/kms"
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
@@ -47,10 +48,20 @@ func (e *Engine) init(_ context.Context) error {
 		}
 		e.git = g
 	}
+	// Every git operation goes through the write guard: pushes need an
+	// owned target and fetched sources are recorded as protected.
+	e.git = guard.Git(e.git)
 	for _, dir := range []string{e.cfg.Workspace.CacheDir, e.cfg.Workspace.TempDir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("creating %s: %w", dir, err)
 		}
+	}
+	if e.ledger == nil {
+		l, err := guard.OpenLedger(filepath.Join(e.cfg.Workspace.CacheDir, "guard", "ledger.json"))
+		if err != nil {
+			return fmt.Errorf("opening write-guard ledger: %w", err)
+		}
+		e.ledger = l
 	}
 	format.EnsureRepoHook = e.ensureReplicaRepo
 	return nil
@@ -192,8 +203,12 @@ func (e *Engine) ensureReplicaRepo(ctx context.Context, dest config.Destination,
 	}
 	owner := dest.GitRemote.TargetOwner
 	if owner == "" {
-		owner = unit.Owner
+		// Never default to the source owner: the replica would resolve to
+		// the source repository itself.
+		return fmt.Errorf("destination %s: gitRemote.targetOwner is required with createWith", dest.Name)
 	}
+	// AllowExisting only matters for repositories bilge created on an
+	// earlier run; the write guard refuses anything else.
 	_, err = p.EnsureRepo(ctx, provider.RepoTarget{Owner: owner, Name: unit.Name, Create: true, AllowExisting: true, Visibility: "private"}, nil)
 	if err != nil {
 		return fmt.Errorf("creating replica repository %s/%s: %s", owner, unit.Name, redact.Error(err))

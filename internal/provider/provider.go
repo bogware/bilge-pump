@@ -98,6 +98,22 @@ type ImportOptions struct {
 	DryRun bool
 	// SourceUnit is the unit the metadata was captured from.
 	SourceUnit model.Unit
+	// NotifyUsers lets the restore notify people (assignments, review
+	// requests, watchers, @mentions). Default false: restored items are not
+	// assigned to anyone unless UserMap maps the user, providers ask the API
+	// to suppress notifications where it can, and mentions are neutralized.
+	NotifyUsers bool
+}
+
+// WriteAccessReporter is implemented by providers that can tell whether
+// their configured credential is able to change remote state. bilge only
+// needs read access to back up; doctor warns about writable source
+// credentials.
+type WriteAccessReporter interface {
+	// WriteAccess reports whether the credential can write. known is false
+	// when the provider cannot tell (e.g. fine-grained tokens); detail names
+	// the risky scopes or explains why it is unknown.
+	WriteAccess(ctx context.Context) (canWrite, known bool, detail string, err error)
 }
 
 // ImportReport summarises a metadata restore.

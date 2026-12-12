@@ -8,6 +8,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/engine"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -69,6 +70,10 @@ type EngineAPI interface {
 	KeyringStatus(ctx context.Context, destination string) (*engine.KeyringStatus, error)
 	RotateKey(ctx context.Context, destination string) error
 	ExportIdentities(ctx context.Context, destination string) (string, error)
+	GuardEntries() []guard.Entry
+	GuardAdopt(spec, note string) (guard.Resource, error)
+	GuardForget(spec string) (guard.Resource, error)
+	GuardProtect(spec string) (guard.Resource, error)
 }
 
 var _ EngineAPI = (*engine.Engine)(nil)

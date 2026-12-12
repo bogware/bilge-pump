@@ -15,6 +15,7 @@ import (
 
 	gh "github.com/google/go-github/v93/github"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -136,9 +137,27 @@ func skipReason(err error) string {
 	return redact.String(fmt.Sprintf("HTTP %d: %s%s", st, msg, hint))
 }
 
+// guardDenial returns the write guard refusal carried by err (unwrapped
+// from the *url.Error the HTTP client adds), or nil. Refusals hold no
+// credentials, so they are returned unredacted and stay detectable with
+// errors.Is(err, guard.ErrDenied).
+func guardDenial(err error) error {
+	if !errors.Is(err, guard.ErrDenied) {
+		return nil
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) && errors.Is(ue.Err, guard.ErrDenied) {
+		return ue.Err
+	}
+	return err
+}
+
 func (a *api) wrap(err error, method, path string) error {
 	if err == nil {
 		return nil
+	}
+	if d := guardDenial(err); d != nil {
+		return fmt.Errorf("GitHub API %s %s: %w", method, path, d)
 	}
 	var er *gh.ErrorResponse
 	if errors.As(err, &er) && er.Response != nil {
@@ -263,6 +282,9 @@ func (a *api) download(ctx context.Context, rawURL, accept string, w io.Writer, 
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
+		if d := guardDenial(err); d != nil {
+			return 0, fmt.Errorf("downloading %s: %w", redact.URL(rawURL), d)
+		}
 		return 0, fmt.Errorf("downloading %s: %s", redact.URL(rawURL), redact.Error(err))
 	}
 	defer resp.Body.Close()
@@ -334,6 +356,9 @@ func (a *api) graphql(ctx context.Context, query string, vars map[string]any, ou
 		req.Header.Set("Accept", "application/json")
 		resp, err := a.http.Do(req)
 		if err != nil {
+			if d := guardDenial(err); d != nil {
+				return fmt.Errorf("GitHub GraphQL: %w", d)
+			}
 			return fmt.Errorf("GitHub GraphQL: %s", redact.Error(err))
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))

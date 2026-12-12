@@ -18,6 +18,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/notify"
@@ -141,6 +142,9 @@ func (e *Engine) discover(ctx context.Context, policy string, sources []string) 
 		sources = p.Sources
 	}
 	ds, errs := e.discoverUnits(ctx, sources, nil)
+	if err := e.protectUnits(ctx, ds); err != nil {
+		errs = append(errs, err.Error())
+	}
 	units := make([]model.Unit, len(ds))
 	for i, d := range ds {
 		units[i] = d.unit
@@ -184,9 +188,24 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	}
 	e.emit(Event{Type: EvRunStart, RunID: runID, Policy: pol.Name, Message: fmt.Sprintf("backup run %s of policy %s started (%s)", runID, pol.Name, req.Trigger)})
 
-	units, derrs := e.discoverUnits(ctx, sources, req.Units)
+	// Sources are read under a capture guard (read-only, and every unit and
+	// URL read is recorded as protected). Destination writes (git-remote
+	// replicas) run under a write guard that can never reach a protected
+	// source.
+	capCtx := guard.WithGuard(ctx, guard.NewCapture(e.ledger, runID))
+	wg := guard.New(guard.Write, e.ledger, runID)
+	if err := wg.Protect(false, e.configuredScopes()...); err != nil {
+		return nil, err
+	}
+	ctx = guard.WithGuard(ctx, wg)
+	units, derrs := e.discoverUnits(capCtx, sources, req.Units)
 	res.Errors = append(res.Errors, derrs...)
 	res.Stats.UnitsTotal = len(units)
+	if err := e.protectUnits(capCtx, units); err != nil {
+		res.Errors = append(res.Errors, err.Error())
+		res.Status = StatusFailed
+		return e.finishRun(ctx, pol, res), nil
+	}
 
 	if req.DryRun {
 		for _, d := range units {
@@ -403,7 +422,7 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 	}
 	defer func() { _ = fl.Unlock() }()
 
-	m, err := e.capture(ctx, pol, run.RunID, d, kinds, ws)
+	m, err := e.capture(guard.WithGuard(ctx, guard.NewCapture(e.ledger, run.RunID)), pol, run.RunID, d, kinds, ws)
 	if err != nil {
 		ur.Status, ur.Error = StatusFailed, redact.Error(err)
 		return ur
@@ -650,4 +669,24 @@ func humanBytes(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
+// protectUnits records discovered units as protected backup sources in the
+// write-guard ledger, so no later run can write to them.
+func (e *Engine) protectUnits(ctx context.Context, ds []discovered) error {
+	g := guard.FromContext(ctx)
+	if g == nil || len(ds) == 0 {
+		return nil
+	}
+	rs := make([]guard.Resource, 0, 2*len(ds))
+	for _, d := range ds {
+		r := guard.FromUnit(d.unit)
+		// The unit and everything containing it (organization, user
+		// account, project) are inputs.
+		rs = append(append(rs, r), guard.Containers(r)...)
+	}
+	if err := g.Protect(true, rs...); err != nil {
+		return fmt.Errorf("recording backup sources in the write-guard ledger: %w", err)
+	}
+	return nil
 }

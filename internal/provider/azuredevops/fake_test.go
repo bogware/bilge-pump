@@ -3,9 +3,11 @@ package azuredevops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
 
@@ -25,7 +28,18 @@ type fakeADO struct {
 	routes []route
 	calls  []string // "METHOD path"
 	bodies map[string][]string
+	reqs   []fakeReq // every request, in order
 }
+
+// fakeReq is one request received by the fake.
+type fakeReq struct {
+	Method string
+	Path   string
+	Query  url.Values
+	Body   string
+}
+
+func (r fakeReq) String() string { return r.Method + " " + r.Path }
 
 type route struct {
 	method string
@@ -69,6 +83,7 @@ func (f *fakeADO) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.calls = append(f.calls, key)
 	f.bodies[key] = append(f.bodies[key], string(body))
+	f.reqs = append(f.reqs, fakeReq{Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Body: string(body)})
 	f.mu.Unlock()
 	for _, rt := range f.routes {
 		if rt.method != r.Method {
@@ -95,13 +110,47 @@ func (f *fakeADO) count(prefix string) int {
 	return n
 }
 
+// mutations returns every received request that is not a GET, HEAD or
+// OPTIONS (including read-only POST queries).
 func (f *fakeADO) mutations() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
-	for _, c := range f.calls {
-		if !strings.HasPrefix(c, "GET ") {
-			out = append(out, c)
+	for _, r := range f.reqs {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			out = append(out, r.String())
+		}
+	}
+	return out
+}
+
+// readOnlyPOSTPath matches the read-only POST queries the provider sends.
+var readOnlyPOSTPath = regexp.MustCompile(`(?i)/_apis/wit/(wiql|workitemsbatch)$`)
+
+// writes returns received requests that can change state: mutations
+// except the read-only POST queries.
+func (f *fakeADO) writes() []string {
+	var out []string
+	for _, m := range f.mutations() {
+		if strings.HasPrefix(m, "POST ") && readOnlyPOSTPath.MatchString(m) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// requests returns received requests matching method and path pattern.
+func (f *fakeADO) requests(method, pattern string) []fakeReq {
+	re := regexp.MustCompile("^" + pattern + "$")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []fakeReq
+	for _, r := range f.reqs {
+		if r.Method == method && re.MatchString(r.Path) {
+			out = append(out, r)
 		}
 	}
 	return out
@@ -129,6 +178,34 @@ func newTestProvider(t *testing.T, f *fakeADO, ado config.AzureDevOpsSource) (*P
 		return ctx.Err()
 	}
 	return p, &slept
+}
+
+// writeCtx returns a context with a write-mode guard on ledger l.
+func writeCtx(l *guard.Ledger) context.Context {
+	return guard.WithGuard(context.Background(), guard.New(guard.Write, l, "restore-1"))
+}
+
+// projectResource is the guard resource of a project on the fake's host.
+func projectResource(p *Provider, org, name, id string) guard.Resource {
+	return guard.Resource{Provider: Kind, Host: p.hostName(), Kind: guard.KindProject, Owner: org, Name: name, ID: id}
+}
+
+// ownedProjectCtx returns a write context whose ledger records the project
+// as created by bilge.
+func ownedProjectCtx(t *testing.T, p *Provider, org, name, id string) (context.Context, *guard.Ledger) {
+	t.Helper()
+	l := guard.NewMemoryLedger()
+	if err := l.Own(guard.Entry{Resource: projectResource(p, org, name, id), How: guard.HowCreated}); err != nil {
+		t.Fatal(err)
+	}
+	return writeCtx(l), l
+}
+
+func mustDeny(t *testing.T, err error) {
+	t.Helper()
+	if !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("expected a write guard refusal, got %v", err)
+	}
 }
 
 func fabrikamProject(f *fakeADO) {

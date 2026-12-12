@@ -7,7 +7,7 @@ bilge-pump is an open source project stewarded by **bogware**.
 - **Users** — anyone running bilge-pump. Feedback via issues and discussions is
   a valued contribution.
 - **Contributors** — anyone who has had a contribution merged.
-- **Maintainers** — members of the `@bogware/bilge-pump-maintainers` team. They
+- **Maintainers** — the people listed in `.github/CODEOWNERS`. They
   review and merge changes, triage issues, cut releases and handle security
   reports.
 

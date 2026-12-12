@@ -9,6 +9,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/notify"
 	"github.com/bogware/bilge-pump/internal/provider"
@@ -38,6 +39,9 @@ type Options struct {
 	Hostname string
 	// PublicURL of the web console, used for links in notifications.
 	PublicURL string
+	// GuardLedger overrides the write-guard ledger (default: the file
+	// <cacheDir>/guard/ledger.json).
+	GuardLedger *guard.Ledger
 }
 
 // Engine runs bilge operations. It is safe for concurrent use; concurrent
@@ -51,6 +55,7 @@ type Engine struct {
 	notifier Notifier
 	hostname string
 	pubURL   string
+	ledger   *guard.Ledger
 
 	impl *engineState
 }
@@ -69,6 +74,7 @@ func New(ctx context.Context, opts Options) (*Engine, error) {
 		notifier: opts.Notifier,
 		hostname: opts.Hostname,
 		pubURL:   opts.PublicURL,
+		ledger:   opts.GuardLedger,
 	}
 	if e.log == nil {
 		e.log = slog.Default()
@@ -99,6 +105,7 @@ func (e *Engine) Close() error { return e.close() }
 
 // Discover lists units in scope for a policy (or explicit sources).
 func (e *Engine) Discover(ctx context.Context, policy string, sources []string) ([]model.Unit, error) {
+	ctx = e.guarded(ctx, guardCapture)
 	return e.discover(ctx, policy, sources)
 }
 
@@ -109,26 +116,31 @@ func (e *Engine) Backup(ctx context.Context, req BackupRequest) (*RunResult, err
 
 // Snapshots lists snapshots on a destination.
 func (e *Engine) Snapshots(ctx context.Context, destination string, f model.SnapshotFilter) ([]model.SnapshotInfo, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.snapshots(ctx, destination, f)
 }
 
 // Snapshot returns one snapshot.
 func (e *Engine) Snapshot(ctx context.Context, destination, id string) (model.SnapshotInfo, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.snapshot(ctx, destination, id)
 }
 
 // Forget deletes one snapshot (honouring immutability).
 func (e *Engine) Forget(ctx context.Context, destination, id string) error {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.forget(ctx, destination, id)
 }
 
 // SetLegalHold places or releases a legal hold.
 func (e *Engine) SetLegalHold(ctx context.Context, destination, id string, on bool) error {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.setLegalHold(ctx, destination, id, on)
 }
 
 // Prune applies a policy's retention rules.
 func (e *Engine) Prune(ctx context.Context, req PruneRequest) ([]PruneResult, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.prune(ctx, req)
 }
 
@@ -139,11 +151,13 @@ func (e *Engine) Restore(ctx context.Context, req RestoreRequest) (*RestoreResul
 
 // RestoreFile streams a single file at ref from a snapshot.
 func (e *Engine) RestoreFile(ctx context.Context, destination, snapshotID, ref, path string, w io.Writer) error {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.restoreFile(ctx, destination, snapshotID, ref, path, w)
 }
 
 // Verify checks destination integrity.
 func (e *Engine) Verify(ctx context.Context, req VerifyRequest) ([]VerifyResult, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.verify(ctx, req)
 }
 
@@ -153,31 +167,55 @@ func (e *Engine) Drill(ctx context.Context, req DrillRequest) (*DrillResult, err
 }
 
 // Doctor diagnoses tooling, configuration, sources and destinations.
-func (e *Engine) Doctor(ctx context.Context) *DoctorReport { return e.doctor(ctx) }
+func (e *Engine) Doctor(ctx context.Context) *DoctorReport {
+	return e.doctor(e.guarded(ctx, guard.ReadOnly))
+}
 
 // CheckSource verifies a source's connectivity and credentials.
 func (e *Engine) CheckSource(ctx context.Context, name string) (provider.CheckResult, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.checkSource(ctx, name)
 }
 
 // CheckDestination verifies a destination is reachable, writable and its
 // keyring unlockable (initializing it if needed).
 func (e *Engine) CheckDestination(ctx context.Context, name string) error {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.checkDestination(ctx, name)
 }
 
 // KeyringStatus describes a destination keyring.
 func (e *Engine) KeyringStatus(ctx context.Context, destination string) (*KeyringStatus, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.keyringStatus(ctx, destination)
 }
 
 // RotateKey adds a new data identity to a destination keyring.
 func (e *Engine) RotateKey(ctx context.Context, destination string) error {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.rotateKey(ctx, destination)
 }
 
 // ExportIdentities returns the unwrapped identities of a destination in age
 // identity-file format (break-glass recovery). Callers must audit this.
 func (e *Engine) ExportIdentities(ctx context.Context, destination string) (string, error) {
+	ctx = e.guarded(ctx, guard.ReadOnly)
 	return e.exportIdentities(ctx, destination)
 }
+
+// guardCapture selects a read-only guard that records every source it reads
+// as protected.
+const guardCapture = guard.Mode(-1)
+
+// guarded attaches a fresh write guard of the given mode to ctx, replacing
+// any guard a caller attached: the engine alone decides what may be written.
+// Backup, restore and drill attach their own guards with their run IDs.
+func (e *Engine) guarded(ctx context.Context, mode guard.Mode) context.Context {
+	if mode == guardCapture {
+		return guard.WithGuard(ctx, guard.NewCapture(e.ledger, ""))
+	}
+	return guard.WithGuard(ctx, guard.New(mode, e.ledger, ""))
+}
+
+// GuardLedger returns the write-guard ledger.
+func (e *Engine) GuardLedger() *guard.Ledger { return e.ledger }

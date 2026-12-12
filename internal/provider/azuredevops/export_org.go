@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -22,6 +23,9 @@ import (
 //	packages.jsonl      organization-scoped Azure Artifacts feeds (opt-in)
 func (p *Provider) exportOrg(ctx context.Context, u model.Unit, kinds model.ArtifactSet, w provider.MetadataWriter) error {
 	org := u.Owner
+	if err := protect(ctx, guard.Resource{Provider: Kind, Host: p.guardHost(), Kind: guard.KindOrg, Owner: org}); err != nil {
+		return err
+	}
 	return runSteps(kinds, w, []exportStep{
 		{model.ArtifactTeams, "groups and users", func() error {
 			var groups []json.RawMessage

@@ -4,6 +4,7 @@
 
 | Threat | Mitigations |
 |--------|-------------|
+| A bilge bug, misconfiguration or wrong restore target damages the source it protects | [Write guard](../guides/safety.md): sources are read-only by construction; writes only to resources bilge created or you adopted; protection wins over ownership; refusals happen before requests leave the process |
 | Compromised VCS admin deletes repositories or rewrites history | Backups live outside the platform; immutable destinations; point-in-time restore |
 | Ransomware or an attacker with storage credentials deletes backups | Compliance-mode Object Lock / immutability; bilge principal lacks bypass permissions; legal holds |
 | Storage provider or bucket exposure | Client-side encryption; storage sees only ciphertext |

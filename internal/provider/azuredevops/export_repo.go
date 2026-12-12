@@ -29,6 +29,9 @@ func (p *Provider) exportRepo(ctx context.Context, u model.Unit, kinds model.Art
 	if err != nil {
 		return err
 	}
+	if err := p.protectRepoUnit(ctx, u); err != nil {
+		return err
+	}
 	repoID := u.ID
 	if u.Repo != nil && u.Repo.Extra[extraRepoID] != "" {
 		repoID = u.Repo.Extra[extraRepoID]

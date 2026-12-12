@@ -16,6 +16,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/engine"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -85,6 +86,15 @@ func (f *fakeEngine) KeyringStatus(_ context.Context, d string) (*engine.Keyring
 	return &engine.KeyringStatus{Destination: d}, f.err
 }
 func (f *fakeEngine) RotateKey(context.Context, string) error { return f.err }
+func (f *fakeEngine) GuardEntries() []guard.Entry             { return nil }
+func (f *fakeEngine) GuardAdopt(spec, _ string) (guard.Resource, error) {
+	return guard.ParseSpec(spec)
+}
+func (f *fakeEngine) GuardForget(spec string) (guard.Resource, error) { return guard.ParseSpec(spec) }
+func (f *fakeEngine) GuardProtect(spec string) (guard.Resource, error) {
+	return guard.ParseSpec(spec)
+}
+
 func (f *fakeEngine) ExportIdentities(context.Context, string) (string, error) {
 	return "AGE-SECRET-KEY-1EXAMPLE\n", f.err
 }

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/storage"
 )
@@ -207,6 +209,9 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 		if gr.TargetOwner != "" {
 			target.Owner = gr.TargetOwner
 		}
+		// Create the repository the URL template actually points at (the
+		// template may rename it, e.g. "{owner_path}-{name}").
+		target.Name = repoNameFromURL(url, u.Name)
 		if err := format.EnsureRepoHook(ctx, f.opts.Destination, target); err != nil {
 			return model.SnapshotInfo{}, fmt.Errorf("ensuring target repository: %w", err)
 		}
@@ -214,6 +219,12 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 	creds, err := f.credentials(ctx)
 	if err != nil {
 		return model.SnapshotInfo{}, err
+	}
+	// The replica must be a repository bilge created (createWith) or an
+	// empty one it claims now; it can never be a backup source.
+	lister, _ := f.git.(gitx.RemoteLister)
+	if err := guard.ClaimRemote(ctx, lister, url, creds); err != nil {
+		return model.SnapshotInfo{}, fmt.Errorf("replica %s: %w", guard.RedactURL(url), err)
 	}
 	repoDir := filepath.Join(req.Workspace, model.WorkspaceRepoDir)
 	refs, err := f.git.ListRefs(ctx, repoDir)
@@ -486,3 +497,25 @@ func (f *Format) Maintenance(context.Context, bool) error { return nil }
 func (f *Format) Close() error { return nil }
 
 var _ format.Format = (*Format)(nil)
+
+// repoNameFromURL returns the last path segment of a git URL without
+// ".git" (URL-unescaped), or fallback if there is none.
+func repoNameFromURL(raw, fallback string) string {
+	p := raw
+	if u, err := neturl.Parse(raw); err == nil && u.Path != "" {
+		p = u.Path
+	} else if i := strings.LastIndex(raw, ":"); i >= 0 && !strings.Contains(raw, "://") {
+		p = raw[i+1:] // scp-like git@host:owner/name.git
+	}
+	p = strings.TrimSuffix(strings.TrimSuffix(p, "/"), ".git")
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		p = p[i+1:]
+	}
+	if un, err := neturl.PathUnescape(p); err == nil {
+		p = un
+	}
+	if p == "" {
+		return fallback
+	}
+	return p
+}

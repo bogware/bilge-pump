@@ -3,6 +3,7 @@ package azuredevops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -23,23 +24,34 @@ func (im *importer) importRepo(ctx context.Context, target model.Unit) error {
 	if target.Repo != nil {
 		repoID = target.Repo.Extra[extraRepoID]
 	}
-	if repoID == "" {
-		var repo repository
-		if _, err := im.p.c.getJSON(ctx, im.api(im.pp()+"/_apis/git/repositories/"+escapeSeg(target.Name), nil, ""), &repo); err != nil {
-			return fmt.Errorf("looking up target repository: %w", err)
+	if repoID == "" && im.pr.ID != "" {
+		repo, err := im.targetRepo(ctx, target)
+		switch {
+		case err == nil:
+			repoID = repo.ID
+		case !im.opts.DryRun || !errors.Is(err, errRepoMissing):
+			return err
 		}
-		repoID = repo.ID
 	}
+	// Branch policies and build definitions are project resources (a
+	// policy is scoped to a repository by its settings, not stored with
+	// it), so they need a project bilge owns.
+	var projectLevel []model.ArtifactKind
 	if im.kinds.Has(model.ArtifactBranchPolicies) && im.r.Has("branch_policies") {
-		if err := im.importBranchPolicies(ctx, repoID); err != nil {
+		if im.repoOnly {
+			projectLevel = append(projectLevel, model.ArtifactBranchPolicies)
+		} else if err := im.importBranchPolicies(ctx, repoID); err != nil {
 			return err
 		}
 	}
 	if im.kinds.Has(model.ArtifactPipelines) && im.r.Has("pipelines") {
-		if err := im.importBuildDefinitions(ctx, "pipelines", repoID, target.Name); err != nil {
+		if im.repoOnly {
+			projectLevel = append(projectLevel, model.ArtifactPipelines)
+		} else if err := im.importBuildDefinitions(ctx, "pipelines", repoID, target.Name); err != nil {
 			return err
 		}
 	}
+	defer im.skipProjectKinds(projectLevel)
 	if im.kinds.Has(model.ArtifactPullRequests) && im.r.Has("pull_requests") {
 		if err := im.importPullRequests(ctx, repoID); err != nil {
 			return err
@@ -254,7 +266,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 		by, byName := identity(h.CreatedBy)
 		note := im.attribution(fmt.Sprintf("pull request !%d", h.ID), im.mapUser(by, byName), h.CreationDate)
 		if strings.EqualFold(h.Status, "active") && im.refExists(ctx, refCache, base, h.SourceRefName) && im.refExists(ctx, refCache, base, h.TargetRefName) {
-			desc := h.Description
+			desc := im.neutralize(h.Description)
 			if note != "" {
 				desc = note + "\n\n" + desc
 			}
@@ -277,7 +289,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 				var comments []map[string]any
 				for i, c := range cs {
 					u, d := identity(c.Author)
-					text := c.Content
+					text := im.neutralize(c.Content)
 					if n := im.attribution("comment", im.mapUser(u, d), c.PublishedAt); n != "" {
 						text = "_" + n + "_\n\n" + text
 					}
@@ -299,7 +311,15 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 			}
 			return nil
 		}
-		// Preserve history as a work item.
+		// Preserve history as a work item: a project resource.
+		if im.repoOnly {
+			im.rep.Skipped[model.ArtifactPullRequests]++
+			if !im.prItemsWarned {
+				im.prItemsWarned = true
+				im.warn("completed, abandoned and unmergeable pull requests are preserved as work items, which needs a project created by bilge; they were skipped (restore into a project bilge created to include them)")
+			}
+			return nil
+		}
 		var b strings.Builder
 		b.WriteString(htmlNote(note))
 		fmt.Fprintf(&b, "<p><b>Status:</b> %s<br><b>Source:</b> %s<br><b>Target:</b> %s<br><b>Created:</b> %s by %s",
@@ -345,7 +365,7 @@ func (im *importer) createHistoryItem(ctx context.Context, fields map[string]any
 	}
 	var lastErr error
 	for _, typ := range []string{"Issue", "Task"} {
-		_, err := im.mutate(ctx, request{method: http.MethodPost, url: im.api(im.pp()+"/_apis/wit/workitems/$"+url.PathEscape(typ), nil, ""), body: ops, contentType: "application/json-patch+json"}, nil)
+		_, err := im.mutate(ctx, request{method: http.MethodPost, url: im.api(im.pp()+"/_apis/wit/workitems/$"+url.PathEscape(typ), im.notifyQuery(), ""), body: ops, contentType: "application/json-patch+json"}, nil)
 		if err == nil {
 			return nil
 		}

@@ -30,8 +30,9 @@ checks **before** the repository becomes visible.
 
 ## 2. Organization settings
 
-- [ ] Create the team **`bogware/bilge-pump-maintainers`** and grant it
-      *Maintain* on the repository (CODEOWNERS refers to it).
+- [ ] Optionally create a maintainers team in the bogware organization and
+      replace the individual owners in `.github/CODEOWNERS` and
+      `GOVERNANCE.md` with it.
 - [ ] Review the organization's **default repository permission**. It is
       currently *Write*; set it to *Read* (or *None*).
 - [ ] Keep two-factor authentication required (already on).

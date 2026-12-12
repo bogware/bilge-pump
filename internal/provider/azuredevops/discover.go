@@ -153,7 +153,15 @@ func (p *Provider) orgUnit(org string) model.Unit {
 }
 
 func (p *Provider) repoUnit(org string, pr *project, r repository) model.Unit {
+	p.rememberRepo(pr.ID, r)
 	vis := strings.ToLower(pr.Visibility)
+	extra := map[string]string{
+		extraOrg: org, extraProject: pr.Name, extraProjectID: pr.ID,
+		extraRepoID: r.ID, extraKind: kindRepo,
+	}
+	if id, name := pr.process(); id != "" || name != "" {
+		extra[extraProcessID], extra[extraProcessName] = id, name
+	}
 	return model.Unit{
 		Type: model.UnitRepo, Provider: Kind, Source: p.name, Host: p.hostName(),
 		Owner: org + "/" + pr.Name, Name: r.Name, ID: r.ID,
@@ -167,10 +175,7 @@ func (p *Provider) repoUnit(org string, pr *project, r repository) model.Unit {
 			Disabled:      r.IsDisabled,
 			Empty:         r.Size == 0 && r.DefaultBranch == "",
 			SizeKB:        r.Size / 1024,
-			Extra: map[string]string{
-				extraOrg: org, extraProject: pr.Name, extraProjectID: pr.ID,
-				extraRepoID: r.ID, extraKind: kindRepo,
-			},
+			Extra:         extra,
 		},
 	}
 }

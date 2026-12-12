@@ -185,7 +185,7 @@ Get started with 'bilge init', then 'bilge backup'.`,
 		}
 	}
 	add("ops", a.backupCmd(), a.restoreCmd(), a.snapshotsCmd(), a.pruneCmd(), a.verifyCmd(), a.drillCmd(), a.discoverCmd())
-	add("manage", a.initCmd(), a.configCmd(), a.sourcesCmd(), a.destinationsCmd(), a.keysCmd(), a.authCmd(), a.doctorCmd(), a.versionCmd())
+	add("manage", a.initCmd(), a.configCmd(), a.sourcesCmd(), a.destinationsCmd(), a.keysCmd(), a.guardCmd(), a.authCmd(), a.doctorCmd(), a.versionCmd())
 	add("run", a.daemonCmd(), a.serverCmd())
 	root.SetHelpCommandGroupID("manage")
 	root.SetCompletionCommandGroupID("manage")

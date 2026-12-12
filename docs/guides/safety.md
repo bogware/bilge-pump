@@ -1,0 +1,85 @@
+# Safety: bilge never changes what it backs up
+
+bilge holds credentials for the systems it protects, so it is built to be
+unable to damage them. The rule is simple:
+
+> **bilge never writes to a backup source. It writes only to resources it
+> created itself, or that you explicitly adopt.**
+
+Protection always wins: a repository that was ever backed up can't be
+written to, even if something also marks it as owned.
+
+## What that means in practice
+
+| Operation | What bilge may change |
+|---|---|
+| `backup`, `discover`, `verify`, `doctor`, `sources check` | Nothing on GitHub, Azure DevOps or git remotes. Every unit read is recorded as protected. |
+| `restore` to a provider | Creates a new repository (and, on Azure DevOps, a new project when needed) and fills it. Refuses existing repositories bilge did not create. |
+| `restore --to git:URL` | Pushes only to an empty repository (which bilge then owns) or one bilge populated before. |
+| `drill` | Creates `*-bilge-drill-*` repositories and deletes only those, after re-checking their immutable ID. |
+| `git-remote` replicas | Pushes only to replicas bilge created (`createWith`) or claimed while empty. Never to a source. |
+
+`--force` and `--allow-existing` never override these rules. They only
+apply to repositories bilge already owns.
+
+## How it is enforced
+
+Four independent layers, each failing closed (details in
+[ADR 0005](../architecture/decisions/0005-write-guard.md)):
+
+1. Every GitHub and Azure DevOps API request is classified. Any request that
+   can change something needs explicit permission for that exact resource,
+   or it is refused before it leaves the process.
+2. Every git push is checked against the ledger; every URL a backup fetches
+   from becomes protected.
+3. The engine decides restore targets: new, empty, or owned with a matching
+   immutable ID. A restore also protects every unit stored on the
+   destination, so a freshly installed disaster-recovery host is as safe as
+   the original one.
+4. `bilge doctor` warns when a source credential could write.
+
+## The ledger
+
+The ledger at `<cacheDir>/guard/ledger.json` records owned resources and
+protected sources:
+
+```sh
+bilge guard list
+bilge guard list -o json
+```
+
+Protect something before its first backup:
+
+```sh
+bilge guard protect github:example-org
+```
+
+## Dedicated restore targets
+
+To restore organization-level settings, or into an existing empty
+organization or project, adopt it first:
+
+```sh
+bilge guard adopt github:example-restore-sandbox --note "DR sandbox"
+bilge guard adopt azuredevops:contoso/restore-sandbox
+```
+
+Adoption is refused for anything a configured source covers or that was ever
+backed up. Adopted resources can be written to but are never deleted.
+`bilge guard forget RESOURCE` reverses an adoption (protection can't be
+removed).
+
+## Quiet restores
+
+Provider restores don't notify people by default: restored issues, pull
+requests and work items aren't assigned to anyone unless your `--user-map`
+maps the user, review requests aren't sent, Azure DevOps work item updates
+use `suppressNotifications`, and @mentions are neutralized. Pass
+`--notify-users` to restore assignments and notifications.
+
+## Credentials
+
+bilge needs only read access to back up. Use read-only credentials for
+sources (fine-grained GitHub tokens with read permissions, Azure DevOps PATs
+with read scopes) and, if you restore through bilge, a separate source entry
+with write access to your restore targets only.

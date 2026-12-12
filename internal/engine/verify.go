@@ -16,6 +16,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/notify"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -197,6 +198,13 @@ func (e *Engine) drill(ctx context.Context, req DrillRequest) (*DrillResult, err
 		runID = model.NewID(start)
 	}
 	res := &DrillResult{RunID: runID, Policy: pol.Name, StartedAt: start, Status: StatusRunning}
+	// Drills restore into new repositories and delete them afterwards; the
+	// write guard limits both to what the drill itself created.
+	dg := guard.New(guard.Write, e.ledger, runID)
+	if err := dg.Protect(false, e.configuredScopes()...); err != nil {
+		return nil, err
+	}
+	ctx = guard.WithGuard(ctx, dg)
 	e.emit(Event{Type: EvDrillStart, RunID: runID, Policy: pol.Name, Message: "restore drill started for policy " + pol.Name})
 	sample := req.SampleSize
 	if sample == 0 {

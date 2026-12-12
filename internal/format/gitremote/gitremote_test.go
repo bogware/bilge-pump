@@ -14,12 +14,13 @@ import (
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/format/gitremote"
 	"github.com/bogware/bilge-pump/internal/format/internal/formattest"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/storage"
 )
 
 func TestGitRemoteReplica(t *testing.T) {
-	ctx := context.Background()
+	ctx := guard.WithGuard(context.Background(), guard.New(guard.Write, nil, "test"))
 	fx := formattest.NewFixture(t)
 	head := fx.Run("rev-parse", "HEAD")
 	fx.Run("update-ref", "refs/pull/3/head", head)
@@ -131,5 +132,74 @@ func TestTargetURL(t *testing.T) {
 	got := gitremote.TargetURL("https://git.example.com/{owner_path}/{name}.git", u)
 	if got != "https://git.example.com/contoso-fabrikam/app.git" {
 		t.Fatal(got)
+	}
+}
+
+// TestReplicaWriteGuard: a replica may only be a repository bilge created or
+// an empty one it claims; never a populated repository it did not create,
+// never a protected backup source, and never without a write guard.
+func TestReplicaWriteGuard(t *testing.T) {
+	fx := formattest.NewFixture(t)
+	targetRoot := t.TempDir()
+	tmpl := "file:///" + strings.TrimPrefix(filepath.ToSlash(targetRoot), "/") + "/{owner}/{name}.git"
+	// The fixture unit's replica path, pre-populated by "someone else".
+	m := fx.Capture(nil, nil)
+	target := filepath.Join(targetRoot, m.Manifest.Unit.Owner, m.Manifest.Unit.Name+".git")
+	if err := exec.Command("git", "clone", "-q", "--bare", filepath.Join(fx.WS, "repo.git"), target).Run(); err != nil {
+		t.Fatal(err)
+	}
+	opts := formattest.Options(t, gitremote.Kind, nil, nil, fx.Git)
+	opts.Destination.GitRemote = &config.GitRemote{URLTemplate: tmpl}
+	fm, err := format.Open(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fm.Init(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	req := fx.Request(m, time.Now())
+	if _, err := fm.Write(context.Background(), req); !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("write without guard: %v", err)
+	}
+	ledger := guard.NewMemoryLedger()
+	w := guard.WithGuard(context.Background(), guard.New(guard.Write, ledger, "r"))
+	if _, err := fm.Write(w, req); !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("write into populated, unowned replica: %v", err)
+	}
+	// Empty but protected (a backup source): refused.
+	if err := os.RemoveAll(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("git", "init", "-q", "--bare", target).Run(); err != nil {
+		t.Fatal(err)
+	}
+	url := gitremote.TargetURL(tmpl, m.Manifest.Unit)
+	if err := guard.NewCapture(ledger, "b").ProtectURL(url); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fm.Write(w, req); !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("write into protected replica: %v", err)
+	}
+	// Empty and not protected: claimed, then owned on later writes.
+	fresh := guard.NewMemoryLedger()
+	w2 := guard.WithGuard(context.Background(), guard.New(guard.Write, fresh, "r2"))
+	for i := 0; i < 2; i++ {
+		if _, err := fm.Write(w2, fx.Request(fx.Capture(nil, nil), time.Now())); err != nil {
+			t.Fatalf("write %d into empty replica: %v", i, err)
+		}
+	}
+}
+
+func TestRepoNameFromURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://dev.azure.com/contoso/standby/_git/example-org-widgets": "example-org-widgets",
+		"https://github.com/example-org/widgets.git":                     "widgets",
+		"git@github.com:example-org/widgets.git":                         "widgets",
+		"https://dev.azure.com/contoso/standby/_git/my%20repo":           "my repo",
+		"file:///C:/replicas/example-org/widgets.git":                    "widgets",
+	} {
+		if got := gitremote.RepoNameFromURL(in, "fallback"); got != want {
+			t.Errorf("RepoNameFromURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

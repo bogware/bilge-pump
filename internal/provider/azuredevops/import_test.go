@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -77,7 +78,7 @@ func TestImportWorkItemsRemapsRelations(t *testing.T) {
 	f.json("POST", "/contoso/Fabrikam/_apis/wit/attachments", map[string]any{"id": "new-att", "url": f.srv.URL + "/contoso/_apis/wit/attachments/new-att"})
 	f.json("POST", `/contoso/Fabrikam/_apis/wit/workItems/\d+/comments`, map[string]any{"id": 1})
 	var patches []string
-	f.on("PATCH", `/contoso/_apis/wit/workitems/(\d+)`, func(w http.ResponseWriter, _ *http.Request, m []string, body []byte) {
+	f.on("PATCH", `/contoso/Fabrikam/_apis/wit/workitems/(\d+)`, func(w http.ResponseWriter, _ *http.Request, m []string, body []byte) {
 		mu.Lock()
 		patches = append(patches, m[1]+":"+string(body))
 		mu.Unlock()
@@ -88,7 +89,8 @@ func TestImportWorkItemsRemapsRelations(t *testing.T) {
 	dir := workItemsWorkspace(t)
 	target := model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}
 	opts := provider.ImportOptions{Attribution: true, SourceUnit: model.Unit{Type: model.UnitOrg, Owner: "legacy/Legacy"}, UserMap: map[string]string{"octo-user@example.com": "example-user@example.com"}}
-	rep, err := p.Import(context.Background(), target, model.NewArtifactSet(model.ArtifactWorkItems, model.ArtifactAttachments), provider.NewWorkspaceReader(dir), opts)
+	ctx, _ := ownedProjectCtx(t, p, "contoso", "Fabrikam", "p-fab")
+	rep, err := p.Import(ctx, target, model.NewArtifactSet(model.ArtifactWorkItems, model.ArtifactAttachments), provider.NewWorkspaceReader(dir), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +135,8 @@ func TestImportDryRunMakesNoMutations(t *testing.T) {
 	}
 	opts := provider.ImportOptions{DryRun: true, Attribution: true, SourceUnit: model.Unit{Owner: "legacy/Legacy"}}
 	kinds := model.NewArtifactSet(model.ArtifactWorkItems, model.ArtifactAttachments, model.ArtifactVariables, model.ArtifactSecrets, model.ArtifactBoards)
-	rep, err := p.Import(context.Background(), model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, kinds, provider.NewWorkspaceReader(dir), opts)
+	ctx, _ := ownedProjectCtx(t, p, "contoso", "Fabrikam", "p-fab")
+	rep, err := p.Import(ctx, model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, kinds, provider.NewWorkspaceReader(dir), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +158,8 @@ func TestVariableGroupImportUsesPlaceholders(t *testing.T) {
 	})
 	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
 	dir := writeWorkspace(t, map[string]string{"variable_groups.jsonl": `{"name":"Prod","variables":{"DB_PASS":{"isSecret":true}}}` + "\n"})
-	rep, err := p.Import(context.Background(), model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactVariables, model.ArtifactSecrets), provider.NewWorkspaceReader(dir), provider.ImportOptions{})
+	ctx, _ := ownedProjectCtx(t, p, "contoso", "Fabrikam", "p-fab")
+	rep, err := p.Import(ctx, model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactVariables, model.ArtifactSecrets), provider.NewWorkspaceReader(dir), provider.ImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +192,7 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
-	ctx := context.Background()
+	ctx := writeCtx(guard.NewMemoryLedger())
 
 	if _, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets"}, nil); err == nil {
 		t.Fatal("expected error when creation is not allowed")
@@ -217,8 +221,14 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 func TestEnsureRepoMissingProject(t *testing.T) {
 	f := newFake(t)
 	p, _ := newTestProvider(t, f, config.AzureDevOpsSource{Projects: []string{"contoso/Fabrikam"}})
-	_, err := p.EnsureRepo(context.Background(), provider.RepoTarget{Owner: "contoso/Nope", Name: "x", Create: true}, nil)
-	if err == nil || !strings.Contains(err.Error(), "create it in Azure DevOps first") {
+	_, err := p.EnsureRepo(writeCtx(nil), provider.RepoTarget{Owner: "contoso/Nope", Name: "x"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "creation is not allowed") {
 		t.Fatalf("err = %v", err)
+	}
+	// Without a write guard the project is not created either.
+	_, err = p.EnsureRepo(context.Background(), provider.RepoTarget{Owner: "contoso/Nope", Name: "x", Create: true}, nil)
+	mustDeny(t, err)
+	if w := f.mutations(); len(w) != 0 {
+		t.Fatalf("mutating requests sent: %v", w)
 	}
 }

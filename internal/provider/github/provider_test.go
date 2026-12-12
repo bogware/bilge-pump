@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 )
@@ -346,18 +348,26 @@ func TestDeviceLogin(t *testing.T) {
 
 func TestDeleteRepoSafetyRail(t *testing.T) {
 	f := newFakeGitHub(t)
-	f.json(http.MethodDelete, "/repos/example-org/widgets-bilge-drill-20260101", 204, nil)
+	drill := "widgets-bilge-drill-20260101"
+	f.json(http.MethodGet, "/repos/example-org/"+drill, 200, repoJSON(f, "example-org", drill, nil))
+	f.json(http.MethodDelete, "/repos/example-org/"+drill, 204, nil)
 	p := newTestProvider(t, f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
-	if err := p.DeleteRepo(context.Background(), model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets"}); err == nil {
+	l := guard.NewMemoryLedger()
+	ctx := writeCtx(l)
+	if err := p.DeleteRepo(ctx, model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets"}); err == nil {
 		t.Fatal("deleting a non-drill repository must be refused")
 	}
 	if len(f.callsMatching(http.MethodDelete, "")) != 0 {
 		t.Fatal("no DELETE may be sent for refused repositories")
 	}
-	if err := p.DeleteRepo(context.Background(), model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: "widgets-bilge-drill-20260101"}); err != nil {
+	live := repoRes("example-org", drill, strconv.Itoa(1000+len(drill)))
+	if err := guard.New(guard.Write, l, "drill").Created(live); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.callsMatching(http.MethodDelete, "/repos/example-org/widgets-bilge-drill-20260101")) != 1 {
+	if err := p.DeleteRepo(ctx, model.Unit{Type: model.UnitRepo, Owner: "example-org", Name: drill}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.callsMatching(http.MethodDelete, "/repos/example-org/"+drill)) != 1 {
 		t.Fatal("expected DELETE for drill repository")
 	}
 }
@@ -373,7 +383,8 @@ func TestEnsureRepo(t *testing.T) {
 	f.json(http.MethodGet, "/repos/example-org/existing", 200, repoJSON(f, "example-org", "existing", nil))
 	f.list("/repos/example-org/existing/branches", map[string]any{"name": "main"})
 	p := newTestProvider(t, f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
-	ctx := context.Background()
+	l := guard.NewMemoryLedger()
+	ctx := writeCtx(l)
 
 	// Replica creation without a source manifest: private, no description.
 	u, err := p.EnsureRepo(ctx, providerTarget("example-org", "replica", true), nil)
@@ -391,12 +402,21 @@ func TestEnsureRepo(t *testing.T) {
 	if created["visibility"] != "internal" || created["description"] != "Widgets" || created["homepage"] != "https://example.com" || created["has_wiki"] != true {
 		t.Fatalf("created=%v", created)
 	}
-	// Existing non-empty repository is refused unless allowed.
-	if _, err := p.EnsureRepo(ctx, providerTarget("example-org", "existing", true), src); err == nil {
-		t.Fatal("expected refusal for existing non-empty repository")
-	}
+	// An existing repository bilge did not create is refused, even when
+	// restoring into existing repositories is allowed.
 	tgt := providerTarget("example-org", "existing", false)
 	tgt.AllowExisting = true
+	if _, err := p.EnsureRepo(ctx, tgt, src); !errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("expected guard refusal for a foreign repository, got %v", err)
+	}
+	// Once adopted, a non-empty one still needs AllowExisting.
+	existing := repoRes("example-org", "existing", strconv.Itoa(1000+len("existing")))
+	if err := l.Adopt(existing, "dedicated restore target"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.EnsureRepo(ctx, providerTarget("example-org", "existing", true), src); err == nil || errors.Is(err, guard.ErrDenied) {
+		t.Fatalf("expected refusal for existing non-empty repository, got %v", err)
+	}
 	if _, err := p.EnsureRepo(ctx, tgt, src); err != nil {
 		t.Fatal(err)
 	}

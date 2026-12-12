@@ -12,6 +12,7 @@ import (
 
 	gh "github.com/google/go-github/v93/github"
 
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
@@ -668,11 +669,18 @@ func (im *importer) repoPermissions(ctx context.Context) error {
 		return err
 	}
 	for _, c := range collabs {
-		login := im.mapUser(str(c, "login"))
-		if login == "" || strings.EqualFold(login, im.t.Owner) {
+		src := str(c, "login")
+		if src == "" || strings.EqualFold(im.mapUser(src), im.t.Owner) {
 			continue
 		}
 		perm := apiPermission(highestPermission(c))
+		login, ok := im.involve(src)
+		if !ok {
+			// Adding a collaborator invites (and notifies) them.
+			im.skipped(model.ArtifactPermissions)
+			im.manual("grant %s %q access to %s/%s (not invited automatically: map the user in the user map, or enable user notifications)", src, perm, im.t.Owner, im.t.Name)
+			continue
+		}
 		if err := im.send(ctx, http.MethodPut, im.repoPath("collaborators", login), obj{"permission": perm}, nil); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -696,8 +704,14 @@ func (im *importer) repoPermissions(ctx context.Context) error {
 			continue
 		}
 		if err := im.send(ctx, http.MethodPut, esc("orgs", im.t.Owner, "teams", slug, "repos", im.t.Owner, im.t.Name), obj{"permission": perm}, nil); err != nil {
-			im.warn("team %s permission: %v", slug, err)
 			im.skipped(model.ArtifactPermissions)
+			if errors.Is(err, guard.ErrDenied) {
+				// Team grants change the organization's team, which bilge
+				// may only do in organizations it created or adopted.
+				im.manual("grant team %s %q access to %s/%s (bilge does not change teams of organizations it did not create)", slug, perm, im.t.Owner, im.t.Name)
+				continue
+			}
+			im.warn("team %s permission: %v", slug, err)
 			continue
 		}
 		im.created(model.ArtifactPermissions)

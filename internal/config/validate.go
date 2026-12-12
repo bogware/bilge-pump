@@ -163,6 +163,9 @@ func Validate(c *Config) error {
 				v.secret(p+".gitRemote.password", d.GitRemote.Password)
 				v.secret(p+".gitRemote.sshKey", d.GitRemote.SSHKey)
 				if d.GitRemote.CreateWith != "" {
+					if d.GitRemote.TargetOwner == "" {
+						v.add("%s: gitRemote.targetOwner is required with createWith (replicas are never created in the source owner, where they would collide with the source repositories)", p)
+					}
 					if _, ok := c.Source(d.GitRemote.CreateWith); !ok {
 						v.add("%s: gitRemote.createWith references unknown source %q", p, d.GitRemote.CreateWith)
 					}

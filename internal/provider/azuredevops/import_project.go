@@ -402,7 +402,7 @@ func (im *importer) importWorkItems(ctx context.Context) error {
 		im.rep.Created[model.ArtifactWorkItems]++
 		for _, c := range comments[it.wi.ID] {
 			u, d := identity(c.CreatedBy)
-			text := htmlNote(im.attribution("comment", im.mapUser(u, d), c.CreatedDate)) + c.Text
+			text := htmlNote(im.attribution("comment", im.mapUser(u, d), c.CreatedDate)) + im.neutralize(c.Text)
 			if _, err := im.mutate(ctx, request{method: http.MethodPost, url: im.api(fmt.Sprintf("%s/_apis/wit/workItems/%d/comments", im.pp(), newID), nil, "-preview.4"), body: map[string]string{"text": text}}, nil); err != nil {
 				im.warn("work item %d comment: %v", it.wi.ID, err)
 			}
@@ -455,7 +455,8 @@ func (im *importer) importWorkItems(ctx context.Context) error {
 		ops := []patchOp{{Op: "add", Path: "/relations/-", Value: map[string]any{
 			"rel": l.rel, "url": im.p.webBase(im.org) + "/_apis/wit/workItems/" + strconv.Itoa(to),
 		}}}
-		if _, err := im.mutate(ctx, request{method: http.MethodPatch, url: im.api(fmt.Sprintf("_apis/wit/workitems/%d", from), url.Values{"suppressNotifications": {"true"}}, ""), body: ops, contentType: "application/json-patch+json"}, nil); err != nil {
+		// The project-scoped route lets the write guard see the project.
+		if _, err := im.mutate(ctx, request{method: http.MethodPatch, url: im.api(fmt.Sprintf("%s/_apis/wit/workitems/%d", im.pp(), from), im.notifyQuery(), ""), body: ops, contentType: "application/json-patch+json"}, nil); err != nil {
 			im.warn("link %s %d -> %d: %v", l.rel, l.from, l.to, err)
 		}
 	}
@@ -523,11 +524,27 @@ func (im *importer) createWorkItem(ctx context.Context, wi workItem, atts []atta
 				var s string
 				_ = json.Unmarshal(raw, &s)
 				v = im.remapPath(s)
+			case "System.AssignedTo":
+				// Assigning notifies the assignee: only users the user map
+				// names are assigned unless the restore may notify people.
+				u, d := identity(raw)
+				if u == "" && d == "" {
+					continue
+				}
+				if im.opts.NotifyUsers {
+					v = im.mapUser(u, d)
+				} else if m, ok := im.mappedUser(u, d); ok {
+					v = m
+				} else {
+					continue
+				}
 			default:
 				if u, d := identity(raw); (u != "" || d != "") && isIdentityValue(raw) {
 					v = im.mapUser(u, d)
 				} else if err := json.Unmarshal(raw, &v); err != nil {
 					continue
+				} else if s, ok := v.(string); ok {
+					v = im.neutralize(s)
 				}
 			}
 			ops = append(ops, patchOp{Op: "add", Path: "/fields/" + k, Value: v})
@@ -540,7 +557,7 @@ func (im *importer) createWorkItem(ctx context.Context, wi workItem, atts []atta
 	}
 
 	try := func(useBypass, withState bool) (int, error) {
-		q := url.Values{"suppressNotifications": {"true"}}
+		q := im.notifyQuery()
 		if useBypass {
 			q.Set("bypassRules", "true")
 		}

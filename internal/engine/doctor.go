@@ -14,6 +14,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/crypto/keyring"
 	"github.com/bogware/bilge-pump/internal/crypto/kms"
+	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
 	"github.com/bogware/bilge-pump/internal/scheduler"
@@ -92,7 +93,19 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 			detail += "; " + strings.Join(res.Warnings, "; ")
 		}
 		add("source", s.Name, status, detail)
+		e.checkSourceWriteAccess(ctx, s.Name, add)
 	}
+
+	// Write guard.
+	owned, protected := 0, 0
+	for _, en := range e.ledger.Entries() {
+		if en.Role == guard.RoleOwned {
+			owned++
+		} else {
+			protected++
+		}
+	}
+	add("safety", "write guard", CheckOK, fmt.Sprintf("backup sources are read-only; restores write only to resources bilge created (%d owned, %d protected; ledger %s)", owned, protected, e.ledger.Path()))
 
 	// Destinations.
 	for _, d := range e.cfg.Destinations {
@@ -221,4 +234,29 @@ func (e *Engine) exportIdentities(ctx context.Context, name string) (string, err
 	}
 	e.log.Warn("exporting destination identities (break-glass)", "destination", name)
 	return d.keyring.ExportIdentities(), nil
+}
+
+// checkSourceWriteAccess warns when a source credential could change the
+// source. bilge never needs that: the write guard refuses such writes, but
+// a read-only credential is the strongest protection.
+func (e *Engine) checkSourceWriteAccess(ctx context.Context, name string, add func(cat, name, status, detail string)) {
+	p, err := e.provider(ctx, name)
+	if err != nil {
+		return
+	}
+	wr, ok := p.(provider.WriteAccessReporter)
+	if !ok {
+		return
+	}
+	canWrite, known, detail, err := wr.WriteAccess(ctx)
+	switch {
+	case err != nil:
+		add("safety", "source "+name+" credential", CheckWarn, "could not determine credential permissions: "+err.Error())
+	case !known:
+		add("safety", "source "+name+" credential", CheckOK, "permissions unknown ("+detail+"); a read-only credential is recommended for backups")
+	case canWrite:
+		add("safety", "source "+name+" credential", CheckWarn, "the credential can write to the source ("+detail+"); bilge's write guard refuses such writes, but use a read-only credential for backups and a separate one for restores")
+	default:
+		add("safety", "source "+name+" credential", CheckOK, "read-only")
+	}
 }
