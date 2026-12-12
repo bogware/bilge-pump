@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
@@ -114,27 +115,41 @@ func (p *Provider) disableCommitLinks(ctx context.Context, org string, pr *proje
 			return fmt.Errorf("turning off %s: %w", k, err)
 		}
 	}
-	var resp struct {
-		Options []struct {
-			Key   string `json:"key"`
-			Value any    `json:"value"`
-		} `json:"__wrappedArray"`
-	}
-	if _, err := p.c.getJSON(ctx, base+"RepositoryOptions?"+q, &resp); err != nil {
-		return fmt.Errorf("reading repository options: %w", err)
-	}
-	off := map[string]bool{}
-	for _, o := range resp.Options {
-		if v, ok := o.Value.(bool); ok && !v {
-			off[o.Key] = true
+	// The change takes a moment to show: read it back a few times.
+	var still string
+	for attempt := 0; attempt < 10; attempt++ {
+		if attempt > 0 {
+			if err := p.c.sleep(ctx, time.Second); err != nil {
+				return err
+			}
+		}
+		var resp struct {
+			Options []struct {
+				Key   string `json:"key"`
+				Value any    `json:"value"`
+			} `json:"__wrappedArray"`
+		}
+		if _, err := p.c.getJSON(ctx, base+"RepositoryOptions?"+q, &resp); err != nil {
+			return fmt.Errorf("reading repository options: %w", err)
+		}
+		off := map[string]bool{}
+		for _, o := range resp.Options {
+			if v, ok := o.Value.(bool); ok && !v {
+				off[o.Key] = true
+			}
+		}
+		still = ""
+		for _, k := range commitLinkOptions {
+			if !off[k] {
+				still = k
+				break
+			}
+		}
+		if still == "" {
+			return nil
 		}
 	}
-	for _, k := range commitLinkOptions {
-		if !off[k] {
-			return fmt.Errorf("repository option %s is still on", k)
-		}
-	}
-	return nil
+	return fmt.Errorf("repository option %s is still on", still)
 }
 
 // EnsureProject makes sure the project named by owner ("org/project")

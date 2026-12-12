@@ -650,7 +650,10 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 	msg := fmt.Sprintf("%d commit message(s) reference %d issue(s), pull request(s) or work item(s) outside the restore target on the target server (%s); "+
 		"pushing them would link or add events to those items and could close them through keywords such as \"fixes\"%s", commits, len(refs), sample, note)
 	if req.DryRun {
-		res.Warnings = append(res.Warnings, msg+"; the restore will refuse to push unless commit references are allowed (--allow-commit-references)")
+		if note == "" { // a note already says what the restore does
+			msg += "; the restore will refuse to push unless commit references are allowed (--allow-commit-references)"
+		}
+		res.Warnings = append(res.Warnings, msg)
 		return nil
 	}
 	return fmt.Errorf("%w: %s. Restore to a different server, or pass --allow-commit-references (allowCommitReferences) "+
