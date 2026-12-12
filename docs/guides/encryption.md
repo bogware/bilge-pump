@@ -53,6 +53,10 @@ encryption:
       keyId: bilge-keyring
 ```
 
+For `aws-kms`, `region` defaults to the region in a key or alias ARN, then
+to the default AWS region. Set it when `keyId` is a bare key ID or alias
+name in a region other than your default one.
+
 **Recommended:** a KMS wrapper for day-to-day automation, plus an **offline
 age recipient** whose private key is stored in a safe (or split with
 Shamir's scheme). Then, losing the KMS key or the cloud account doesn't

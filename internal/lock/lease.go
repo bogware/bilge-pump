@@ -135,9 +135,14 @@ func AcquireLease(ctx context.Context, b storage.Backend, key, owner string, ttl
 		if existing.Expires.After(now) && existing.Token != "" && !ownerGone(existing.Owner, existing.Scope) {
 			return nil, fmt.Errorf("%w: %s (expires %s)", ErrLeaseHeld, existing.Owner, existing.Expires.Format(time.RFC3339))
 		}
-		// Stale: take over by deleting then recreating.
+		// Stale: take over by deleting then recreating. On a bucket with
+		// default retention the stale lease cannot be deleted; overwrite it
+		// (a new object version) and confirm by reading it back instead.
 		if err := b.Delete(ctx, key); err != nil {
-			return nil, fmt.Errorf("removing stale lease: %w", err)
+			if !errors.Is(err, storage.ErrImmutable) {
+				return nil, fmt.Errorf("removing stale lease: %w", err)
+			}
+			atomic = false
 		}
 	case storage.IsNotFound(err):
 	default:
@@ -203,7 +208,14 @@ func (l *Lease) Release(ctx context.Context) error {
 	if cur.Token != l.token {
 		return nil
 	}
-	return l.b.Delete(ctx, l.key)
+	err = l.b.Delete(ctx, l.key)
+	if errors.Is(err, storage.ErrImmutable) {
+		// Default retention on the bucket keeps the lease object; mark it
+		// released by overwriting it with an expired, tokenless lease.
+		now := time.Now().UTC()
+		return writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Expires: now, Renewed: now}, false)
+	}
+	return err
 }
 
 // KeepAlive renews the lease every ttl/3 until ctx is done. Errors are

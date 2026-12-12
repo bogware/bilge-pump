@@ -336,3 +336,26 @@ func TestDescribe(t *testing.T) {
 		}
 	}
 }
+
+func TestAWSKMSRegionFromARN(t *testing.T) {
+	cases := []struct{ keyID, region, want string }{
+		{"arn:aws:kms:eu-central-1:111111111111:key/00000000-0000-0000-0000-000000000000", "", "eu-central-1"},
+		{"arn:aws-us-gov:kms:us-gov-west-1:111111111111:alias/bilge", "", "us-gov-west-1"},
+		{"arn:aws:kms:eu-central-1:111111111111:key/x", "us-east-1", "us-east-1"}, // explicit wins
+		{"alias/bilge", "", ""},
+		{"00000000-0000-0000-0000-000000000000", "", ""},
+		{"arn:aws:s3:::bucket", "", ""},
+	}
+	for _, c := range cases {
+		w, err := newAWS(config.KeyWrapper{Type: "aws-kms", KeyID: c.keyID, Region: c.region})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.region != c.want {
+			t.Errorf("newAWS(%q, region %q).region = %q, want %q", c.keyID, c.region, w.region, c.want)
+		}
+	}
+	if d := Describe(config.KeyWrapper{Type: "aws-kms", KeyID: cases[0].keyID}); !strings.Contains(d, "(eu-central-1)") {
+		t.Errorf("Describe = %q", d)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -370,23 +371,38 @@ func (e *Engine) dispatch(ctx context.Context, names []string, ev notify.Event) 
 
 func (e *Engine) backupUnitWithRetry(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string) UnitResult {
 	var ur UnitResult
+	// A retry only writes to destinations that have not succeeded yet:
+	// rewriting the others would add snapshots, which on immutable storage
+	// cannot be pruned until their retention ends.
+	pending := maps.Clone(dests)
+	written := map[string]string{}
+	var bytes int64
+	finish := func() UnitResult {
+		ur.Snapshots, ur.Bytes = written, bytes
+		return ur
+	}
 	for attempt := 0; attempt <= pol.Retries; attempt++ {
 		if attempt > 0 {
 			backoff := time.Duration(1<<uint(attempt-1))*5*time.Second + time.Duration(rand.Int64N(int64(2*time.Second))) //nolint:gosec // retry jitter, not security-sensitive
 			e.emit(Event{Type: EvWarning, Level: "warn", RunID: run.RunID, Policy: pol.Name, UnitKey: d.unit.Key(),
-				Message: fmt.Sprintf("retrying unit in %s (attempt %d/%d): %s", backoff.Round(time.Second), attempt+1, pol.Retries+1, ur.Error)})
+				Message: fmt.Sprintf("retrying unit in %s (attempt %d/%d, destinations %s): %s", backoff.Round(time.Second), attempt+1, pol.Retries+1, strings.Join(keys(pending), ", "), ur.Error)})
 			select {
 			case <-time.After(backoff):
 			case <-ctx.Done():
-				return ur
+				return finish()
 			}
 		}
-		ur = e.backupUnit(ctx, pol, run, d, kinds, dests, tags)
-		if ur.Status != StatusFailed || ctx.Err() != nil {
-			return ur
+		ur = e.backupUnit(ctx, pol, run, d, kinds, pending, tags)
+		for name, id := range ur.Snapshots {
+			written[name] = id
+			delete(pending, name)
+		}
+		bytes += ur.Bytes
+		if ur.Status != StatusFailed || ctx.Err() != nil || len(pending) == 0 {
+			break
 		}
 	}
-	return ur
+	return finish()
 }
 
 func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string) (ur UnitResult) {

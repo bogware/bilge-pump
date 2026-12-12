@@ -60,9 +60,22 @@ S3-compatible services need `endpoint`, and usually `usePathStyle: true`:
 3. Grant `s3:PutObjectRetention`, `s3:GetObjectRetention`,
    `s3:PutObjectLegalHold` and `s3:GetObjectLegalHold`. **Don't** grant
    `s3:BypassGovernanceRetention` to the bilge principal.
+4. **Don't set a default retention rule on the bucket.** bilge locks each
+   snapshot object itself. A bucket default would also lock bilge's
+   short-lived housekeeping objects (unit write leases, keyring locks,
+   `doctor` probes), which then can't be deleted or taken over until the
+   default period ends: backups of a unit fail with "another writer is
+   active" after the first run, and `doctor` reports the destination as
+   failed.
 
 Add a lifecycle rule that expires noncurrent versions after more than your
 lock period. Otherwise deleted snapshots keep costing money.
+
+The kopia format reads S3 credentials from the same default AWS chain
+(including profiles, `~/.aws/credentials` and SSO). Kopia can't refresh
+temporary credentials from a profile, SSO or `credential_process`; bilge
+warns about them. For long-running daemons, use an instance/task role, web
+identity, environment variables or static keys instead.
 
 ## Azure Blob Storage
 
@@ -78,8 +91,14 @@ storage:
 ```
 
 For identity-based authentication, grant **Storage Blob Data Contributor** on
-the container. Use `endpoint` for Azurite or sovereign clouds, or set
-`auth.cloud: AzureGovernment|AzureChina`.
+the container (without immutability). Use `endpoint` for Azurite or sovereign
+clouds, or set `auth.cloud: AzureGovernment|AzureChina`.
+
+The kopia format supports only `shared-key`, `sas`, `service-principal`,
+`certificate` and `workload-identity` on Azure. For `managed-identity`,
+`azure-cli`, `default` or `connection-string`, use the bundle or archive
+format, or keep the account key in a secret store (for example
+`accountKey: azure-kv:example-kv/storage-key`).
 
 ### Azure immutability
 
@@ -87,10 +106,24 @@ the container. Use `endpoint` for Azurite or sovereign clouds, or set
    container. This also enables versioning.
 2. Set `immutability.mode` (`governance` maps to *unlocked*, `compliance` to
    *locked* time-based policies) and `period`.
-3. Grant the identity permission to set blob immutability policies and legal
-   holds. *Storage Blob Data Owner*, or a custom role with
+3. Grant **Storage Blob Data Owner** on the container. *Storage Blob Data
+   Contributor* is not enough: it can't set immutability policies or legal
+   holds (`AuthorizationPermissionMismatch`) and can't delete the blob
+   versions that pruning removes. A custom role needs Contributor's data
+   actions plus
    `Microsoft.Storage/storageAccounts/blobServices/containers/blobs/immutableStorage/runAsSuperUser/action`
-   withheld.
+   and `Microsoft.Storage/storageAccounts/blobServices/containers/blobs/deleteBlobVersion/action`.
+
+In containers with version-level immutability, deleting a snapshot removes
+every version of its blobs, and is refused while any version is still under
+a policy or legal hold.
+
+**Kopia format:** kopia applies Azure immutability policies in *locked* mode
+regardless of `immutability.mode`, so `governance` behaves like `compliance`.
+Kopia also requires a period of at least one day. Locked blob versions can't
+be deleted, and neither can the container or storage account that holds them,
+until the policies expire. Use bundle or archive if you need unlocked
+(governance) policies.
 
 ## Google Cloud Storage
 

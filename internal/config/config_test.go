@@ -212,3 +212,27 @@ func TestNegativeDurationsRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestKopiaAzureAuthValidated(t *testing.T) {
+	y := `
+version: 1
+destinations:
+  - name: az
+    format: kopia
+    storage:
+      type: azure
+      azure:
+        accountName: examplestore
+        container: backups
+        auth:
+          method: managed-identity
+    encryption:
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PASSPHRASE
+`
+	_, err := Parse([]byte(y), YAML)
+	if err == nil || !strings.Contains(err.Error(), "not supported by the kopia format") {
+		t.Fatalf("kopia with managed-identity: %v", err)
+	}
+}

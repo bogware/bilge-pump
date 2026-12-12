@@ -17,7 +17,12 @@ sources:
 
 destinations:
   - name: blob
-    format: kopia
+    # bundle (or archive): the kopia format cannot use managed identity,
+    # Azure CLI or the default credential chain for Azure Blob (only
+    # shared-key, sas, service-principal, certificate and workload-identity).
+    # Kopia would also apply its Azure immutability policies in *locked*
+    # mode, i.e. like compliance, whatever immutability.mode says.
+    format: bundle
     storage:
       type: azure
       prefix: azure-devops

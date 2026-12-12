@@ -98,6 +98,9 @@ func Describe(w config.KeyWrapper) string {
 	case "aws-kms":
 		r := w.Region
 		if r == "" {
+			r = regionFromKeyARN(w.KeyID)
+		}
+		if r == "" {
 			r = "default region"
 		}
 		return fmt.Sprintf("AWS KMS key %s (%s)", w.KeyID, r)

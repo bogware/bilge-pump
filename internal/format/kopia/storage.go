@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kopia/kopia/repo/blob"
@@ -130,8 +131,15 @@ func openStorage(ctx context.Context, d config.Destination, secrets secretFunc, 
 		if o.SessionToken, err = resolve(c.SessionToken); err != nil {
 			return nil, err
 		}
-		if c.Profile != "" {
-			res.warnings = append(res.warnings, "s3.profile is not supported by the kopia format; credentials come from explicit keys, AWS_* environment variables or the instance/task role")
+		if o.AccessKeyID == "" {
+			// Kopia's own chain misses shared config files, profiles and SSO.
+			cr, ok, warn := awsChainCredentials(ctx, c)
+			if ok {
+				o.AccessKeyID, o.SecretAccessKey, o.SessionToken = cr.AccessKeyID, cr.SecretAccessKey, cr.SessionToken
+			}
+			if warn != "" {
+				res.warnings = append(res.warnings, warn)
+			}
 		}
 		if c.ExternalID != "" {
 			res.warnings = append(res.warnings, "s3.externalId is not supported by the kopia format")
@@ -162,6 +170,9 @@ func openStorage(ctx context.Context, d config.Destination, secrets secretFunc, 
 			o.DoNotUseTLS = true
 		}
 		a := c.Auth
+		if !AzureAuthSupported(a.Method) {
+			return nil, fmt.Errorf("azure auth method %q is not supported by the kopia format (supported: %s); use the bundle or archive format for managed identity, Azure CLI, default or connection-string authentication", a.Method, strings.Join(azureKopiaAuth, ", "))
+		}
 		switch a.Method {
 		case "shared-key":
 			if o.StorageKey, err = resolve(a.AccountKey); err != nil {
@@ -193,8 +204,6 @@ func openStorage(ctx context.Context, d config.Destination, secrets secretFunc, 
 			if o.TenantID == "" || o.ClientID == "" || o.AzureFederatedTokenFile == "" {
 				return nil, errors.New("azure workload-identity needs tenantId, clientId and federatedTokenFile (or AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_FEDERATED_TOKEN_FILE)")
 			}
-		default:
-			return nil, fmt.Errorf("azure auth method %q is not supported by the kopia format (supported: shared-key, sas, service-principal, certificate, workload-identity); use the bundle or archive format for managed identity, Azure CLI or connection-string authentication", a.Method)
 		}
 		st, err = azure.New(ctx, o, isCreate)
 
@@ -303,6 +312,16 @@ func openStorage(ctx context.Context, d config.Destination, secrets secretFunc, 
 	}
 	res.st = st
 	return res, nil
+}
+
+// azureKopiaAuth lists the Azure auth methods kopia's Azure driver supports
+// (kept in config so configuration validation rejects the others).
+var azureKopiaAuth = config.KopiaAzureAuthMethods
+
+// AzureAuthSupported reports whether the kopia format can authenticate to
+// Azure Blob Storage with the given auth method.
+func AzureAuthSupported(method string) bool {
+	return slices.Contains(azureKopiaAuth, method)
 }
 
 // s3Endpoint returns the host[:port] form kopia (minio) expects.

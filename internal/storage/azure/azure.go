@@ -605,29 +605,114 @@ func (b *Backend) List(ctx context.Context, prefix string, fn func(storage.Objec
 }
 
 // Delete implements storage.Backend.
+//
+// In containers with version-level immutability every write keeps the
+// previous data as a blob version, so (like the S3 backend on Object Lock
+// buckets) Delete removes every version of the blob and refuses with
+// storage.ErrImmutable while any version is under an active immutability
+// policy or legal hold. Deleting only the base blob would leave all versions
+// behind, invisible to List but still billed. Other containers only delete
+// the base blob, so account-level versioning keeps working as a safety net.
 func (b *Backend) Delete(ctx context.Context, key string) error {
 	name, err := b.blobName(key)
 	if err != nil {
 		return objkey.Wrap(kind, "delete", key, err)
 	}
 	bc := b.cc.NewBlobClient(name)
-	if b.worm {
-		p, err := bc.GetProperties(ctx, nil)
-		if err != nil {
-			if errors.Is(mapErr(err), storage.ErrNotFound) {
-				return nil
-			}
+	if !b.worm {
+		_, err = bc.Delete(ctx, &blob.DeleteOptions{DeleteSnapshots: to.Ptr(blob.DeleteSnapshotsOptionTypeInclude)})
+		if err != nil && !errors.Is(mapErr(err), storage.ErrNotFound) {
 			return objkey.Wrap(kind, "delete", key, mapErr(err))
 		}
-		if deref(p.LegalHold) || (p.ImmutabilityPolicyExpiresOn != nil && p.ImmutabilityPolicyExpiresOn.After(b.nowFn())) {
-			return objkey.Wrap(kind, "delete", key, storage.ErrImmutable)
-		}
+		return nil
 	}
-	_, err = bc.Delete(ctx, &blob.DeleteOptions{DeleteSnapshots: to.Ptr(blob.DeleteSnapshotsOptionTypeInclude)})
-	if err != nil && !errors.Is(mapErr(err), storage.ErrNotFound) {
+	vs, err := b.versions(ctx, name)
+	if err != nil {
 		return objkey.Wrap(kind, "delete", key, mapErr(err))
 	}
+	now := b.nowFn()
+	hasCurrent := false
+	for _, v := range vs {
+		if v.locked(now) {
+			return objkey.Wrap(kind, "delete", key, storage.ErrImmutable)
+		}
+		hasCurrent = hasCurrent || v.current
+	}
+	if hasCurrent {
+		// The current version cannot be deleted by version ID; deleting the
+		// base blob turns it into a previous version, removed below.
+		_, err = bc.Delete(ctx, &blob.DeleteOptions{DeleteSnapshots: to.Ptr(blob.DeleteSnapshotsOptionTypeInclude)})
+		if err != nil && !errors.Is(mapErr(err), storage.ErrNotFound) {
+			return objkey.Wrap(kind, "delete", key, permissionHint(mapErr(err), "delete"))
+		}
+	}
+	for _, v := range vs {
+		if v.id == "" {
+			continue
+		}
+		vc, err := bc.WithVersionID(v.id)
+		if err != nil {
+			return objkey.Wrap(kind, "delete", key, err)
+		}
+		if _, err := vc.Delete(ctx, nil); err != nil && !errors.Is(mapErr(err), storage.ErrNotFound) {
+			return objkey.Wrap(kind, "delete", key, permissionHint(mapErr(err), "delete version"))
+		}
+	}
 	return nil
+}
+
+// blobVersion is one version of a blob in a versioned container.
+type blobVersion struct {
+	id          string
+	current     bool
+	legalHold   bool
+	policyUntil time.Time
+}
+
+func (v blobVersion) locked(now time.Time) bool {
+	return v.legalHold || v.policyUntil.After(now)
+}
+
+// versions lists every version of the blob name with its protection state.
+func (b *Backend) versions(ctx context.Context, name string) ([]blobVersion, error) {
+	var out []blobVersion
+	pager := b.cc.NewListBlobsFlatPager(&container.ListBlobsFlatOptions{
+		Prefix:  to.Ptr(name),
+		Include: container.ListBlobsInclude{Versions: true, ImmutabilityPolicy: true, LegalHold: true},
+	})
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range page.Segment.BlobItems {
+			if it.Name == nil || *it.Name != name {
+				continue
+			}
+			v := blobVersion{id: deref(it.VersionID), current: deref(it.IsCurrentVersion) || it.VersionID == nil}
+			if pr := it.Properties; pr != nil {
+				v.legalHold = deref(pr.LegalHold)
+				v.policyUntil = deref(pr.ImmutabilityPolicyExpiresOn)
+			}
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// permissionHint explains the role Azure needs when an immutability or
+// version operation is refused for lack of a data action.
+func permissionHint(err error, op string) error {
+	if !bloberror.HasCode(err, bloberror.AuthorizationPermissionMismatch) {
+		return err
+	}
+	switch op {
+	case "delete version":
+		return fmt.Errorf("%w (deleting blob versions needs Microsoft.Storage/storageAccounts/blobServices/containers/blobs/deleteBlobVersion/action, e.g. Storage Blob Data Owner; Storage Blob Data Contributor is not enough)", err)
+	case "set retention", "set legal hold":
+		return fmt.Errorf("%w (setting blob immutability policies and legal holds needs Storage Blob Data Owner or a custom role with Microsoft.Storage/storageAccounts/blobServices/containers/blobs/immutableStorage/runAsSuperUser/action; Storage Blob Data Contributor is not enough)", err)
+	}
+	return err
 }
 
 // SetRetention implements storage.Immutable.
@@ -644,7 +729,10 @@ func (b *Backend) SetRetention(ctx context.Context, key string, mode storage.Ret
 		setting = blob.ImmutabilityPolicySettingLocked
 	}
 	_, err = b.cc.NewBlobClient(name).SetImmutabilityPolicy(ctx, until.UTC(), &blob.SetImmutabilityPolicyOptions{Mode: &setting})
-	return objkey.Wrap(kind, "set retention", key, mapErr(err))
+	if err != nil {
+		return objkey.Wrap(kind, "set retention", key, permissionHint(mapErr(err), "set retention"))
+	}
+	return nil
 }
 
 // SetLegalHold implements storage.Immutable.
@@ -657,7 +745,10 @@ func (b *Backend) SetLegalHold(ctx context.Context, key string, on bool) error {
 		return objkey.Wrap(kind, "set legal hold", key, storage.ErrNotSupported)
 	}
 	_, err = b.cc.NewBlobClient(name).SetLegalHold(ctx, on, nil)
-	return objkey.Wrap(kind, "set legal hold", key, mapErr(err))
+	if err != nil {
+		return objkey.Wrap(kind, "set legal hold", key, permissionHint(mapErr(err), "set legal hold"))
+	}
+	return nil
 }
 
 // Close implements storage.Backend.

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/bogware/bilge-pump/internal/config"
+	"github.com/bogware/bilge-pump/internal/format/kopia"
 )
 
 var envRef = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:-[^}]*)?\}`)
@@ -72,5 +73,22 @@ func TestTOMLMatchesYAML(t *testing.T) {
 	tb, _ := config.Marshal(tm, config.JSON)
 	if string(yb) != string(tb) {
 		t.Errorf("TOML and YAML minimal-local examples differ:\nYAML: %s\nTOML: %s", yb, tb)
+	}
+}
+
+// TestExamplesUseSupportedKopiaAuth catches examples that load fine but
+// cannot run: the kopia format supports only some Azure auth methods.
+func TestExamplesUseSupportedKopiaAuth(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("*", "bilge.yaml"))
+	for _, f := range files {
+		cfg, err := config.Load(f)
+		if err != nil {
+			continue // reported by TestExamplesLoad
+		}
+		for _, d := range cfg.Destinations {
+			if d.Format == "kopia" && d.Storage.Type == "azure" && d.Storage.Azure != nil && !kopia.AzureAuthSupported(d.Storage.Azure.Auth.Method) {
+				t.Errorf("%s: destination %s uses kopia with azure auth %q, which the kopia format does not support", f, d.Name, d.Storage.Azure.Auth.Method)
+			}
+		}
 	}
 }

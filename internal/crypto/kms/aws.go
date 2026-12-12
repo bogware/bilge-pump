@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -15,7 +16,9 @@ import (
 
 // awsWrapper wraps with AWS KMS Encrypt/Decrypt. Credentials come from the
 // default AWS chain (environment, shared config, web identity, ECS task
-// role, IMDS). The endpoint can be overridden with AWS_ENDPOINT_URL_KMS.
+// role, IMDS). The region is the configured one, else the region of a key
+// ARN, else the default region. The endpoint can be overridden with
+// AWS_ENDPOINT_URL_KMS.
 type awsWrapper struct {
 	keyID  string
 	region string
@@ -29,7 +32,13 @@ func newAWS(w config.KeyWrapper) (*awsWrapper, error) {
 	if w.KeyID == "" {
 		return nil, errors.New("keyId is required")
 	}
-	return &awsWrapper{keyID: w.KeyID, region: w.Region}, nil
+	region := w.Region
+	if region == "" {
+		// A key or alias ARN names its region; honour it instead of the
+		// ambient default region, which may point elsewhere.
+		region = regionFromKeyARN(w.KeyID)
+	}
+	return &awsWrapper{keyID: w.KeyID, region: region}, nil
 }
 
 func (a *awsWrapper) Type() string { return "aws-kms" }
@@ -85,4 +94,17 @@ func (a *awsWrapper) Unwrap(ctx context.Context, ciphertext []byte) ([]byte, err
 		return nil, fmt.Errorf("aws kms decrypt: %w", err)
 	}
 	return out.Plaintext, nil
+}
+
+// regionFromKeyARN returns the region of a KMS key or alias ARN
+// (arn:PARTITION:kms:REGION:ACCOUNT:key/ID), or "" for key IDs and alias names.
+func regionFromKeyARN(id string) string {
+	if !strings.HasPrefix(id, "arn:") {
+		return ""
+	}
+	parts := strings.SplitN(id, ":", 6)
+	if len(parts) < 6 || parts[2] != "kms" {
+		return ""
+	}
+	return parts[3]
 }

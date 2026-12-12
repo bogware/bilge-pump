@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/storage"
 	"github.com/bogware/bilge-pump/internal/storage/memory"
 )
 
@@ -95,6 +96,49 @@ func TestLeaseTakeoverFromDeadProcess(t *testing.T) {
 		}
 		if _, err := AcquireLease(ctx, b, "locks/v", host+"/1", time.Hour); !errors.Is(err, ErrLeaseHeld) {
 			t.Fatalf("lease of a running process was taken over: %v", err)
+		}
+	}
+}
+
+// undeletable simulates a versioned bucket with a default retention rule:
+// objects can be overwritten (new versions) but never deleted.
+type undeletable struct{ *memory.Backend }
+
+func (u undeletable) Delete(context.Context, string) error {
+	return fmt.Errorf("delete: %w", storage.ErrImmutable)
+}
+
+func TestLeaseOnDefaultRetentionBucket(t *testing.T) {
+	for _, mb := range []*memory.Backend{memory.New("m"), memory.New("m", memory.WithoutAtomicCreate())} {
+		ctx := context.Background()
+		b := undeletable{mb}
+		l, err := AcquireLease(ctx, b, "locks/u", "host-a/1", time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := AcquireLease(ctx, b, "locks/u", "host-b/2", time.Hour); !errors.Is(err, ErrLeaseHeld) {
+			t.Fatalf("live lease not held: %v", err)
+		}
+		if err := l.Release(ctx); err != nil {
+			t.Fatalf("release on undeletable lease: %v", err)
+		}
+		// Released: the next writer gets it without waiting for the TTL.
+		l2, err := AcquireLease(ctx, b, "locks/u", "host-b/2", time.Hour)
+		if err != nil {
+			t.Fatalf("acquire after release: %v", err)
+		}
+		// And it is exclusive again.
+		if _, err := AcquireLease(ctx, b, "locks/u", "host-c/3", time.Hour); !errors.Is(err, ErrLeaseHeld) {
+			t.Fatalf("re-acquired lease not held: %v", err)
+		}
+		_ = l2.Release(ctx)
+		// Expired lease, undeletable: taken over by overwriting.
+		if _, err := AcquireLease(ctx, b, "locks/u", "host-d/4", time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Millisecond)
+		if _, err := AcquireLease(ctx, b, "locks/u", "host-e/5", time.Hour); err != nil {
+			t.Fatalf("takeover of expired undeletable lease: %v", err)
 		}
 	}
 }

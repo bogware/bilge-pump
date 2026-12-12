@@ -3,8 +3,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -109,12 +107,16 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 
 	// Destinations.
 	for _, d := range e.cfg.Destinations {
-		if err := e.checkDestination(ctx, d.Name); err != nil {
-			add("destination", d.Name, CheckFail, err.Error())
-			continue
-		}
-		detail := fmt.Sprintf("%s format on %s storage", d.Format, d.Storage.Type)
 		status := CheckOK
+		detail := fmt.Sprintf("%s format on %s storage", d.Format, d.Storage.Type)
+		if err := e.checkDestination(ctx, d.Name); err != nil {
+			if !errors.Is(err, errProbeRetained) {
+				add("destination", d.Name, CheckFail, err.Error())
+				continue
+			}
+			status = CheckWarn
+			detail += "; " + err.Error()
+		}
 		if !d.Encrypted() {
 			status = CheckWarn
 			detail += "; NOT encrypted"
@@ -143,9 +145,10 @@ func (e *Engine) checkDestination(ctx context.Context, name string) error {
 	if d.storage == nil {
 		return nil
 	}
-	var nonce [8]byte
-	_, _ = rand.Read(nonce[:])
-	key := "bilge/doctor/probe-" + hex.EncodeToString(nonce[:])
+	// One fixed key: on a bucket with a default retention rule the probe
+	// cannot be deleted, and a fixed key keeps that to one object (whose
+	// versions expire) instead of a new locked object per run.
+	key := "bilge/doctor/probe"
 	payload := []byte("bilge doctor probe")
 	if err := d.storage.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)), storage.PutOptions{ContentType: "text/plain"}); err != nil {
 		return fmt.Errorf("write probe failed: %w", err)
@@ -163,10 +166,18 @@ func (e *Engine) checkDestination(ctx context.Context, name string) error {
 		return errors.New("read probe returned unexpected content")
 	}
 	if err := d.storage.Delete(ctx, key); err != nil {
+		if errors.Is(err, storage.ErrImmutable) {
+			return errProbeRetained
+		}
 		return fmt.Errorf("delete probe failed: %w", err)
 	}
 	return nil
 }
+
+// errProbeRetained: the destination works, but the bucket retains every
+// object (a default retention rule), which bilge does not need and which
+// keeps temporary objects such as leases and probes for the whole period.
+var errProbeRetained = errors.New("the storage retains every object it writes (a bucket default retention rule?); bilge sets retention per object itself, so a default rule only keeps temporary objects such as leases and probes locked — see the storage guide")
 
 func (e *Engine) keyringStatus(ctx context.Context, name string) (*KeyringStatus, error) {
 	cfg, ok := e.cfg.Destination(name)

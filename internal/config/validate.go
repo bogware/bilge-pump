@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,6 +20,10 @@ func (e *ValidationError) Error() string {
 }
 
 var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?$`)
+
+// KopiaAzureAuthMethods lists the Azure auth methods the kopia format's
+// Azure driver supports.
+var KopiaAzureAuthMethods = []string{"shared-key", "sas", "service-principal", "certificate", "workload-identity"}
 
 // SecretSchemes lists valid SecretRef schemes.
 var SecretSchemes = []string{"env", "file", "keyring", "vault", "aws-sm", "aws-ssm", "azure-kv", "gcp-sm", "plain"}
@@ -157,6 +162,9 @@ func Validate(c *Config) error {
 		v.name("destination", d.Name, dstNames)
 		if !oneOf(d.Format, "kopia", "bundle", "archive", "mirror", "git-remote") {
 			v.add("%s: unknown format %q", p, d.Format)
+		}
+		if d.Format == "kopia" && d.Storage.Azure != nil && !slices.Contains(KopiaAzureAuthMethods, d.Storage.Azure.Auth.Method) {
+			v.add("%s: azure auth method %q is not supported by the kopia format (supported: %s); use the bundle or archive format for managed identity, Azure CLI, default or connection-string authentication", p, d.Storage.Azure.Auth.Method, strings.Join(KopiaAzureAuthMethods, ", "))
 		}
 		if d.Format == "git-remote" {
 			if d.GitRemote == nil || d.GitRemote.URLTemplate == "" {

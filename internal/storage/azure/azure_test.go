@@ -3,7 +3,9 @@ package azure
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 
@@ -108,5 +110,43 @@ func TestBlobNameEncoding(t *testing.T) {
 		if got := listPrefix(in); got != want {
 			t.Errorf("listPrefix(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestPermissionHint(t *testing.T) {
+	denied := &azcore.ResponseError{ErrorCode: "AuthorizationPermissionMismatch", StatusCode: http.StatusForbidden}
+	for op, want := range map[string]string{
+		"set retention":  "immutableStorage/runAsSuperUser/action",
+		"set legal hold": "Storage Blob Data Owner",
+		"delete version": "deleteBlobVersion/action",
+	} {
+		err := permissionHint(mapErr(denied), op)
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", op, err)
+		}
+		var re *azcore.ResponseError
+		if !errors.As(err, &re) {
+			t.Errorf("%s: response error lost from chain", op)
+		}
+	}
+	other := &azcore.ResponseError{ErrorCode: "ServerBusy", StatusCode: http.StatusServiceUnavailable}
+	if err := permissionHint(other, "set retention"); err != error(other) { //nolint:errorlint // identity: the error must be returned unchanged
+		t.Errorf("unrelated error changed: %v", err)
+	}
+}
+
+func TestBlobVersionLocked(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	if (blobVersion{}).locked(now) {
+		t.Error("unprotected version reported locked")
+	}
+	if !(blobVersion{legalHold: true}).locked(now) {
+		t.Error("legal hold not honoured")
+	}
+	if !(blobVersion{policyUntil: now.Add(time.Second)}).locked(now) {
+		t.Error("active policy not honoured")
+	}
+	if (blobVersion{policyUntil: now.Add(-time.Second)}).locked(now) {
+		t.Error("expired policy reported locked")
 	}
 }
