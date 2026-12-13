@@ -64,3 +64,33 @@ func TestUnitScopesEnterpriseOrg(t *testing.T) {
 		t.Fatalf("configured-org unit scopes = %+v", rs)
 	}
 }
+
+// A restore-only source covers nothing itself and weakens nothing: the
+// write guard is keyed by provider and host, not by the source that
+// writes, so what another source backs up stays off limits to it.
+func TestRestoreOnlySourceProtectsInputs(t *testing.T) {
+	e := &Engine{cfg: &config.Config{Sources: []config.Source{
+		{Name: "gh", Type: "github", GitHub: &config.GitHubSource{Organizations: []string{"example-org"}}},
+		{Name: "gh-restore", Type: "github", RestoreOnly: true, GitHub: &config.GitHubSource{}},
+	}}}
+	scopes := e.configuredScopes()
+	if len(scopes) != 1 || scopes[0].Owner != "example-org" {
+		t.Fatalf("scopes = %+v", scopes)
+	}
+	g := guard.New(guard.Write, guard.NewMemoryLedger(), "r")
+	if err := g.Protect(false, scopes...); err != nil {
+		t.Fatal(err)
+	}
+	gh := func(owner, name string) guard.Resource {
+		return guard.Resource{Provider: "github", Host: "github.com", Kind: guard.KindRepo, Owner: owner, Name: name}
+	}
+	if err := g.CheckCreate(gh("example-org", "widgets-copy")); err == nil {
+		t.Error("creating a repository in a backed-up organization was allowed")
+	}
+	if err := g.CheckWrite(gh("example-org", "widgets")); err == nil {
+		t.Error("writing to a backed-up repository was allowed")
+	}
+	if err := g.CheckCreate(gh("example-sandbox", "widgets")); err != nil {
+		t.Errorf("creating in a sandbox organization: %v", err)
+	}
+}
