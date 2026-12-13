@@ -392,7 +392,7 @@ func (s *Server) webPassword(w http.ResponseWriter, r *http.Request, p *principa
 		s.render(w, r, "password", http.StatusBadRequest, "Change password", "", map[string]any{"Required": p.User.MustChangePassword, "Local": true, "Error": "The new passwords do not match.", "MinLength": auth.MinPasswordLength})
 		return nil
 	}
-	if err := s.changePassword(r.Context(), p.User, r.PostFormValue("current"), r.PostFormValue("new"), s.clientIP(r)); err != nil {
+	if err := s.changePassword(r.Context(), p.User, r.PostFormValue("current"), r.PostFormValue("new"), p.sessionID(), s.clientIP(r)); err != nil {
 		var ae *apiError
 		msg := redact.Error(err)
 		if errors.As(err, &ae) {

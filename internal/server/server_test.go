@@ -463,6 +463,29 @@ func TestBootstrapAdminForcedPasswordChange(t *testing.T) {
 	expect(t, c.do("GET", "/api/v1/jobs", nil, ""), 200)
 }
 
+func TestPasswordChangeEndsOtherSessions(t *testing.T) {
+	h := newHarness(t, "file")
+	h.user("example-user", auth.RoleViewer)
+	current, other := h.client(), h.client()
+	current.login("example-user")
+	other.login("example-user")
+	expect(t, current.do("POST", "/api/v1/auth/password", map[string]string{"current": testPassword, "new": "a much longer passphrase here"}, ""), 204)
+	expect(t, current.do("GET", "/api/v1/auth/me", nil, ""), 200)
+	expect(t, other.do("GET", "/api/v1/auth/me", nil, ""), 401)
+
+	// The console form behaves the same.
+	third := h.client()
+	rec := third.do("POST", "/api/v1/auth/login", map[string]string{"username": "example-user", "password": "a much longer passphrase here"}, "")
+	expect(t, rec, 200)
+	third.csrf = decode[meResponse](t, rec).CSRF
+	rec = current.do("POST", "/password", url.Values{"current": {"a much longer passphrase here"}, "new": {"yet another long passphrase"}, "confirm": {"yet another long passphrase"}}, "")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("console password change: %d %s", rec.Code, rec.Body)
+	}
+	expect(t, current.do("GET", "/api/v1/auth/me", nil, ""), 200)
+	expect(t, third.do("GET", "/api/v1/auth/me", nil, ""), 401)
+}
+
 func TestLoginLockoutAndLogout(t *testing.T) {
 	h := newHarness(t, "file")
 	h.user("example-user", auth.RoleViewer)

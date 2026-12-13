@@ -87,7 +87,8 @@ user no longer maps to any role (and `defaultRole` is empty), the sign-in is
 denied and their sessions and API tokens are revoked.
 
 Sessions use signed, `HttpOnly`, `Secure`, `SameSite=Lax` cookies.
-`sessionTtl` defaults to 12h.
+`sessionTtl` defaults to 12h. Changing your password signs out your other
+sessions.
 
 ## Roles
 

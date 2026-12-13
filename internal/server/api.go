@@ -221,7 +221,7 @@ func (s *Server) apiPassword(w http.ResponseWriter, r *http.Request, p *principa
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	if err := s.changePassword(r.Context(), p.User, req.Current, req.New, s.clientIP(r)); err != nil {
+	if err := s.changePassword(r.Context(), p.User, req.Current, req.New, p.sessionID(), s.clientIP(r)); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -237,8 +237,10 @@ func (s *Server) loginLocal(ctx context.Context, username, password, ip string) 
 	return u, nil
 }
 
-// changePassword verifies the current password and sets a new one.
-func (s *Server) changePassword(ctx context.Context, u *store.User, current, next, ip string) error {
+// changePassword verifies the current password, sets a new one and ends
+// the user's other sessions. keep is the ID hash of the session making the
+// change ("" when it is made with an API token).
+func (s *Server) changePassword(ctx context.Context, u *store.User, current, next, keep, ip string) error {
 	if !u.Local() {
 		return errBadRequest("SSO accounts have no local password")
 	}
@@ -261,8 +263,19 @@ func (s *Server) changePassword(ctx context.Context, u *store.User, current, nex
 	if err := s.store.UpdateUser(ctx, u); err != nil {
 		return err
 	}
+	if err := s.store.DeleteUserSessionsExcept(ctx, u.ID, keep); err != nil {
+		return fmt.Errorf("ending other sessions: %w", err)
+	}
 	s.audit(ctx, u.Username, "auth.password.change", u.Username, nil, ip)
 	return nil
+}
+
+// sessionID returns the ID hash of the caller's session, or "".
+func (p *principal) sessionID() string {
+	if p == nil || p.Session == nil {
+		return ""
+	}
+	return p.Session.IDHash
 }
 
 // reauth confirms a sensitive action: local users re-enter their password;
