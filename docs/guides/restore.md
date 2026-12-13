@@ -114,9 +114,10 @@ bilge restore --unit github/github.com/example-org/repo/widgets \
 
 #### GitHub refuses the push: "GH007: Your push would publish a private email address"
 
-GitHub refuses pushes of commits that carry the pushing account's email
-address when the account keeps its addresses private and has **Block
-command line pushes that expose my email** turned on. A restore can't rewrite
+GitHub refuses a push when the newest commit of a pushed branch or tag was
+authored with an email address of the pushing account, if the account keeps
+its addresses private and has **Block command line pushes that expose my
+email** turned on. A restore can't rewrite
 the commits: their hashes would change and the restore would no longer match
 the backup. Any of these works:
 
@@ -127,8 +128,8 @@ the backup. Any of these works:
 3. **Turn the setting off** for the pushing account
    (*Settings → Emails*) while the restore runs, then turn it back on.
 
-`restore --dry-run` warns when restored commits carry the pushing account's
-private address, if the token can read the account's email addresses
+`restore --dry-run` warns when a restored branch or tag points at a commit
+authored with the pushing account's private address, if the token can read the account's email addresses
 (classic tokens: the `user:email` scope; fine-grained tokens: the *Email
 addresses* permission). GitHub does not show whether the block is on, so the
 warning says the push *may* be refused.

@@ -664,10 +664,11 @@ func (e *Engine) checkCommitReferences(ctx context.Context, req RestoreRequest, 
 }
 
 // checkPrivateEmails warns, when planning a restore, that the target server
-// may refuse the push because restored commits carry an email address the
-// pushing account keeps private (GitHub GH007). Whether the account blocks
-// such pushes is not visible, so this is a warning; an unknown answer (the
-// token may not read the account's addresses) is only logged.
+// may refuse the push because restored history carries an email address the
+// pushing account keeps private (GitHub GH007, which checks the author of
+// the newest commit of each pushed ref). Whether the account blocks such
+// pushes is not visible, so this is a warning; an unknown answer (the token
+// may not read the account's addresses) is only logged.
 func (e *Engine) checkPrivateEmails(ctx context.Context, p provider.Provider, owner, ws string, m *model.UnitManifest, kinds model.ArtifactSet, res *RestoreResult) {
 	pe, ok := p.(provider.PrivateEmailer)
 	repoDir := filepath.Join(ws, model.WorkspaceRepoDir)
@@ -686,19 +687,31 @@ func (e *Engine) checkPrivateEmails(ctx context.Context, p provider.Provider, ow
 	for _, a := range emails {
 		private[strings.ToLower(a)] = true
 	}
-	n := 0
-	err = e.git.Commits(ctx, repoDir, []string{"refs/heads/", "refs/tags/"}, func(c gitx.Commit) error {
-		if private[strings.ToLower(c.AuthorEmail)] || private[strings.ToLower(c.CommitterEmail)] {
-			n++
-		}
+	prefixes := []string{"refs/heads/", "refs/tags/"}
+	authors := map[string]string{}
+	err = e.git.Commits(ctx, repoDir, prefixes, func(c gitx.Commit) error {
+		authors[c.OID] = strings.ToLower(c.AuthorEmail)
 		return nil
 	})
 	if err != nil {
 		e.log.Debug("checking commit email addresses", "err", err)
 		return
 	}
+	refs, err := e.git.ListRefs(ctx, repoDir)
+	if err != nil {
+		e.log.Debug("listing refs", "err", err)
+		return
+	}
+	n := 0
+	for _, r := range refs {
+		// Annotated tags point at tag objects, not in authors; GitHub
+		// checks the commits pushed branches and tags point at.
+		if gitx.HasRefPrefix(r.Name, prefixes) && private[authors[r.Target]] {
+			n++
+		}
+	}
 	if n > 0 {
-		res.Warnings = append(res.Warnings, fmt.Sprintf("%d commit(s) carry an email address that the pushing account keeps private; "+
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%d branch(es) or tag(s) point at a commit authored with an email address that the pushing account keeps private; "+
 			"if the account blocks command line pushes that expose it, the server refuses the push (GitHub GH007). %s", n, privateEmailOptions))
 	}
 }
@@ -769,7 +782,7 @@ func pushRefusalHint(err error) string {
 	switch {
 	case strings.Contains(msg, "GH007"):
 		return "hint: GitHub refused the push because the pushing account blocks pushes that expose its private email address, " +
-			"and restored commits carry it. " + privateEmailOptions
+			"and restored branches or tags point at commits authored with it. " + privateEmailOptions
 	case strings.Contains(msg, "GH013"):
 		return "hint: a repository rule or secret scanning push protection on the target refused the push (the message above names " +
 			"the rule or the secrets found). Restore into a repository the rule does not cover, or allow the push as the message describes."

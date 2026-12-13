@@ -45,7 +45,9 @@ func TestCheckPrivateEmails(t *testing.T) {
 	}
 	commit("octo@example.com", "init", "-q", "-b", "main", src)
 	commit("octo@example.com", "-C", src, "commit", "-q", "--allow-empty", "-m", "one")
+	commit("x@example.com", "-C", src, "tag", "v1") // tip authored with the private address
 	commit("other@example.com", "-C", src, "commit", "-q", "--allow-empty", "-m", "two")
+	commit("x@example.com", "-C", src, "branch", "side") // tip authored with another address
 	commit("Octo@Example.com", "-C", src, "commit", "-q", "--allow-empty", "-m", "three")
 	commit("x@example.com", "clone", "-q", "--mirror", src, filepath.Join(ws, model.WorkspaceRepoDir))
 
@@ -56,7 +58,7 @@ func TestCheckPrivateEmails(t *testing.T) {
 
 	res := &RestoreResult{}
 	e.checkPrivateEmails(ctx, emailProvider{emails: []string{"octo@example.com"}}, "example-sandbox", ws, m, kinds, res)
-	if len(res.Warnings) != 1 || !strings.HasPrefix(res.Warnings[0], "2 commit(s)") || !strings.Contains(res.Warnings[0], "GH007") ||
+	if len(res.Warnings) != 1 || !strings.HasPrefix(res.Warnings[0], "2 branch(es) or tag(s)") || !strings.Contains(res.Warnings[0], "GH007") ||
 		strings.Contains(res.Warnings[0], "octo@") {
 		t.Fatalf("warnings %q", res.Warnings)
 	}
