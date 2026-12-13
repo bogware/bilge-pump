@@ -2,11 +2,9 @@ name: Release
 
 # Builds, signs and publishes a release with GoReleaser: binaries,
 # multi-arch container images, SBOMs, cosign signatures and SLSA provenance.
-#
-# Enable at public release (see docs/maintainers/public-release-checklist.md):
-#   push:
-#     tags: ["v*.*.*"]
 on:
+  push:
+    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       tag:

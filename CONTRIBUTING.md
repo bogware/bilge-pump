@@ -49,8 +49,8 @@ go run ./tools/ci build      # builds ./bin/bilge-pump
 
 ## Local CI
 
-CI runs **locally first**. The hosted workflows are manual-only until the first
-public release, so please run the same gates on your machine before pushing:
+CI runs **locally first**: the hosted workflows run the same gates on every
+pull request, so run them on your machine before pushing:
 
 ```sh
 go run ./tools/ci all          # fmt-check, vet, lint, test, vuln, secrets, build

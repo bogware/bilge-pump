@@ -2,9 +2,8 @@ name: Dependency review
 
 # Reviews dependency changes in pull requests (licenses and known
 # vulnerabilities). Dependency updates themselves are manual by policy.
-# Enable at public release (see docs/maintainers/public-release-checklist.md):
-#   pull_request:
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions: {}

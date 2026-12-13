@@ -1,13 +1,12 @@
 name: OpenSSF Scorecard
 
 # Scorecard requires a public repository.
-# Enable at public release (see docs/maintainers/public-release-checklist.md):
-#   push:
-#     branches: [main]
-#   schedule:
-#     - cron: "41 5 * * 2"
-#   branch_protection_rule:
 on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 5 * * 2"
+  branch_protection_rule:
   workflow_dispatch:
 
 permissions: {}

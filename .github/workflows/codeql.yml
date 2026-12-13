@@ -1,12 +1,11 @@
 name: CodeQL
 
-# Enable at public release (see docs/maintainers/public-release-checklist.md):
-#   push:
-#     branches: [main]
-#   pull_request:
-#   schedule:
-#     - cron: "17 4 * * 1"
 on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
   workflow_dispatch:
 
 permissions: {}

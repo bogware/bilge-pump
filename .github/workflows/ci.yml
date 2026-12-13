@@ -1,14 +1,11 @@
 name: CI
 
-# Manual-only until the first public release, to avoid spending CI minutes
-# while the repository is private. Run the same gates locally with
-# `go run ./tools/ci all`.
-# Enable at public release (see docs/maintainers/public-release-checklist.md):
-#   push:
-#     branches: [main]
-#   pull_request:
-#   merge_group:
+# Run the same gates locally with `go run ./tools/ci all`.
 on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions: {}

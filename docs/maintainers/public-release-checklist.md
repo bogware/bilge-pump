@@ -102,9 +102,8 @@ repository becomes visible. Checked items are done.
 
 ## 8. CI/CD
 
-- [ ] Merge the `release/enable-ci` branch. It turns on the workflow
-      triggers (push, pull request, schedule, tag) that are manual-only
-      while the repository is private.
+- [x] Turn on the workflow triggers (push, pull request, schedule, tag)
+      that were manual-only while the repository was private.
 - [x] Workflows are linted with actionlint, and every action is pinned by
       SHA.
 - [x] Actions settings: the default workflow token is read-only, and
