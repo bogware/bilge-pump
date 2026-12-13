@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -120,6 +121,36 @@ type Options struct {
 	// Hostname / ToolVersion recorded in snapshots.
 	Hostname    string
 	ToolVersion string
+}
+
+// KeyringTrustFile is the name of the per-destination file (in the
+// destination's cache directory) recording the keyring identities this
+// host trusts.
+const KeyringTrustFile = "keyring-trust.json"
+
+// CheckKeyringTrust compares the destination keyring with what this host
+// recorded on earlier runs (see keyring.CheckTrust): a replaced or
+// rolled-back keyring is refused, and new identities are logged. It does
+// nothing for unencrypted destinations or without a cache directory.
+func CheckKeyringTrust(opts Options) error {
+	if opts.Keyring == nil || opts.CacheDir == "" {
+		return nil
+	}
+	log := opts.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	ch, err := opts.Keyring.CheckTrust(filepath.Join(opts.CacheDir, KeyringTrustFile))
+	if err != nil {
+		return fmt.Errorf("destination %q: %w", opts.Destination.Name, err)
+	}
+	switch {
+	case ch.First:
+		log.Info("recorded the destination keyring identities as trusted on this host", "identities", ch.Added, "current", opts.Keyring.CurrentID())
+	case len(ch.Added) > 0:
+		log.Warn("the destination keyring has new identities (key rotation); new data is encrypted to the newest", "added", ch.Added, "current", opts.Keyring.CurrentID())
+	}
+	return nil
 }
 
 // Factory builds a format.

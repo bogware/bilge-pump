@@ -498,14 +498,26 @@ func TestRecreatedRepositorySharedCache(t *testing.T) {
 		defer f.Close()
 		return f.Init(context.Background())
 	}
+	// A new keyring is refused until the operator removes the host's
+	// record of the old one (see format.CheckKeyringTrust).
+	forget := func() {
+		if err := os.Remove(filepath.Join(cacheDir, bformat.KeyringTrustFile)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	k1, _ := testKeyring(t)
 	if err := openWith(tempDir(t), k1); err != nil {
 		t.Fatalf("first repository: %v", err)
 	}
 	k2, _ := testKeyring(t)
+	if err := openWith(tempDir(t), k2); err == nil || !errors.Is(err, keyring.ErrTampered) {
+		t.Fatalf("replaced keyring accepted: %v", err)
+	}
+	forget()
 	if err := openWith(tempDir(t), k2); err != nil {
 		t.Fatalf("re-created repository with the same cache dir: %v", err)
 	}
+	forget()
 	if err := openWith(tempDir(t), k1); err != nil {
 		t.Fatalf("third repository with the same cache dir: %v", err)
 	}

@@ -45,8 +45,14 @@ func NewBase(opts format.Options, kind string) (*Base, error) {
 	}, nil
 }
 
-// Init checks that the storage is reachable.
+// Init checks the keyring against this host's trust record (see
+// format.CheckKeyringTrust) and that the storage is reachable.
 func (b *Base) Init(ctx context.Context) error {
+	if b.Store.Keyring != nil {
+		if err := format.CheckKeyringTrust(b.Opts); err != nil {
+			return err
+		}
+	}
 	err := b.Store.B.List(ctx, IndexPrefix, func(storage.ObjectInfo) error { return errStop })
 	if err != nil && !errors.Is(err, errStop) {
 		return fmt.Errorf("accessing storage %q: %w", b.Store.B.Name(), err)

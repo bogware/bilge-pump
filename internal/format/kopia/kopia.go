@@ -148,6 +148,9 @@ func (f *Format) Init(ctx context.Context) error {
 	if f.rep != nil {
 		return nil
 	}
+	if err := bformat.CheckKeyringTrust(f.opts); err != nil {
+		return err
+	}
 	pw, err := f.repoPassword()
 	if err != nil {
 		return err

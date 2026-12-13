@@ -8,6 +8,13 @@
 //
 // Payloads are standard age files, so with an unwrapped identity they can be
 // decrypted with the age CLI and no bilge software (see `bilge keys export`).
+//
+// age is not sender-authenticated and the recipients are public, so anyone
+// who can write to the destination could add an identity of their own to
+// keyring.json. Every identity after the first therefore carries an
+// endorsement: an HMAC by the previous identity (see auth.go). Unlock only
+// trusts identities whose endorsement chain leads back to the genesis
+// identity, and refuses a keyring with a forged or missing endorsement.
 package keyring
 
 import (
@@ -26,8 +33,8 @@ import (
 	"filippo.io/age"
 )
 
-// FormatVersion of keyring.json.
-const FormatVersion = 1
+// FormatVersion of keyring.json. Version 2 added identity endorsements.
+const FormatVersion = 2
 
 // ObjectKey is where the keyring is stored on a destination.
 const ObjectKey = "bilge/keyring.json"
@@ -67,6 +74,9 @@ type IdentityRecord struct {
 	Recipient string       `json:"recipient"` // age1... public key
 	Created   time.Time    `json:"created"`
 	Wraps     []WrapRecord `json:"wraps"`
+	// Endorsement authenticates every identity after the genesis identity:
+	// the previous identity vouches for this one.
+	Endorsement *Endorsement `json:"endorsement,omitempty"`
 }
 
 // WrapRecord is one wrapped copy of an identity.
@@ -79,9 +89,18 @@ type WrapRecord struct {
 
 // Keyring is an unlocked keyring.
 type Keyring struct {
-	file       File
+	file File
+	// identities holds the unlocked identities that are trusted: genesis,
+	// and every identity whose endorsement chain was verified.
 	identities map[string]*keyIdentity // by IdentityRecord.ID
 	order      []string                // oldest first
+	// trusted lists the IDs of the verified prefix of the identity chain,
+	// unlocked or not.
+	trusted []string
+	// newestUnusable is the newest identity in the file when it is locked
+	// or could not be verified; encryption is refused then, rather than
+	// silently falling back to an older identity.
+	newestUnusable string
 }
 
 // keyIdentity is an unlocked identity of either supported age type.
@@ -142,6 +161,18 @@ func (k *Keyring) addIdentity(ctx context.Context, wrappers []Wrapper) error {
 		return err
 	}
 	rec := IdentityRecord{ID: identityID(id.public), Recipient: id.public, Created: time.Now().UTC()}
+	if n := len(k.file.Identities); n > 0 {
+		prev := k.file.Identities[n-1]
+		pid, ok := k.identities[prev.ID]
+		if !ok || k.newestUnusable != "" {
+			return fmt.Errorf("the newest identity %s is not unlocked and verified; unlock it with a wrapper that covers it before rotating", prev.ID)
+		}
+		e, err := endorse(pid, k.file.Identities[0].ID, n, prev.ID, rec)
+		if err != nil {
+			return err
+		}
+		rec.Endorsement = e
+	}
 	for _, w := range wrappers {
 		ct, err := w.Wrap(ctx, []byte(id.secret))
 		if err != nil {
@@ -152,6 +183,7 @@ func (k *Keyring) addIdentity(ctx context.Context, wrappers []Wrapper) error {
 	k.file.Identities = append(k.file.Identities, rec)
 	k.identities[rec.ID] = id
 	k.order = append(k.order, rec.ID)
+	k.trusted = append(k.trusted, rec.ID)
 	k.file.Updated = time.Now().UTC()
 	return nil
 }
@@ -164,7 +196,10 @@ func Unlock(ctx context.Context, f File, wrappers []Wrapper) (*Keyring, error) {
 	if len(f.Identities) == 0 {
 		return nil, errors.New("keyring has no identities")
 	}
-	k := &Keyring{file: f, identities: map[string]*keyIdentity{}}
+	if err := checkRecords(f.Identities); err != nil {
+		return nil, err
+	}
+	unlocked := map[string]*keyIdentity{}
 	var errs []error
 	for _, rec := range f.Identities {
 		id, err := unwrapRecord(ctx, rec, wrappers)
@@ -172,11 +207,31 @@ func Unlock(ctx context.Context, f File, wrappers []Wrapper) (*Keyring, error) {
 			errs = append(errs, fmt.Errorf("identity %s: %w", rec.ID, err))
 			continue
 		}
-		k.identities[rec.ID] = id
-		k.order = append(k.order, rec.ID)
+		unlocked[rec.ID] = id
+	}
+	if len(unlocked) == 0 {
+		return nil, fmt.Errorf("%w: %w", ErrNoWrapper, errors.Join(errs...))
+	}
+	trusted, err := verifyChain(f.Identities, unlocked)
+	if err != nil {
+		return nil, err
+	}
+	k := &Keyring{file: f, identities: map[string]*keyIdentity{}}
+	for _, rec := range f.Identities {
+		if !trusted[rec.ID] {
+			continue
+		}
+		k.trusted = append(k.trusted, rec.ID)
+		if id, ok := unlocked[rec.ID]; ok {
+			k.identities[rec.ID] = id
+			k.order = append(k.order, rec.ID)
+		}
 	}
 	if len(k.identities) == 0 {
-		return nil, fmt.Errorf("%w: %w", ErrNoWrapper, errors.Join(errs...))
+		return nil, fmt.Errorf("%w: no unlocked identity can be verified back to the genesis identity %s (unlock the older identities too)", ErrNoWrapper, f.Identities[0].ID)
+	}
+	if last := f.Identities[len(f.Identities)-1].ID; k.identities[last] == nil {
+		k.newestUnusable = last
 	}
 	return k, nil
 }
@@ -216,32 +271,53 @@ func unwrapRecord(ctx context.Context, rec IdentityRecord, wrappers []Wrapper) (
 // File returns the persistable keyring document.
 func (k *Keyring) File() File { return k.file }
 
-// current returns the newest unlocked identity.
-func (k *Keyring) current() *keyIdentity {
-	// File order is creation order; pick the newest one that is unlocked.
+// current returns the newest trusted identity and its ID.
+func (k *Keyring) current() (string, *keyIdentity) {
+	// File order is creation order; pick the newest one that is trusted.
 	for i := len(k.file.Identities) - 1; i >= 0; i-- {
-		if id, ok := k.identities[k.file.Identities[i].ID]; ok {
-			return id
+		rid := k.file.Identities[i].ID
+		if id, ok := k.identities[rid]; ok {
+			return rid, id
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // Recipient returns the public key new data is encrypted to.
-func (k *Keyring) Recipient() string { return k.current().public }
+func (k *Keyring) Recipient() string {
+	if _, id := k.current(); id != nil {
+		return id.public
+	}
+	return ""
+}
+
+// CurrentID returns the ID of the identity new data is encrypted to.
+func (k *Keyring) CurrentID() string {
+	rid, _ := k.current()
+	return rid
+}
 
 // Encrypt returns a writer producing an age file encrypted to the current
-// identity. Extra recipients (escrow keys) may be supplied.
+// identity. Extra recipients (escrow keys) may be supplied. It fails when
+// the newest identity of the keyring could not be verified, rather than
+// encrypting to an older identity.
 func (k *Keyring) Encrypt(w io.Writer, extra ...age.Recipient) (io.WriteCloser, error) {
-	rs := append([]age.Recipient{k.current().recipient}, extra...)
+	if k.newestUnusable != "" {
+		return nil, fmt.Errorf("the newest keyring identity %s is locked or cannot be verified with the configured key wrappers; refusing to encrypt to an older identity", k.newestUnusable)
+	}
+	_, cur := k.current()
+	if cur == nil {
+		return nil, errors.New("keyring has no usable identity")
+	}
+	rs := append([]age.Recipient{cur.recipient}, extra...)
 	return age.Encrypt(w, rs...)
 }
 
-// Decrypt returns a reader decrypting an age file with any unlocked identity.
+// Decrypt returns a reader decrypting an age file with any trusted identity.
 func (k *Keyring) Decrypt(r io.Reader) (io.Reader, error) {
 	ids := make([]age.Identity, 0, len(k.identities))
-	for _, id := range k.identities {
-		ids = append(ids, id.identity)
+	for _, rid := range k.order {
+		ids = append(ids, k.identities[rid].identity)
 	}
 	return age.Decrypt(r, ids...)
 }
