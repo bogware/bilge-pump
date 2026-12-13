@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -473,6 +474,7 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 	}
 
 	meta := model.ArtifactSet{}
+	var unsupported []string
 	for k := range kinds {
 		if gitKinds[k] {
 			continue
@@ -480,8 +482,12 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 		if caps.Restore.Has(k) {
 			meta[k] = true
 		} else if _, ok := m.Artifact(k); ok {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("%s cannot be restored to %s and was skipped", k, p.Kind()))
+			unsupported = append(unsupported, string(k))
 		}
+	}
+	if len(unsupported) > 0 {
+		slices.Sort(unsupported)
+		res.Warnings = append(res.Warnings, fmt.Sprintf("skipped, because %s cannot restore them: %s", p.Kind(), strings.Join(unsupported, ", ")))
 	}
 	if len(meta) == 0 {
 		return nil
