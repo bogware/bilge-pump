@@ -1048,7 +1048,7 @@ func (s *Server) webConfigSave(w http.ResponseWriter, r *http.Request, p *princi
 				return derr
 			}
 			d["Editor"] = text
-			d["Problems"] = validateConfigText(text)
+			d["Problems"] = ae.Problems
 			d["Validated"] = true
 			s.render(w, r, "config", http.StatusUnprocessableEntity, "Configuration", "config", d)
 			return nil
@@ -1069,7 +1069,7 @@ func (s *Server) webConfigVersion(w http.ResponseWriter, r *http.Request, _ *pri
 	if err != nil {
 		return err
 	}
-	v.YAML = redact.String(v.YAML)
+	v.YAML = maskConfigText(v.YAML)
 	s.render(w, r, "config_version", http.StatusOK, fmt.Sprintf("Configuration version %d", id), "config", map[string]any{"V": v})
 	return nil
 }
@@ -1098,7 +1098,7 @@ func (s *Server) webConfigDiff(w http.ResponseWriter, r *http.Request, _ *princi
 		return err
 	}
 	s.render(w, r, "config_diff", http.StatusOK, "Configuration diff", "config", map[string]any{
-		"Lines": lineDiff(redact.String(a), redact.String(b)), "From": r.URL.Query().Get("from"), "To": r.URL.Query().Get("to"),
+		"Lines": lineDiff(maskConfigText(a), maskConfigText(b)), "From": r.URL.Query().Get("from"), "To": r.URL.Query().Get("to"),
 	})
 	return nil
 }

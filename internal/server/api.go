@@ -299,7 +299,7 @@ func (s *Server) apiConfigVersion(w http.ResponseWriter, r *http.Request, _ *pri
 	if err != nil {
 		return err
 	}
-	v.YAML = redact.String(v.YAML)
+	v.YAML = maskConfigText(v.YAML)
 	return ok(w, v)
 }
 
@@ -339,7 +339,7 @@ func (s *Server) apiConfigDiff(w http.ResponseWriter, r *http.Request, _ *princi
 	if err != nil {
 		return err
 	}
-	return ok(w, items(lineDiff(redact.String(a), redact.String(b))))
+	return ok(w, items(lineDiff(maskConfigText(a), maskConfigText(b))))
 }
 
 func (s *Server) apiSectionList(sec string) func(http.ResponseWriter, *http.Request, *principal) error {

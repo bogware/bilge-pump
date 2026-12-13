@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -20,10 +21,34 @@ var configSections = []string{"sources", "destinations", "policies", "notificati
 
 // displayConfig parses configuration text WITHOUT expanding environment
 // variables, so values of the server's environment are never revealed
-// through the console or API. It returns nil when the text only validates
-// after expansion.
+// through the console or API: ${VAR} stays literal text. It fails when the
+// text only validates after expansion.
 func displayConfig(raw string) (*config.Config, error) {
 	return config.Parse([]byte(strings.ReplaceAll(raw, "$", "$$")), config.YAML)
+}
+
+// errExpandedInvalid is returned when a document is valid as written but not
+// once environment variables are expanded. The problems are not shown:
+// they could quote the values of the server's environment.
+var errExpandedInvalid = errors.New("the configuration is valid as written but not once environment variables are expanded; check the values of the ${VAR} references it uses (details are withheld so that variable values are not revealed)")
+
+// parseRuntimeConfig parses a stored or submitted document for use,
+// expanding environment variables. Its errors never quote expanded text:
+// when the expanded document is invalid, the problems reported are those of
+// the document as written, the names of unset variables, or
+// errExpandedInvalid.
+func parseRuntimeConfig(text string) (*config.Config, error) {
+	cfg, err := config.Parse([]byte(text), config.YAML)
+	if err == nil {
+		return cfg, nil
+	}
+	if _, rerr := displayConfig(text); rerr != nil {
+		return nil, rerr
+	}
+	if _, eerr := config.ExpandEnv(text, os.LookupEnv); eerr != nil {
+		return nil, eerr // names the unset variables only
+	}
+	return nil, errExpandedInvalid
 }
 
 // configView is returned by GET /api/v1/config.
@@ -31,7 +56,7 @@ type configView struct {
 	Mode       string         `json:"mode"`
 	Version    int64          `json:"version,omitempty"`
 	YAML       string         `json:"yaml"`
-	Effective  *config.Config `json:"effective,omitempty"`
+	Effective  map[string]any `json:"effective,omitempty"`
 	ParseError string         `json:"parseError,omitempty"`
 	EngineErr  string         `json:"engineError,omitempty"`
 	ReadOnly   bool           `json:"readOnly"`
@@ -39,9 +64,11 @@ type configView struct {
 
 func (s *Server) configView() configView {
 	rt := s.current()
-	v := configView{Mode: s.ConfigMode(), Version: rt.version, YAML: redact.String(rt.raw), ReadOnly: s.ConfigMode() == "file"}
+	v := configView{Mode: s.ConfigMode(), Version: rt.version, YAML: maskConfigText(rt.raw), ReadOnly: s.ConfigMode() == "file"}
 	if cfg, err := displayConfig(rt.raw); err == nil {
-		v.Effective = cfg
+		if v.Effective, err = maskedConfig(cfg); err != nil {
+			v.ParseError = redact.Error(err)
+		}
 	} else {
 		v.ParseError = redact.Error(err)
 	}
@@ -51,23 +78,22 @@ func (s *Server) configView() configView {
 	return v
 }
 
-// sectionItems returns the items of a section as generic JSON objects,
-// from the effective (unexpanded) config when it parses, otherwise from the
-// raw document.
+// sectionItems returns the items of a section as generic JSON objects with
+// inline secrets masked, from the effective (unexpanded) config when it
+// parses, otherwise from the raw document.
 func (s *Server) sectionItems(section string) ([]map[string]any, error) {
 	rt := s.current()
 	var doc map[string]any
 	if cfg, err := displayConfig(rt.raw); err == nil {
-		b, _ := json.Marshal(cfg)
-		_ = json.Unmarshal(b, &doc)
+		if doc, err = maskedConfig(cfg); err != nil {
+			return nil, err
+		}
 	} else {
-		j, err := yaml.YAMLToJSON([]byte(rt.raw))
+		tree, err := yamlTree(rt.raw)
 		if err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(j, &doc); err != nil {
-			return nil, err
-		}
+		doc, _ = maskTree(tree, configType).(map[string]any)
 	}
 	arr, _ := doc[section].([]any)
 	out := make([]map[string]any, 0, len(arr))
@@ -131,12 +157,19 @@ func editSection(raw, section, name string, item map[string]any) (string, error)
 }
 
 // saveConfig validates and stores a new configuration version (database
-// mode), activates it and reloads the engine and schedules.
+// mode), activates it and reloads the engine and schedules. Masked inline
+// secrets in yamlText are replaced with the stored values they stand for.
+// The text is stored unexpanded: ${VAR} references are expanded only to
+// build the runtime configuration.
 func (s *Server) saveConfig(ctx context.Context, actor, ip, yamlText, comment string) (*store.ConfigVersion, error) {
 	if s.ConfigMode() != "database" {
 		return nil, errDBMode
 	}
-	cfg, err := config.Parse([]byte(yamlText), config.YAML)
+	yamlText, err := restoreMasked(yamlText, s.current().raw)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := parseRuntimeConfig(yamlText)
 	if err != nil {
 		return nil, configInvalid(err)
 	}
@@ -159,7 +192,7 @@ func (s *Server) activateConfig(ctx context.Context, actor, ip string, id int64)
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Parse([]byte(v.YAML), config.YAML)
+	cfg, err := parseRuntimeConfig(v.YAML)
 	if err != nil {
 		return configInvalid(err)
 	}
@@ -180,13 +213,18 @@ func configInvalid(err error) *apiError {
 		for _, p := range ve.Problems {
 			ae.Problems = append(ae.Problems, redact.String(p))
 		}
+	} else {
+		ae.Problems = []string{ae.Message}
 	}
 	return ae
 }
 
-// validateConfigText reports problems without saving.
+// validateConfigText reports problems without saving. The document is
+// checked as written, without expanding environment variables, so the
+// result never reveals the server's environment; ${VAR} references are
+// validated as literal text.
 func validateConfigText(text string) []string {
-	_, err := config.Parse([]byte(text), config.YAML)
+	_, err := displayConfig(text)
 	if err == nil {
 		return nil
 	}

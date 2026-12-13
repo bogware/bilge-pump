@@ -134,7 +134,7 @@ paths:
   /api/v1/config:
     get:
       tags: [config]
-      summary: Current configuration (secret references only, redacted)
+      summary: Current configuration, with inline secrets masked
       x-bilge-role: viewer
       parameters:
         - {name: format, in: query, schema: {type: string, enum: [json, yaml]}}
@@ -162,6 +162,7 @@ paths:
     post:
       tags: [config]
       summary: Validate a configuration document without saving it
+      description: The document is checked as written; ${VAR} references are not expanded.
       x-bilge-role: operator
       requestBody:
         required: true

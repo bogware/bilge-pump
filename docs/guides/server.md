@@ -38,6 +38,21 @@ server:
 - `file`: the configuration file is the source of truth (GitOps), and the
   console shows it read-only. Reload with `SIGHUP` or by restarting.
 
+The console and API show the configuration to every role with inline
+secrets masked as `[REDACTED]`: `plain:` values, literal values in secret
+fields, and credentials in URLs (`https://user:password@host`). Secret
+references such as `env:GITHUB_TOKEN` or `aws-sm:...` are shown as written.
+When you save a document or section that still contains a masked value,
+bilge keeps the stored secret it stands for; a masked value that no longer
+matches its stored value (for example, a URL whose host changed) is refused,
+so enter the secret again. Saving a document with masked values rewrites it
+without comments.
+
+`${VAR}` references are stored as written and expanded only when the server
+builds its running configuration. The validate endpoint and the console's
+*Validate* button check the document as written, without expanding them,
+and no response ever quotes an expanded value.
+
 ## Authentication
 
 - **OIDC single sign-on** with any compliant issuer (Microsoft Entra ID,

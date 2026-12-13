@@ -24,7 +24,7 @@
 
 <div class="card">
   <h2>{{if $v.ReadOnly}}Current configuration{{else}}Editor{{end}}</h2>
-  <p class="hint">Secrets appear only as references (for example <code>env:GITHUB_TOKEN</code>); secret values are never stored or shown here.</p>
+  <p class="hint">Give secrets as references (for example <code>env:GITHUB_TOKEN</code>). Inline secrets, such as <code>plain:</code> values and passwords in URLs, are shown as <code>[REDACTED]</code>; leave the mask in place to keep the stored value.</p>
   <form method="post" action="/config/validate" class="stack" id="cfgform">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label for="yaml" class="sr-only">Configuration YAML</label>
