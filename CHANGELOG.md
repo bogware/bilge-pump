@@ -53,10 +53,20 @@ The first public release.
 - Client-side age encryption. Keys can be wrapped by a passphrase, age
   escrow keys, AWS KMS, Azure Key Vault, Google Cloud KMS or Vault Transit.
   `bilge keys` rotates and re-wraps them.
+- Encrypted destinations are authenticated:
+  - Each snapshot document carries an HMAC that covers the hash of every
+    object it references.
+  - Each keyring identity is endorsed by the one before it.
+  - Each host pins the keyring it trusts.
+  - Tampered, downgraded or forged data fails closed on restore and verify.
 - Immutability through S3 Object Lock, Azure immutability policies and
   Google Cloud Storage retention, plus legal holds on snapshots.
 - Grandfather-father-son retention, with an explanation for every keep or
   delete decision.
+- Repository content and configuration are not trusted. Restores never
+  take git config, hooks or links from storage. Every git command runs with
+  hooks and command-running transports disabled, and LFS endpoints are
+  pinned to the remote.
 - **Write guard:** bilge never writes to anything it backs up. It writes
   only to resources it created or that you explicitly adopt. Every API
   request and git push is checked against a ledger of owned and protected
@@ -98,6 +108,10 @@ The first public release.
   artifact attestations.
 
 ### Known limitations
+
+- A destination whose keyring was deliberately re-created is refused on
+  hosts that trusted the old one, until `keyring-trust.json` for that
+  destination is removed from the host's cache directory.
 
 - GitLab and Bitbucket sources are not implemented yet.
 - A restore never writes into an existing source repository. To roll a
