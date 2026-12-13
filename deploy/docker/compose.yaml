@@ -33,7 +33,7 @@ services:
         condition: service_completed_successfully
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: bilge
       POSTGRES_PASSWORD: bilge-dev-only
@@ -46,7 +46,7 @@ services:
       - pg-data:/var/lib/postgresql/data
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: bilge-dev-only
@@ -62,7 +62,7 @@ services:
       - minio-data:/data
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/mc:latest@sha256:a06865b0188e26e91e710f38ade6025c71de209a90035607822f1518f949e6b9
     depends_on:
       minio:
         condition: service_healthy

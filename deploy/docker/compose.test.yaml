@@ -7,14 +7,14 @@
 # `go run ./tools/ci integration` does all of the above.
 #
 # All credentials below are throwaway values for local emulators only.
-# Images are pinned by tag; pin them by digest before the first public release.
+# Images are pinned by digest; update the tag and digest together.
 name: bilge-it
 
 services:
   # Upstream MinIO no longer publishes community images; pgsty/minio is a
   # community rebuild of the MinIO server (it also bundles `mc`).
   minio:
-    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: bilge-test-access
@@ -29,7 +29,7 @@ services:
 
   # Creates the test buckets: a plain one and one with Object Lock enabled.
   minio-init:
-    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     depends_on:
       minio:
         condition: service_healthy
@@ -47,7 +47,7 @@ services:
       retries: 30
 
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37
     command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--loose", "--skipApiVersionCheck"]
     ports:
       - "127.0.0.1:10000:10000"
@@ -58,7 +58,7 @@ services:
       retries: 30
 
   fake-gcs:
-    image: fsouza/fake-gcs-server:1.52.2
+    image: fsouza/fake-gcs-server:1.52.2@sha256:d47b4cf8b87006cab8fbbecfa5f06a2a3c5722e464abddc0d107729663d40ec4
     command: ["-scheme", "http", "-host", "0.0.0.0", "-port", "4443", "-public-host", "127.0.0.1:4443", "-backend", "memory"]
     ports:
       - "127.0.0.1:4443:4443"
@@ -69,7 +69,7 @@ services:
       retries: 30
 
   sftp:
-    image: atmoz/sftp:alpine
+    image: atmoz/sftp:alpine@sha256:a4d5c4c5d7e43148f42ff049af68258f6b0a9dadacccd279bc6ef66de5ab680d
     # user:password:uid:gid:dirs — /home/bilgetest/upload is writable.
     command: ["bilgetest:bilge-test-only:1001:1001:upload"]
     ports:
@@ -81,7 +81,7 @@ services:
       retries: 30
 
   webdav:
-    image: rclone/rclone:1.71.0
+    image: rclone/rclone:1.71.0@sha256:fd635aecd9667ee3c3bf920d14118090d4f2a83a080c1fa77e0bafbd4587ca87
     command: ["serve", "webdav", "/data", "--addr", ":8081", "--user", "bilgetest", "--pass", "bilge-test-only"]
     ports:
       - "127.0.0.1:8081:8081"
@@ -92,7 +92,7 @@ services:
       retries: 30
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: bilge
       POSTGRES_PASSWORD: bilge-test-only
