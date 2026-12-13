@@ -3,6 +3,7 @@ package format
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -91,5 +92,28 @@ func TestCodecParsing(t *testing.T) {
 	}
 	if _, err := NewSealer(config.Compression{Algorithm: "brotli"}, nil); err == nil {
 		t.Fatal("unknown compression accepted")
+	}
+}
+
+// On an encrypted destination (a keyring is present) plaintext codecs are
+// refused: the codec is recorded in unauthenticated places.
+func TestOpenCodecRequiresEncryptionWithKeyring(t *testing.T) {
+	k := testKeyring(t)
+	for _, codec := range []string{"", "none", "zstd", "gzip", "s2"} {
+		if _, err := OpenCodec(bytes.NewReader([]byte("plaintext")), codec, k); !errors.Is(err, ErrNotEncrypted) {
+			t.Errorf("codec %q accepted with a keyring: %v", codec, err)
+		}
+	}
+	s, err := NewSealer(config.Compression{Algorithm: "zstd"}, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open(bytes.NewReader(nil), "zstd"); !errors.Is(err, ErrNotEncrypted) {
+		t.Errorf("sealer opened a plaintext codec: %v", err)
+	}
+	for codec, want := range map[string]bool{"zstd+age": true, "age": true, "zstd": false, "xage": false, "age+zstd": false} {
+		if CodecEncrypted(codec) != want {
+			t.Errorf("CodecEncrypted(%q) != %v", codec, want)
+		}
 	}
 }

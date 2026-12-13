@@ -27,6 +27,22 @@ Vault, GCP KMS or Vault Transit. Any one wrapper unlocks the keyring.
 - Rotation adds a new identity for new data; older identities stay for
   reading old data.
 - Every keyring change is also written to `bilge/keyring-history/`.
+- age is not sender-authenticated and the recipients are public, so
+  encryption alone does not stop a storage writer from forging data or
+  adding an identity of their own. Therefore:
+  - every identity after the genesis identity carries an **endorsement**,
+    an HMAC by the previous identity over the genesis ID, its position, its
+    ID and its recipient; a keyring whose chain does not verify is refused;
+  - each host **pins** the trusted identities of each destination locally
+    and refuses a keyring whose genesis identity changed or that lost
+    identities (replacement, rollback);
+  - **snapshot documents** of the bundle, archive and mirror formats carry
+    an HMAC keyed from the identity that wrote them, covering the hashes of
+    all their objects; plaintext codecs and embedded manifests are refused
+    on encrypted destinations.
+- MAC keys are HKDF-SHA256 outputs of an identity with salt
+  `bilge-mac-v1` and info `bilge:<purpose>`, separate from the kopia
+  password derivation (salt `bilge-keyring-v1`).
 
 ## Consequences
 
@@ -36,3 +52,9 @@ Vault, GCP KMS or Vault Transit. Any one wrapper unlocks the keyring.
 - Wrapping with KMS means every run needs KMS reachability (the KMS call
   happens once per process).
 - Old data is not re-encrypted on rotation. It ages out through retention.
+- Rotation needs the newest identity unlocked, and a host that has never
+  seen a destination trusts its keyring on first use. Re-creating a
+  destination's keyring requires removing each host's pin.
+- `state.json` (legal hold, extended retention) is not authenticated. It
+  only decides what bilge deletes, which a storage writer could delete
+  directly anyway; storage-level locks still apply.

@@ -29,6 +29,48 @@ flowchart TB
 - The keyring contains no plaintext keys. Every change also writes a copy
   to `bilge/keyring-history/`.
 
+## Integrity and authenticity
+
+age encryption keeps data confidential, but it does not prove who wrote it:
+the keyring's recipients are public, so anyone who can write to the
+storage could encrypt data of their own. bilge therefore also
+authenticates what it reads back, so that someone with write access to the
+storage but without a key wrapper cannot alter backups unnoticed or steer
+bilge into encrypting to their key:
+
+- **Keyring endorsements.** Every identity after the first (genesis)
+  carries an endorsement: an HMAC by the previous identity. bilge refuses
+  a keyring with an identity that was added, replaced or reordered without
+  one. Rotation therefore needs the newest identity unlocked, and bilge
+  refuses to encrypt while the newest identity is locked or unverified.
+- **Keyring pinning.** Each host records the identities it has trusted in
+  `<workspace.cacheDir>/destinations/<destination>/keyring-trust.json` and logs a warning
+  when new identities appear (key rotation). A keyring whose genesis
+  identity changed (the keyring was replaced) or that lost identities this
+  host has seen (rolled back) is refused. If you really re-created the
+  destination, delete that file on each host.
+- **Authenticated snapshots.** On encrypted destinations `snapshot.json`
+  records the identity that wrote it (`keyId`) and an HMAC (`mac`) keyed
+  from that identity. It lists every object with the SHA-256 of its stored
+  bytes, so the MAC covers the whole snapshot. bilge checks it on every
+  list, restore and verify, checks each object's hash before decrypting
+  it, and refuses plaintext objects or an embedded plaintext manifest on an
+  encrypted destination. `state.json` (legal hold and extended retention)
+  is not authenticated: it only decides what bilge deletes, and
+  storage-level locks still apply.
+- MAC keys are derived with HKDF-SHA256 from an identity
+  (`salt = "bilge-mac-v1"`, `info = "bilge:<purpose>"`), so anyone who can
+  unwrap that identity, including after a rotation, can verify.
+
+On destinations with `encryption: none` nothing is authenticated: anyone
+with write access to the storage can change what a restore produces.
+
+Whatever the destination, a restore never takes a repository's
+configuration or hooks from storage: bilge writes a fresh `config`, drops
+`hooks/` and links to other repositories (`objects/info/alternates`,
+`commondir`), and refuses archives that contain symlinks or entries outside
+their directory.
+
 ## Key wrappers
 
 ```yaml
@@ -73,9 +115,11 @@ bilge keys rotate --destination s3-primary                  # new identity for n
 bilge keys export-identities --destination s3-primary -O ids.txt   # break-glass; mode 0600; audit-logged
 ```
 
-- **Rotation** adds a new identity, and new snapshots use it. Old snapshots
-  stay readable with the old identities, which remain in the keyring.
-  Re-encrypting old data isn't necessary. It ages out through retention.
+- **Rotation** adds a new identity, endorsed by the previous one, and new
+  snapshots use it. Old snapshots stay readable with the old identities,
+  which remain in the keyring. Re-encrypting old data isn't necessary. It
+  ages out through retention. Rotation needs a wrapper that unlocks every
+  identity (bilge wraps every identity with every configured wrapper).
 - **Removing a wrapper**: remove it from the configuration and rotate. The
   keyring refuses to remove the last wrapper of any identity.
 - **Compromised wrapper**: rotate immediately, revoke the wrapper (disable

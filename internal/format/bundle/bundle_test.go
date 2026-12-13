@@ -53,6 +53,8 @@ func TestFullWithDependentsCannotBeDeleted(t *testing.T) {
 	}
 }
 
+func TestTamper(t *testing.T) { formattest.Tamper(t, bundle.Kind) }
+
 // A tampered metadata or LFS archive must not place files outside its own
 // directory, such as repository hooks or configuration git would run.
 func TestTarObjectsCannotWriteOutsideTheirDirectory(t *testing.T) {

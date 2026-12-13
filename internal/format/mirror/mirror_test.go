@@ -124,6 +124,8 @@ func TestImmutableFilesGetRetention(t *testing.T) {
 	}
 }
 
+func TestTamper(t *testing.T) { formattest.Tamper(t, mirror.Kind) }
+
 // A tampered file index must not write outside the object store of the
 // restored repository: "objects/../config" passes a prefix check but
 // cleans to the repository configuration, which git would act on.

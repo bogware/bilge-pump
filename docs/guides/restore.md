@@ -243,6 +243,16 @@ later), `zstd`, `tar`, `git` (plus `git-lfs` for LFS content), `jq` and,
 for the kopia format, the `kopia` CLI and `openssl` 3. The steps below were
 written for a POSIX shell (Linux, macOS, Git Bash on Windows).
 
+!!! warning "Treat the storage as untrusted"
+    bilge authenticates encrypted snapshots (the `mac` in `snapshot.json`,
+    see [Encryption](encryption.md#integrity-and-authenticity)) and never
+    takes a repository's configuration or hooks from storage. These manual
+    steps do neither. If someone else could have written to the storage,
+    run `bilge verify` first where possible, and before running any `git`
+    command in a restored repository, remove its hooks and replace its
+    configuration as shown in
+    [From a workspace to a repository](#from-a-workspace-to-a-repository).
+
 !!! note "Each destination has its own keyring"
     Every destination has its own keyring and its own identities. Use the
     `keyring.json` of the destination you are restoring from: identities
@@ -346,7 +356,9 @@ These formats store plain objects under the destination prefix:
 The unit key looks like `<provider>/<host>/<owner>/repo/<name>`, for
 example `github/github.com/example-org/repo/widgets`.
 `snapshot.json` lists every payload object with its key, size and SHA-256
-(of the stored bytes). The snapshot's manifest (the exact refs, `headRef`
+(of the stored bytes); check them with `sha256sum` before decoding. On
+encrypted destinations it also carries `keyId` (the identity that wrote
+it) and `mac`, which bilge checks; ignore both by hand. The snapshot's manifest (the exact refs, `headRef`
 and LFS counts) is embedded in `snapshot.json` as `.manifest` on unencrypted
 destinations, and stored as the object `manifest.json<ext>`
 (`.manifestObject` in `snapshot.json`) on encrypted ones. The extension
@@ -393,7 +405,9 @@ done
 while read -r r sha; do git -C widgets.git update-ref "$r" "$sha"; done < snapshot-refs.txt
 git -C widgets.git symbolic-ref HEAD "$(jq -r .headRef "$M")"
 
-# LFS objects: the full's lfs.tar plus the differential's, if any.
+# LFS objects: the full's lfs.tar plus the differential's, if any. Every
+# entry must be below lfs/ (the first command prints nothing).
+for t in full/lfs.tar diff/lfs.tar; do [ -f "$t" ] && tar -tf "$t" | grep -v '^lfs/'; done
 for t in full/lfs.tar diff/lfs.tar; do [ -f "$t" ] && tar -x -C widgets.git -f "$t"; done
 
 git clone widgets.git widgets
@@ -442,6 +456,7 @@ age -d -i identities.txt $S/manifest.json.zst.age | zstd -d > manifest.json
 git init --bare widgets.git
 jq -r '.parts | to_entries[] | .key as $p | .value | to_entries[] | "\($p) \(.key) \(.value.key)"' files.json |
   while read -r part rel key; do
+    case $rel in objects/*..*|*/./*) echo "refusing $rel" >&2; continue ;; objects/*) ;; *) echo "refusing $rel" >&2; continue ;; esac
     case $part in repo) d=widgets.git ;; lfs) d=widgets.git/lfs ;; wiki) d=wiki.git ;; esac
     mkdir -p "$(dirname "$d/$rel")"
     age -d -i identities.txt "$P/$key" > "$d/$rel"     # codec "none": cp "$P/$key" "$d/$rel"
@@ -470,6 +485,21 @@ manifest.json    refs, artifacts, counts, SHA-256 checksums
 ```
 
 #### From a workspace to a repository
+
+First make the repository safe to run `git` in. A workspace from storage
+may carry hooks, a configuration that runs programs (`core.fsmonitor`,
+`core.sshCommand`, filter drivers, ...) and links to other repositories;
+bilge drops them on restore, so do the same, and check that the workspace
+contains no symlinks:
+
+```sh
+R=widgets-workspace/repo.git
+rm -rf "$R/hooks" "$R/objects/info/alternates" "$R/objects/info/http-alternates" "$R/commondir" "$R/gitdir"
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = true\n' > "$R/config"
+# for a sha256 repository ("gitObjectFormat": "sha256" in manifest.json):
+# printf '[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tobjectformat = sha256\n' > "$R/config"
+find widgets-workspace -type l   # must print nothing
+```
 
 LFS objects are kept next to `repo.git`, not inside it, so a plain
 `git clone` of `repo.git` fails to check out LFS files

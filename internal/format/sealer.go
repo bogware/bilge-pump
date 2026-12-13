@@ -161,9 +161,10 @@ func ParseCodec(codec string) ([]string, error) {
 	return stages, nil
 }
 
-// CodecEncrypted reports whether codec includes encryption.
+// CodecEncrypted reports whether codec is valid and ends with encryption.
 func CodecEncrypted(codec string) bool {
-	return strings.HasSuffix(codec, StageAge)
+	stages, err := ParseCodec(codec)
+	return err == nil && stages[len(stages)-1] == StageAge
 }
 
 // CodecExt returns the file extension for a codec, e.g. ".zst.age".
@@ -188,16 +189,26 @@ func CodecExt(codec string) string {
 	return b.String()
 }
 
-// Open implements Sealer. It accepts every codec any version produced.
+// Open implements Sealer. With a keyring it accepts only encrypted codecs.
 func (s *sealer) Open(r io.Reader, codec string) (io.ReadCloser, error) {
 	return OpenCodec(r, codec, s.k)
 }
 
-// OpenCodec decodes r according to codec using k for decryption.
+// ErrNotEncrypted reports a plaintext object on an encrypted destination.
+var ErrNotEncrypted = errors.New("object is not encrypted, but the destination is: refusing to read it (the codec may have been tampered with)")
+
+// OpenCodec decodes r according to codec using k for decryption. When k is
+// non-nil (an encrypted destination) the codec must end with age: codecs
+// are recorded in unauthenticated places (object metadata, snapshot.json
+// on unencrypted destinations), and accepting "zstd" or "none" there would
+// let anyone with write access to storage substitute plaintext data.
 func OpenCodec(r io.Reader, codec string, k *keyring.Keyring) (io.ReadCloser, error) {
 	stages, err := ParseCodec(codec)
 	if err != nil {
 		return nil, err
+	}
+	if k != nil && stages[len(stages)-1] != StageAge {
+		return nil, fmt.Errorf("codec %q: %w", codec, ErrNotEncrypted)
 	}
 	cur := r
 	for i := len(stages) - 1; i >= 0; i-- {

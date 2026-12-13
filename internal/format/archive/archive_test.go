@@ -16,6 +16,8 @@ import (
 
 func TestConformance(t *testing.T) { formattest.Conformance(t, archive.Kind) }
 
+func TestTamper(t *testing.T) { formattest.Tamper(t, archive.Kind) }
+
 // Repository hooks and configuration in an archive are never restored: a
 // tampered archive could otherwise make git run programs.
 func TestMaterializeDropsHooksAndConfig(t *testing.T) {

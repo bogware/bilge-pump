@@ -193,9 +193,17 @@ type readCloser struct {
 
 func (r readCloser) Close() error { return r.close() }
 
-// Open returns the unsealed content of ref. Integrity is verified as the
-// stream is consumed; callers must read to EOF to detect corruption.
+// Open returns the unsealed content of ref.
+//
+// On encrypted destinations the stored bytes are downloaded to a temporary
+// file and checked against the (authenticated) hash in the snapshot
+// document before anything is decoded, so tampered data is never handed to
+// a caller. Elsewhere integrity is verified as the stream is consumed;
+// callers must read to EOF to detect corruption.
 func (s *Store) Open(ctx context.Context, ref ObjectRef) (io.ReadCloser, error) {
+	if s.Keyring != nil {
+		return s.openVerified(ctx, ref)
+	}
 	raw, err := s.OpenRaw(ctx, ref)
 	if err != nil {
 		return nil, err
@@ -207,6 +215,53 @@ func (s *Store) Open(ctx context.Context, ref ObjectRef) (io.ReadCloser, error) 
 		return nil, fmt.Errorf("opening %s: %w", ref.Key, err)
 	}
 	return readCloser{Reader: plain, close: func() error { plain.Close(); return raw.Close() }}, nil
+}
+
+func (s *Store) openVerified(ctx context.Context, ref ObjectRef) (io.ReadCloser, error) {
+	if !format.CodecEncrypted(ref.Codec) {
+		return nil, fmt.Errorf("opening %s: codec %q: %w", ref.Key, ref.Codec, format.ErrNotEncrypted)
+	}
+	if ref.SHA256 == "" {
+		return nil, fmt.Errorf("opening %s: no checksum recorded: %w", ref.Key, ErrUnauthenticated)
+	}
+	f, err := s.Spool(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	cleanup := func() error { err := f.Close(); _ = os.Remove(f.Name()); return err }
+	plain, err := format.OpenCodec(f, ref.Codec, s.Keyring)
+	if err != nil {
+		_ = cleanup()
+		return nil, fmt.Errorf("opening %s: %w", ref.Key, err)
+	}
+	return readCloser{Reader: plain, close: func() error { plain.Close(); return cleanup() }}, nil
+}
+
+// Spool downloads the stored bytes of ref into a temporary file, verifies
+// size and hash, and returns the file positioned at its start. The caller
+// closes and removes it.
+func (s *Store) Spool(ctx context.Context, ref ObjectRef) (*os.File, error) {
+	raw, err := s.OpenRaw(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	defer raw.Close()
+	f, err := s.tempFile("bilge-get-*")
+	if err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*os.File, error) {
+		f.Close()
+		_ = os.Remove(f.Name())
+		return nil, err
+	}
+	if _, err := io.Copy(f, raw); err != nil {
+		return fail(fmt.Errorf("downloading %s: %w", ref.Key, err))
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return fail(err)
+	}
+	return f, nil
 }
 
 // DownloadTo writes the unsealed content of ref to path.
@@ -271,9 +326,14 @@ func (s *Store) SaveManifest(ctx context.Context, doc *SnapshotDoc, m *model.Uni
 	return nil
 }
 
-// LoadManifest returns the snapshot's manifest.
+// LoadManifest returns the snapshot's manifest. On encrypted destinations
+// only an encrypted manifest object is accepted: an embedded plaintext
+// manifest would let a storage writer choose the refs that are restored.
 func (s *Store) LoadManifest(ctx context.Context, doc *SnapshotDoc) (*model.UnitManifest, error) {
 	if doc.Manifest != nil {
+		if s.Keyring != nil {
+			return nil, fmt.Errorf("snapshot %s embeds a plaintext manifest, but the destination is encrypted: %w", doc.ID, ErrUnauthenticated)
+		}
 		return doc.Manifest, nil
 	}
 	if doc.ManifestObject == nil {
@@ -298,10 +358,16 @@ func (s *Store) LoadManifest(ctx context.Context, doc *SnapshotDoc) (*model.Unit
 	return &m, nil
 }
 
-// CommitDoc writes snapshot.json (the commit point) and the id index.
+// CommitDoc writes snapshot.json (the commit point) and the id index. On
+// encrypted destinations the document is authenticated first (see DocMAC).
 func (s *Store) CommitDoc(ctx context.Context, doc *SnapshotDoc, r Retention) error {
 	doc.FormatVersion = DocFormatVersion
 	doc.Format = s.Format
+	if s.Keyring != nil {
+		if err := signDoc(s.Keyring, doc); err != nil {
+			return err
+		}
+	}
 	if err := s.PutJSON(ctx, DocKey(doc.UnitKey, doc.ID), doc, r); err != nil {
 		return fmt.Errorf("writing snapshot document: %w", err)
 	}
@@ -354,8 +420,17 @@ func (s *Store) cacheGet(key string) *SnapshotDoc {
 
 // ReadDoc loads a snapshot document by key (cached locally: documents are
 // immutable once committed).
+//
+// On encrypted destinations every document is authenticated on every read
+// (including cached ones), so a document a storage writer forged or
+// altered is refused.
 func (s *Store) ReadDoc(ctx context.Context, key string) (*SnapshotDoc, error) {
-	if d := s.cacheGet(key); d != nil {
+	if d := s.cacheGet(key); d != nil && DocKey(d.UnitKey, d.ID) == key {
+		if s.Keyring != nil {
+			if err := authenticateDoc(s.Keyring, d); err != nil {
+				return nil, err
+			}
+		}
 		return d, nil
 	}
 	var d SnapshotDoc
@@ -369,6 +444,11 @@ func (s *Store) ReadDoc(ctx context.Context, key string) (*SnapshotDoc, error) {
 	// otherwise state, restore and prune would act on another snapshot.
 	if d.ID == "" || strings.ContainsAny(d.ID, "/\\") || DocKey(d.UnitKey, d.ID) != key {
 		return nil, fmt.Errorf("snapshot document %s describes snapshot %q of unit %q, which does not match its location; the document is corrupt or was moved", key, d.ID, d.UnitKey)
+	}
+	if s.Keyring != nil {
+		if err := authenticateDoc(s.Keyring, &d); err != nil {
+			return nil, err
+		}
 	}
 	s.cachePut(key, &d)
 	return &d, nil

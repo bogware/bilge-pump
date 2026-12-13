@@ -269,10 +269,10 @@ func (s *syncer) upload(part, rel, path, sum string, size int64, immutable bool)
 	if err != nil {
 		if errors.Is(err, storage.ErrImmutable) && immutable {
 			// Uploaded by an interrupted earlier run and already locked; the
-			// path is content addressed, so the stored copy is identical.
-			st, serr := s.f.Store.B.Stat(s.ctx, key)
-			if serr == nil {
-				return FileEntry{Key: key, Size: size, SHA256: sum, Stored: st.Size, Codec: s.f.files.Sealer.Codec(), RetainUntil: st.RetainUntil}, nil
+			// path is content addressed, so the stored copy should be
+			// identical. Check that, and record its stored hash.
+			if e, aerr := s.adopt(key, sum, size); aerr == nil {
+				return s.ensureRetention(e)
 			}
 		}
 		return FileEntry{}, err
@@ -281,6 +281,45 @@ func (s *syncer) upload(part, rel, path, sum string, size int64, immutable bool)
 		s.progress(ref.Size)
 	}
 	return FileEntry{Key: key, Size: size, SHA256: sum, Stored: ref.Size, StoredSHA: ref.SHA256, Codec: ref.Codec, RetainUntil: r.Until}, nil
+}
+
+// adopt returns the entry for a mirror file that already exists (and is
+// locked), after checking that it decodes to the expected content.
+func (s *syncer) adopt(key, sum string, size int64) (FileEntry, error) {
+	st, err := s.f.Store.B.Stat(s.ctx, key)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	codec := s.f.files.Sealer.Codec()
+	if c := st.Metadata[format.MetadataCodec]; c != "" {
+		codec = c
+	}
+	tmp, err := s.f.files.Spool(s.ctx, common.ObjectRef{Key: key, Size: st.Size, Codec: codec})
+	if err != nil {
+		return FileEntry{}, err
+	}
+	defer func() { tmp.Close(); os.Remove(tmp.Name()) }()
+	stored := sha256.New()
+	n, err := io.Copy(stored, tmp)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+		return FileEntry{}, err
+	}
+	plain, err := format.OpenCodec(tmp, codec, s.f.files.Keyring)
+	if err != nil {
+		return FileEntry{}, err
+	}
+	defer plain.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, plain); err != nil {
+		return FileEntry{}, err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != sum {
+		return FileEntry{}, fmt.Errorf("existing %s: %w", key, common.ErrChecksum)
+	}
+	return FileEntry{Key: key, Size: size, SHA256: sum, Stored: n, StoredSHA: hex.EncodeToString(stored.Sum(nil)), Codec: codec, RetainUntil: st.RetainUntil}, nil
 }
 
 func (f *Format) loadIndex(ctx context.Context, doc *common.SnapshotDoc) (*FileIndex, error) {

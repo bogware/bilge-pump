@@ -9,6 +9,13 @@
 //	units/<unitKey>/snapshots/<id>/...             format specific payload objects
 //	units/<unitKey>/lock                           writer lease
 //	index/<id>.json                                id -> unit key pointer
+//
+// On encrypted destinations snapshot.json is authenticated: it records the
+// keyring identity that wrote it (keyId) and an HMAC over its content (mac)
+// keyed from that identity (see DocMAC). It lists every payload object with
+// the SHA-256 of its stored bytes, so the MAC covers the whole snapshot.
+// state.json is not authenticated; it only carries legal hold and extended
+// retention, which never weaken what bilge reads.
 package common
 
 import (
@@ -18,8 +25,8 @@ import (
 )
 
 // DocFormatVersion is the snapshot.json schema version. Readers accept all
-// versions <= this value.
-const DocFormatVersion = 1
+// versions <= this value. Version 2 added keyId and mac.
+const DocFormatVersion = 2
 
 // Key layout.
 const (
@@ -76,6 +83,13 @@ type SnapshotDoc struct {
 
 	Hostname    string `json:"hostname,omitempty"`
 	ToolVersion string `json:"toolVersion,omitempty"`
+
+	// KeyID is the keyring identity whose MAC key authenticates the
+	// document (encrypted destinations).
+	KeyID string `json:"keyId,omitempty"`
+	// MAC is hex(HMAC-SHA256) over the document without this field (see
+	// DocMAC).
+	MAC string `json:"mac,omitempty"`
 }
 
 // Object returns the object with the given logical name.
