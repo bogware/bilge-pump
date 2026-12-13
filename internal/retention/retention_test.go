@@ -171,3 +171,45 @@ func TestApplyAllGroupsByUnit(t *testing.T) {
 		t.Fatalf("kept %d, want 1 per unit", n)
 	}
 }
+
+// A policy whose rules keep nothing recent (keepTags alone) must not delete
+// the snapshot that was just written.
+func TestNewestSnapshotIsAlwaysKept(t *testing.T) {
+	snaps := series(base, time.Hour, 4)
+	snaps[1].Tags = map[string]string{"release": "v1"}
+	ds, err := ApplyAll(config.Retention{KeepTags: []string{"release"}}, snaps, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := kept(ds)
+	if len(k) != 2 || !k["s003"] || !k["s001"] {
+		t.Fatalf("kept %v, want the newest and the tagged snapshot", k)
+	}
+	if r := ds[0].Reasons; ds[0].Snapshot.ID != "s003" || len(r) != 1 || r[0] != ReasonNewest {
+		t.Fatalf("newest decision: %+v", ds[0])
+	}
+	// No tag matches at all: only the newest survives, in every series.
+	other := series(base, time.Hour, 3)
+	for i := range other {
+		other[i].UnitKey = "v"
+	}
+	ds, _ = ApplyAll(config.Retention{KeepTags: []string{"legal"}}, append(series(base, time.Hour, 3), other...), base)
+	k = kept(ds)
+	if len(k) != 1 {
+		t.Fatalf("kept %v", k)
+	}
+	n := 0
+	for _, d := range ds {
+		if d.Keep {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("kept %d snapshots across two units, want 2 (the newest of each)", n)
+	}
+	// When a rule keeps the newest, the implicit reason is not added.
+	ds, _ = Apply(config.Retention{KeepLast: 1}, series(base, time.Hour, 3), base)
+	if len(ds[0].Reasons) != 1 || ds[0].Reasons[0] != "last 1" {
+		t.Fatalf("reasons: %v", ds[0].Reasons)
+	}
+}

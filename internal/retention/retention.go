@@ -15,6 +15,9 @@
 //     snapshots within D of the newest snapshot.
 //   - keepTags keeps snapshots carrying any listed tag ("key" or "key=value").
 //   - minKeep guarantees at least that many of the newest snapshots survive.
+//   - The newest snapshot is always kept (an implicit minKeep of 1), so a
+//     policy whose rules match nothing (such as keepTags alone) never
+//     deletes the backup that was just written.
 //   - With no rules at all, everything is kept.
 //
 // Snapshots that are locked (retain-until in the future or legal hold) are
@@ -40,6 +43,10 @@ type Decision struct {
 	Locked  bool
 	Reasons []string
 }
+
+// ReasonNewest is the decision reason for the newest snapshot of a series
+// when no rule kept it.
+const ReasonNewest = "newest snapshot (always kept)"
 
 // HasRules reports whether r contains any keep rule.
 func HasRules(r config.Retention) bool {
@@ -160,6 +167,10 @@ func Apply(r config.Retention, snaps []model.SnapshotInfo, now time.Time) ([]Dec
 				keep(i, "tag "+t)
 			}
 		}
+	}
+
+	if !ds[0].Keep {
+		keep(0, ReasonNewest)
 	}
 
 	if r.MinKeep > 0 {

@@ -499,7 +499,8 @@ type ArtifactSelection struct {
 }
 
 // Retention configures which snapshots are kept. A snapshot is kept if any
-// rule keeps it. With no rules set, everything is kept.
+// rule keeps it. With no rules set, everything is kept; with any rule, the
+// newest snapshot of each unit is always kept.
 type Retention struct {
 	KeepLast    int `json:"keepLast,omitempty"`
 	KeepHourly  int `json:"keepHourly,omitempty"`
@@ -517,7 +518,8 @@ type Retention struct {
 	KeepWithinYearly  Duration `json:"keepWithinYearly,omitempty"`
 	// KeepTags keeps snapshots having any of these tags ("key" or "key=value").
 	KeepTags []string `json:"keepTags,omitempty"`
-	// MinKeep is a floor: never keep fewer than this many snapshots per unit.
+	// MinKeep is a floor: never keep fewer than this many snapshots per unit
+	// (at least 1: the newest snapshot is always kept).
 	MinKeep int `json:"minKeep,omitempty"`
 	// Prune applies retention after each run (default true).
 	Prune *bool `json:"prune,omitempty"`

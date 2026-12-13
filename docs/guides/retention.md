@@ -16,8 +16,12 @@ A snapshot is kept if **any** rule keeps it. Rules apply per unit.
 | `keepTags: [release, "reason=audit"]` | snapshots carrying the tag (or tag=value) |
 | `minKeep: N` | a floor: never fewer than N snapshots per unit |
 
-With no rules, nothing is deleted. Calendar buckets use `timezone`
-(default UTC). Durations accept `h`, `d`, `w` and `y`.
+With no rules, nothing is deleted. With any rule, the **newest snapshot of
+each unit is always kept** (an implicit `minKeep: 1`; the dry run lists it
+as `newest snapshot (always kept)` when no rule kept it), so a policy such
+as `keepTags` alone never deletes the backup that was just written.
+Calendar buckets use `timezone` (default UTC). Durations accept `h`, `d`,
+`w` and `y`.
 
 ```yaml
 retention:

@@ -555,7 +555,7 @@ ArtifactSelection chooses artifact kinds. Empty Include = defaults (all except o
 
 ### Retention
 
-Retention configures which snapshots are kept. A snapshot is kept if any rule keeps it. With no rules set, everything is kept.
+Retention configures which snapshots are kept. A snapshot is kept if any rule keeps it. With no rules set, everything is kept; with any rule, the newest snapshot of each unit is always kept.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -572,7 +572,7 @@ Retention configures which snapshots are kept. A snapshot is kept if any rule ke
 | `keepWithinMonthly` | `Duration` |  |
 | `keepWithinYearly` | `Duration` |  |
 | `keepTags` | `[]string` | KeepTags keeps snapshots having any of these tags ("key" or "key=value"). |
-| `minKeep` | `int` | MinKeep is a floor: never keep fewer than this many snapshots per unit. |
+| `minKeep` | `int` | MinKeep is a floor: never keep fewer than this many snapshots per unit (at least 1: the newest snapshot is always kept). |
 | `prune` | `bool` | Prune applies retention after each run (default true). |
 | `timezone` | `string` | Timezone used for calendar buckets (default UTC). |
 
