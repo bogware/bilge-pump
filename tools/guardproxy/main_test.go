@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"strings"
@@ -86,6 +88,7 @@ func TestLFSHrefs(t *testing.T) {
 	upload := "https://storage.example.com/media/ab/cd?X-Amz-Signature=sig"
 	put := func() bool {
 		req, _ := http.NewRequest(http.MethodPut, upload, strings.NewReader("data"))
+		req.URL.Host += ":443" // as intercepted requests carry it
 		ok, _, err := p.allowed(req)
 		return ok && err == nil
 	}
@@ -103,5 +106,20 @@ func TestLFSHrefs(t *testing.T) {
 	}
 	if put() {
 		t.Fatal("storage URL allowed twice")
+	}
+	// A gzip-compressed batch response (the client asked for gzip) is
+	// parsed too, and relayed unchanged.
+	var zb bytes.Buffer
+	zw := gzip.NewWriter(&zb)
+	_, _ = zw.Write([]byte(`{"objects":[{"actions":{"upload":{"href":"` + upload + `"}}}]}`))
+	_ = zw.Close()
+	compressed := zb.Bytes()
+	resp = &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Encoding": {"gzip"}}, Body: io.NopCloser(bytes.NewReader(compressed))}
+	p.rememberLFSHrefs(resp)
+	if body, _ := io.ReadAll(resp.Body); !bytes.Equal(body, compressed) {
+		t.Fatal("compressed body changed")
+	}
+	if !put() {
+		t.Fatal("storage URL from a compressed batch refused")
 	}
 }

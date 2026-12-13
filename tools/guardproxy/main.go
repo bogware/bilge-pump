@@ -17,6 +17,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -33,6 +34,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -288,6 +290,17 @@ func (p *proxy) rememberLFSHrefs(resp *http.Response) {
 	if err != nil {
 		return
 	}
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+		// The client asked for gzip itself, so the transport left the
+		// body compressed: parse a decompressed copy.
+		zr, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		if body, err = io.ReadAll(io.LimitReader(zr, 64<<20)); err != nil {
+			return
+		}
+	}
 	var b struct {
 		Objects []struct {
 			Actions map[string]struct {
@@ -303,7 +316,7 @@ func (p *proxy) rememberLFSHrefs(resp *http.Response) {
 	for _, o := range b.Objects {
 		for _, a := range []string{"upload", "verify"} {
 			if h := o.Actions[a].Href; h != "" {
-				p.lfsHrefs[h] = true
+				p.lfsHrefs[normalURL(h)] = true
 			}
 		}
 	}
@@ -312,6 +325,7 @@ func (p *proxy) rememberLFSHrefs(resp *http.Response) {
 // takeLFSHref reports whether u was handed out by an allowed LFS upload
 // batch response, and uses it up.
 func (p *proxy) takeLFSHref(u string) bool {
+	u = normalURL(u)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.lfsHrefs[u] {
@@ -319,6 +333,20 @@ func (p *proxy) takeLFSHref(u string) bool {
 		return true
 	}
 	return false
+}
+
+// normalURL drops the default port: intercepted requests carry the CONNECT
+// target (host:443) while links name the bare host.
+func normalURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	if u.Scheme == "https" && u.Port() == "443" {
+		u.Host = u.Hostname()
+	}
+	u.Host = strings.ToLower(u.Host)
+	return u.String()
 }
 
 // classify applies the host and owner rules.
