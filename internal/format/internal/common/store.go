@@ -519,10 +519,12 @@ func (s *Store) ListDocs(ctx context.Context, f model.SnapshotFilter) ([]*Snapsh
 	var docKeys []string
 	states := map[string]bool{}
 	err := s.B.List(ctx, prefix, func(oi storage.ObjectInfo) error {
+		_, _, name, ok := ParseSnapshotKey(oi.Key)
 		switch {
-		case strings.HasSuffix(oi.Key, "/"+DocName) && strings.Contains(oi.Key, "/snapshots/"):
+		case !ok:
+		case name == DocName:
 			docKeys = append(docKeys, oi.Key)
-		case strings.HasSuffix(oi.Key, "/"+StateName):
+		case name == StateName:
 			states[strings.TrimSuffix(oi.Key, StateName)] = true
 		}
 		return nil

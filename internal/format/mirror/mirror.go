@@ -672,23 +672,24 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 	cutoff := time.Now().Add(-24 * time.Hour)
 	var garbage []string
 	err = f.Store.B.List(ctx, common.UnitsPrefix, func(oi storage.ObjectInfo) error {
-		if !strings.Contains(oi.Key, "/mirror/") || referenced[oi.Key] || oi.ModTime.After(cutoff) {
+		if referenced[oi.Key] || oi.ModTime.After(cutoff) {
 			return nil
 		}
-		garbage = append(garbage, oi.Key)
+		if _, ok := mirrorFile(oi.Key, units); ok {
+			garbage = append(garbage, oi.Key)
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	for _, k := range garbage {
-		// Mutable browsable files of units that still have snapshots are kept.
-		unitKey := strings.TrimPrefix(k[:strings.Index(k, "/mirror/")], common.UnitsPrefix)
-		rel := k[strings.Index(k, "/mirror/")+len("/mirror/"):]
-		if unsafe[unitKey] {
+		mf, _ := mirrorFile(k, units)
+		if unsafe[mf.unitKey] {
 			continue
 		}
-		if units[unitKey] && strings.HasPrefix(rel, partRepo+"/") && !immutablePath.MatchString(strings.TrimPrefix(rel, partRepo+"/")) {
+		// Mutable browsable files of units that still have snapshots are kept.
+		if units[mf.unitKey] && (mf.part == partRepo || mf.part == partWiki) && !immutablePath.MatchString(mf.rel) {
 			continue
 		}
 		if err := f.Store.B.Delete(ctx, k); err != nil && !errors.Is(err, storage.ErrImmutable) {
@@ -696,6 +697,60 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 		}
 	}
 	return nil
+}
+
+type mirrorKey struct {
+	unitKey, part, rel string
+}
+
+// mirrorFile reports whether key is a mirror file
+// ("units/<unitKey>/mirror/<part>/<rel>") and splits it. Unit keys have a
+// variable number of segments and may contain "mirror" or "snapshots"
+// themselves, so a key below a unit that has snapshots is attributed to
+// the longest such unit key; other keys are matched on the first
+// "/mirror/<part>/" and must not be snapshot objects of any unit.
+func mirrorFile(key string, units map[string]bool) (mirrorKey, bool) {
+	best := ""
+	for u := range units {
+		if len(u) > len(best) && strings.HasPrefix(key, common.UnitsPrefix+u+"/") {
+			best = u
+		}
+	}
+	if best != "" {
+		rest := strings.TrimPrefix(key, common.UnitsPrefix+best+"/")
+		if mk, ok := splitMirrorRest(best, rest); ok {
+			return mk, true
+		}
+		return mirrorKey{}, false // the unit's snapshots, lease, ...
+	}
+	if _, _, _, ok := common.ParseSnapshotKey(key); ok {
+		return mirrorKey{}, false
+	}
+	rest := strings.TrimPrefix(key, common.UnitsPrefix)
+	for i := 0; ; {
+		j := strings.Index(rest[i:], "/mirror/")
+		if j < 0 {
+			return mirrorKey{}, false
+		}
+		i += j
+		if mk, ok := splitMirrorRest(rest[:i], rest[i+1:]); ok {
+			return mk, true
+		}
+		i++
+	}
+}
+
+// splitMirrorRest parses "mirror/<part>/<rel>" below a unit.
+func splitMirrorRest(unitKey, rest string) (mirrorKey, bool) {
+	rest, ok := strings.CutPrefix(rest, "mirror/")
+	if !ok {
+		return mirrorKey{}, false
+	}
+	part, rel, ok := strings.Cut(rest, "/")
+	if !ok || rel == "" || (part != partRepo && part != partWiki && part != partLFS) {
+		return mirrorKey{}, false
+	}
+	return mirrorKey{unitKey: unitKey, part: part, rel: rel}, true
 }
 
 var _ format.Format = (*Format)(nil)

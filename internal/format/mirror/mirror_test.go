@@ -17,6 +17,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/storage"
 	"github.com/bogware/bilge-pump/internal/storage/memory"
 
@@ -196,4 +197,53 @@ func decodeZstd(t *testing.T, b []byte) []byte {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// Unit keys can contain "snapshots" (a repository of that name) or
+// "mirror" (an owner of that name); full maintenance must not mistake
+// their mirror files or snapshots for orphans.
+func TestMaintenanceWithAmbiguousUnitKeys(t *testing.T) {
+	for name, set := range map[string]func(u *model.Unit){
+		"repo named snapshots": func(u *model.Unit) { u.Name = "snapshots" },
+		"owner named mirror":   func(u *model.Unit) { u.Owner = "mirror" },
+		"repo named mirror":    func(u *model.Unit) { u.Name = "mirror" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			fx := formattest.NewFixture(t)
+			set(&fx.Unit)
+			b := memory.New("mem")
+			b.Now = func() time.Time { return time.Now().Add(-48 * time.Hour) } // past the sweep grace period
+			fm := formattest.Reopen(t, mirror.Kind, b, nil, fx.Git)
+			c := fx.Capture(map[string]string{"issues.jsonl": "{}\n"}, map[string]string{"ee55" + strings.Repeat("0", 60): "lfs"})
+			info, err := fm.Write(ctx, fx.Request(c, time.Now().Add(-time.Hour)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := len(b.Keys())
+			if err := fm.Maintenance(ctx, true); err != nil {
+				t.Fatal(err)
+			}
+			if after := len(b.Keys()); after != before {
+				t.Fatalf("maintenance deleted %d of %d objects of a live snapshot", before-after, before)
+			}
+			dir := filepath.Join(t.TempDir(), "r")
+			if err := formattest.Reopen(t, mirror.Kind, b, nil, fx.Git).Materialize(ctx, info.ID, dir, nil); err != nil {
+				t.Fatal(err)
+			}
+			formattest.AssertMaterialized(t, fx.Git, dir, c)
+			// Once the snapshot is gone, its files are swept.
+			if err := fm.Delete(ctx, info.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := fm.Maintenance(ctx, true); err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range b.Keys() {
+				if strings.Contains(k, "/mirror/") && strings.HasPrefix(k, "units/"+fx.Unit.Key()+"/") {
+					t.Fatalf("unreferenced mirror file %s kept", k)
+				}
+			}
+		})
+	}
 }
