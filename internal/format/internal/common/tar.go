@@ -22,8 +22,9 @@ type TarFilter func(rel string) bool
 
 // TarDir writes the tree under root to w as a tar stream. Paths in the
 // archive are slash separated and relative to root, prefixed with prefix
-// (e.g. "repo.git/"). Only regular files, directories and symlinks are
-// stored. Entries are sorted for reproducibility.
+// (e.g. "repo.git/"). Only regular files and directories are stored
+// (symlinks are skipped: Extract refuses them). Entries are sorted for
+// reproducibility.
 func TarDir(tw *tar.Writer, root, prefix string, filter TarFilter) error {
 	info, err := os.Stat(root)
 	if err != nil {
@@ -50,12 +51,6 @@ func TarDir(tw *tar.Writer, root, prefix string, filter TarFilter) error {
 			return err
 		}
 		switch {
-		case fi.Mode()&fs.ModeSymlink != 0:
-			target, err := os.Readlink(full)
-			if err != nil {
-				return err
-			}
-			return tw.WriteHeader(&tar.Header{Typeflag: tar.TypeSymlink, Name: name, Linkname: filepath.ToSlash(target), Mode: 0o777, ModTime: fi.ModTime()})
 		case fi.Mode().IsRegular():
 			mode := int64(0o644)
 			if fi.Mode()&0o111 != 0 {
@@ -78,7 +73,7 @@ func TarDir(tw *tar.Writer, root, prefix string, filter TarFilter) error {
 			}
 			return nil
 		default:
-			return nil // sockets, devices: ignored
+			return nil // symlinks, sockets, devices: ignored
 		}
 	})
 }
@@ -156,28 +151,30 @@ func noSymlinkOnPath(root, rel string) error {
 	return nil
 }
 
-// symlinkStaysInside reports whether a symlink at rel with the given
-// target resolves (lexically) inside the extraction root. Absolute,
-// rooted and drive-relative targets are rejected.
-func symlinkStaysInside(rel, linkname string) bool {
-	if linkname == "" || strings.HasPrefix(linkname, "/") || strings.ContainsAny(linkname, "\\:") {
-		return false
-	}
-	if runtime.GOOS == "windows" {
-		for _, seg := range strings.Split(linkname, "/") {
-			if seg != "." && seg != ".." && (strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ")) {
-				return false
-			}
-		}
-	}
-	joined := path.Join(path.Dir(rel), linkname)
-	return joined != ".." && !strings.HasPrefix(joined, "../")
+// Extract unpacks a tar stream into dst. filter (optional) receives the
+// cleaned slash path; entries it rejects are skipped.
+//
+// Archives are untrusted input. Entries must be relative paths inside dst;
+// symbolic and hard links are refused (bilge never archives them, and a
+// chain of individually harmless links can point outside dst); nothing is
+// ever written through an existing symlink; and every write goes through
+// an os.Root at dst, which cannot reach outside it.
+func Extract(r io.Reader, dst string, filter TarFilter) error {
+	return extract(r, dst, filter, "")
 }
 
-// Extract unpacks a tar stream into dst. filter (optional) receives the
-// cleaned slash path. Symlinks must stay inside dst, and no entry is ever
-// written through a symlink.
-func Extract(r io.Reader, dst string, filter TarFilter) error {
+// ExtractUnder is Extract for archives whose entries must all lie under the
+// top-level directory top (e.g. "metadata"). Any other entry fails the
+// extraction before it is written, so a tampered archive cannot place
+// files elsewhere in the workspace (such as repo.git/config or hooks).
+func ExtractUnder(r io.Reader, dst, top string) error {
+	if top == "" || strings.Contains(top, "/") {
+		return fmt.Errorf("invalid extraction prefix %q", top)
+	}
+	return extract(r, dst, nil, top)
+}
+
+func extract(r io.Reader, dst string, filter TarFilter, top string) error {
 	tr := tar.NewReader(r)
 	absDst, err := filepath.Abs(dst)
 	if err != nil {
@@ -186,6 +183,11 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 	if err := os.MkdirAll(absDst, 0o700); err != nil {
 		return err
 	}
+	root, err := os.OpenRoot(absDst)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	var skipped []string // directory prefixes rejected by filter
 	for {
 		hdr, err := tr.Next()
@@ -198,6 +200,9 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 		rel, err := SafeRel(strings.TrimSuffix(hdr.Name, "/"))
 		if err != nil {
 			return err
+		}
+		if top != "" && rel != top && !strings.HasPrefix(rel, top+"/") {
+			return fmt.Errorf("archive entry %s is outside %s/: refusing a tampered archive", rel, top)
 		}
 		inSkipped := false
 		for _, p := range skipped {
@@ -219,24 +224,26 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 			}
 			continue
 		}
-		target := filepath.Join(absDst, filepath.FromSlash(rel))
 		if err := noSymlinkOnPath(absDst, rel); err != nil {
 			return err
 		}
+		name := filepath.FromSlash(rel)
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.MkdirAll(target, 0o700); err != nil {
+			if err := root.MkdirAll(name, 0o700); err != nil {
 				return err
 			}
 		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-				return err
+			if parent := filepath.Dir(name); parent != "." {
+				if err := root.MkdirAll(parent, 0o700); err != nil {
+					return err
+				}
 			}
 			mode := os.FileMode(0o600)
 			if hdr.Mode&0o111 != 0 {
 				mode = 0o700
 			}
-			f, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+			f, err := root.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 			if err != nil {
 				return err
 			}
@@ -248,18 +255,10 @@ func Extract(r io.Reader, dst string, filter TarFilter) error {
 				return err
 			}
 			if !hdr.ModTime.IsZero() && hdr.ModTime.Unix() > 0 {
-				_ = os.Chtimes(target, hdr.ModTime, hdr.ModTime)
+				_ = root.Chtimes(name, hdr.ModTime, hdr.ModTime)
 			}
-		case tar.TypeSymlink:
-			if !symlinkStaysInside(rel, hdr.Linkname) {
-				return fmt.Errorf("archive symlink %s escapes destination", rel)
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-				return err
-			}
-			if err := os.Symlink(filepath.FromSlash(hdr.Linkname), target); err != nil {
-				return fmt.Errorf("creating symlink %s: %w", rel, err)
-			}
+		case tar.TypeSymlink, tar.TypeLink:
+			return fmt.Errorf("archive entry %s is a link: refusing to extract links", rel)
 		default:
 			// Ignore other entry types.
 		}

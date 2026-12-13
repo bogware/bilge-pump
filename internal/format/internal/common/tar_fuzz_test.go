@@ -228,44 +228,61 @@ func TestExtractSymlinkChainEscape(t *testing.T) {
 	}
 }
 
-func TestExtractKeepsInsideSymlink(t *testing.T) {
-	if !symlinksSupported(t) {
-		t.Skip("symlinks not supported")
+func TestExtractRefusesLinks(t *testing.T) {
+	cases := map[string][]fuzzEntry{
+		// Each link is lexically inside, but b/c resolves to the root, so
+		// l resolves to the root's parent; WorkspaceReader would follow it.
+		"chained": {
+			{tar.TypeDir, "metadata/attachments/b/", ""},
+			{tar.TypeSymlink, "metadata/attachments/b/c", "../../.."},
+			{tar.TypeSymlink, "metadata/attachments/l", "b/c/../sentinel"},
+		},
+		"inside":   {{tar.TypeReg, "a/target", ""}, {tar.TypeSymlink, "a/link", "target"}},
+		"hardlink": {{tar.TypeReg, "a/target", ""}, {tar.TypeLink, "a/link", "a/target"}},
 	}
-	archive, ok := buildFuzzTar([]fuzzEntry{
-		{tar.TypeReg, "a/target", ""},
-		{tar.TypeSymlink, "a/link", "target"},
-		{tar.TypeSymlink, "b/up", "../a/target"},
-	})
-	if !ok {
-		t.Fatal("building archive")
-	}
-	dst := t.TempDir()
-	if err := Extract(bytes.NewReader(archive), dst, nil); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(dst, "b", "up")); err != nil || string(b) != "fuzz" {
-		t.Fatalf("inside symlink: %q %v", b, err)
+	for name, entries := range cases {
+		t.Run(name, func(t *testing.T) {
+			archive, ok := buildFuzzTar(entries)
+			if !ok {
+				t.Fatal("building archive")
+			}
+			root, dst, sentinel := extractLayout(t)
+			if err := Extract(bytes.NewReader(archive), dst, nil); err == nil {
+				t.Fatal("archive with links was accepted")
+			}
+			assertContained(t, root, dst, sentinel)
+			_ = filepath.WalkDir(dst, func(p string, d fs.DirEntry, err error) error {
+				if err == nil && d.Type()&fs.ModeSymlink != 0 {
+					t.Fatalf("symlink %s created", p)
+				}
+				return nil
+			})
+		})
 	}
 }
 
-func TestSymlinkStaysInside(t *testing.T) {
-	for _, c := range []struct {
-		rel, link string
-		ok        bool
-	}{
-		{"a", "b", true},
-		{"a/b", "..", true},
-		{"a", ".", true},
-		{"a", "..", false},
-		{"a/b", "../..", false},
-		{"a", "/etc", false},
-		{"a", `\etc`, false},
-		{"a", "C:/x", false},
-		{"a", "", false},
-	} {
-		if got := symlinkStaysInside(c.rel, c.link); got != c.ok {
-			t.Errorf("symlinkStaysInside(%q, %q) = %v, want %v", c.rel, c.link, got, c.ok)
-		}
+func TestExtractUnderRejectsOtherTopLevelEntries(t *testing.T) {
+	for _, bad := range []string{"repo.git/config", "repo.git/hooks/pre-push", "manifest.json", "metadataX/a", "lfs/objects/x"} {
+		t.Run(bad, func(t *testing.T) {
+			archive, ok := buildFuzzTar([]fuzzEntry{{tar.TypeReg, "metadata/issues.jsonl", ""}, {tar.TypeReg, bad, ""}})
+			if !ok {
+				t.Fatal("building archive")
+			}
+			dst := t.TempDir()
+			if err := ExtractUnder(bytes.NewReader(archive), dst, "metadata"); err == nil {
+				t.Fatalf("%s extracted from a metadata archive", bad)
+			}
+			if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(bad))); err == nil {
+				t.Fatalf("%s was written", bad)
+			}
+		})
+	}
+	archive, _ := buildFuzzTar([]fuzzEntry{{tar.TypeDir, "metadata/", ""}, {tar.TypeReg, "metadata/a/b.json", ""}})
+	dst := t.TempDir()
+	if err := ExtractUnder(bytes.NewReader(archive), dst, "metadata"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dst, "metadata", "a", "b.json")); err != nil || string(b) != "fuzz" {
+		t.Fatalf("metadata entry: %q %v", b, err)
 	}
 }

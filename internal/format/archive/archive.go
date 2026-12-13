@@ -132,21 +132,23 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 		return err
 	}
 	k := common.NewKinds(kinds)
+	// Repository configuration and hooks are never taken from the archive
+	// (SanitizeWorkspace writes a fresh configuration), and unknown
+	// top-level entries are skipped.
 	filter := func(rel string) bool {
-		top, _, _ := strings.Cut(rel, "/")
+		top, sub, _ := strings.Cut(rel, "/")
 		switch top {
 		case model.WorkspaceRepoDir:
-			return k.Git()
+			return k.Git() && (sub == "" || common.RepoEntryAllowed(sub))
 		case model.WorkspaceWikiDir:
-			return k.Wiki()
+			return k.Wiki() && (sub == "" || common.RepoEntryAllowed(sub))
 		case model.WorkspaceLFSDir:
 			return k.LFS()
 		case model.WorkspaceMetadataDir:
 			return k.Metadata()
-		case model.WorkspaceManifest:
-			return false // rewritten from the snapshot manifest below
 		default:
-			return true
+			// manifest.json is rewritten from the snapshot manifest below.
+			return false
 		}
 	}
 	rc, err := f.Store.Open(ctx, ref)
@@ -160,6 +162,10 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 	rc.Close()
 	if err != nil {
 		return fmt.Errorf("extracting %s: %w", ref.Key, err)
+	}
+	// Before git runs in the extracted repositories.
+	if err := common.SanitizeWorkspace(dir, m.GitObjectFormat); err != nil {
+		return err
 	}
 	repoDir := filepath.Join(dir, model.WorkspaceRepoDir)
 	if f.git != nil && k.Git() && common.DirExists(repoDir) {

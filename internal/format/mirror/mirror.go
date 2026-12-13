@@ -191,6 +191,9 @@ func (s *syncer) syncDir(part, root string, mutable bool) (map[string]FileEntry,
 		if part != partLFS && skipPath(rel) {
 			return nil
 		}
+		if part == partLFS && !strings.HasPrefix(rel, "objects/") {
+			return nil // git-lfs scratch files (tmp/, incomplete/)
+		}
 		isImmutable := part == partLFS || immutablePath.MatchString(rel)
 		if !isImmutable && !mutable {
 			return nil
@@ -373,21 +376,27 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 	return info, nil
 }
 
+// download restores one mirror file. It is written under a temporary name
+// and moved into place only once its plaintext hash matches the index.
 func (f *Format) download(ctx context.Context, e FileEntry, dst string) error {
 	ref := common.ObjectRef{Key: e.Key, Size: e.Stored, SHA256: e.StoredSHA, Codec: e.Codec}
-	if err := f.files.DownloadTo(ctx, ref, dst); err != nil {
+	tmp := dst + ".bilge-download"
+	if err := f.files.DownloadTo(ctx, ref, tmp); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if e.SHA256 != "" {
-		sum, _, err := hashFile(dst)
+		sum, _, err := hashFile(tmp)
 		if err != nil {
+			_ = os.Remove(tmp)
 			return err
 		}
 		if sum != e.SHA256 {
+			_ = os.Remove(tmp)
 			return fmt.Errorf("%s: %w", e.Key, common.ErrChecksum)
 		}
 	}
-	return nil
+	return os.Rename(tmp, dst)
 }
 
 // Materialize implements format.Format.
@@ -417,17 +426,18 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 		if err := f.git.InitBare(ctx, repoDir, m.GitObjectFormat); err != nil {
 			return err
 		}
+		// Only git object files are restored from the index; anything else
+		// (such as "objects/../config" or "hooks/pre-push") means the index
+		// was tampered with.
 		rels := make([]string, 0, len(files))
 		for rel := range files {
-			if strings.HasPrefix(rel, "objects/") {
-				rels = append(rels, rel)
+			if _, err := common.CleanRel(rel, "objects/"); err != nil || !immutablePath.MatchString(rel) {
+				return fmt.Errorf("snapshot %s: %s file index entry %q is not a git object file", doc.ID, part, rel)
 			}
+			rels = append(rels, rel)
 		}
 		sort.Strings(rels)
 		for _, rel := range rels {
-			if _, err := common.SafeRel(rel); err != nil {
-				return err
-			}
 			if err := f.download(ctx, files[rel], filepath.Join(repoDir, filepath.FromSlash(rel))); err != nil {
 				return err
 			}
@@ -460,8 +470,8 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 	}
 	if k.LFS() {
 		for rel, e := range idx.Parts[partLFS] {
-			if _, err := common.SafeRel(rel); err != nil {
-				return err
+			if _, err := common.CleanRel(rel, "objects/"); err != nil {
+				return fmt.Errorf("snapshot %s: %w", doc.ID, err)
 			}
 			if err := f.download(ctx, e, filepath.Join(dir, model.WorkspaceLFSDir, filepath.FromSlash(rel))); err != nil {
 				return err
@@ -474,7 +484,7 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 			if err != nil {
 				return err
 			}
-			err = common.Extract(rc, dir, nil)
+			err = common.ExtractUnder(rc, dir, model.WorkspaceMetadataDir)
 			if err == nil {
 				_, err = io.Copy(io.Discard, rc)
 			}
@@ -483,6 +493,9 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 				return fmt.Errorf("extracting metadata: %w", err)
 			}
 		}
+	}
+	if err := common.SanitizeWorkspace(dir, m.GitObjectFormat); err != nil {
+		return err
 	}
 	return model.WriteManifest(dir, m)
 }

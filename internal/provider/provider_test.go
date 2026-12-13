@@ -173,3 +173,42 @@ func TestWorkspaceWriterReader(t *testing.T) {
 		t.Fatal("attachment outside attachments dir accepted")
 	}
 }
+
+func TestWorkspaceReaderRefusesSymlinksOutOfMetadata(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "ws")
+	secret := filepath.Join(root, "host-secret.txt")
+	if err := os.WriteFile(secret, []byte("host secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	att := filepath.Join(ws, "metadata", "attachments", "releases")
+	if err := os.MkdirAll(att, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(att, "abs.zip")); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+	// A relative chain: b -> ../../.. (the workspace root's parent) and
+	// rel.zip -> b/host-secret.txt.
+	if err := os.Symlink(filepath.Join("..", "..", ".."), filepath.Join(att, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("b", "host-secret.txt"), filepath.Join(att, "rel.zip")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(ws, "metadata", "issues.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	r := NewWorkspaceReader(ws)
+	for _, p := range []string{"metadata/attachments/releases/abs.zip", "metadata/attachments/releases/rel.zip"} {
+		if rc, err := r.Attachment(p); err == nil {
+			b, _ := io.ReadAll(rc)
+			rc.Close()
+			t.Fatalf("%s followed a symlink out of the workspace: %q", p, b)
+		}
+	}
+	err := r.Records("issues", func(func(any) error) error { t.Fatal("read a host file as records"); return nil })
+	if err == nil {
+		t.Fatal("records through a symlink out of the workspace")
+	}
+}

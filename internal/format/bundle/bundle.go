@@ -429,7 +429,7 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 	if k.LFS() {
 		for _, c := range chain {
 			if ref, ok := c.Object(objLFS); ok {
-				if err := f.extract(ctx, ref, dir); err != nil {
+				if err := f.extract(ctx, ref, dir, model.WorkspaceLFSDir); err != nil {
 					return err
 				}
 			}
@@ -437,21 +437,26 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 	}
 	if k.Metadata() {
 		if ref, ok := doc.Object(objMetadata); ok {
-			if err := f.extract(ctx, ref, dir); err != nil {
+			if err := f.extract(ctx, ref, dir, model.WorkspaceMetadataDir); err != nil {
 				return err
 			}
 		}
 	}
+	if err := common.SanitizeWorkspace(dir, m.GitObjectFormat); err != nil {
+		return err
+	}
 	return model.WriteManifest(dir, m)
 }
 
-func (f *Format) extract(ctx context.Context, ref common.ObjectRef, dir string) error {
+// extract unpacks a tar object whose entries must all lie under the
+// workspace directory top ("lfs" or "metadata").
+func (f *Format) extract(ctx context.Context, ref common.ObjectRef, dir, top string) error {
 	rc, err := f.Store.Open(ctx, ref)
 	if err != nil {
 		return err
 	}
 	defer rc.Close()
-	if err := common.Extract(rc, dir, nil); err != nil {
+	if err := common.ExtractUnder(rc, dir, top); err != nil {
 		return fmt.Errorf("extracting %s: %w", ref.Key, err)
 	}
 	// Drain to EOF so the checksum is verified.

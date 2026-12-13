@@ -14,6 +14,7 @@ import (
 	"github.com/kopia/kopia/snapshot/restore"
 	"github.com/kopia/kopia/snapshot/snapshotfs"
 
+	"github.com/bogware/bilge-pump/internal/format/internal/common"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
@@ -44,14 +45,36 @@ func (f *Format) Materialize(ctx context.Context, id, dir string, kinds model.Ar
 	}
 
 	if kinds == nil {
-		return f.restoreEntry(ctx, rep, rootDir, dir)
+		err = f.restoreEntry(ctx, rep, rootDir, dir)
+	} else {
+		err = fs.IterateEntries(ctx, rootDir, func(ctx context.Context, e fs.Entry) error {
+			if !wantEntry(e.Name(), kinds) {
+				return nil
+			}
+			return f.restoreEntry(ctx, rep, e, filepath.Join(dir, e.Name()))
+		})
 	}
-	return fs.IterateEntries(ctx, rootDir, func(ctx context.Context, e fs.Entry) error {
-		if !wantEntry(e.Name(), kinds) {
-			return nil
-		}
-		return f.restoreEntry(ctx, rep, e, filepath.Join(dir, e.Name()))
-	})
+	if err != nil {
+		return err
+	}
+	return sanitize(dir)
+}
+
+// sanitize makes the restored workspace safe to run git in: kopia restores
+// whatever the snapshot holds, including repository configuration, hooks
+// and symlinks.
+func sanitize(dir string) error {
+	if err := common.RejectLinks(dir); err != nil {
+		return fmt.Errorf("restored workspace: %w", err)
+	}
+	objectFormat := ""
+	if m, err := model.ReadManifest(dir); err == nil {
+		objectFormat = m.GitObjectFormat
+	}
+	if err := common.SanitizeWorkspace(dir, objectFormat); err != nil {
+		return fmt.Errorf("restored workspace: %w", err)
+	}
+	return nil
 }
 
 // wantEntry decides whether a top-level workspace entry is restored.

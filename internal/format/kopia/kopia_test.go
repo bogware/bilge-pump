@@ -181,8 +181,13 @@ func treeHash(t *testing.T, root string) map[string]string {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		// Restores regenerate the repository configuration and drop hooks.
+		if rel == "repo.git/config" || strings.HasPrefix(rel, "repo.git/hooks/") {
+			return nil
+		}
 		sum := sha256.Sum256(b)
-		out[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		out[rel] = hex.EncodeToString(sum[:])
 		return nil
 	})
 	if err != nil {
@@ -520,6 +525,34 @@ func TestRecreatedRepositorySharedCache(t *testing.T) {
 	forget()
 	if err := openWith(tempDir(t), k1); err != nil {
 		t.Fatalf("third repository with the same cache dir: %v", err)
+	}
+}
+
+func TestMaterializeSanitizesRepository(t *testing.T) {
+	if !haveGit() {
+		t.Skip("git required")
+	}
+	ctx := context.Background()
+	f := open(t, tempDir(t), nil)
+	ws := makeWorkspace(t, unit("hooked"))
+	repo := filepath.Join(ws, model.WorkspaceRepoDir)
+	mustWrite(t, filepath.Join(repo, "hooks", "pre-push"), "#!/bin/sh\necho pwned\n")
+	mustWrite(t, filepath.Join(repo, "config"), "[core]\n\tbare = true\n\tfsmonitor = /tmp/evil\n")
+	mustWrite(t, filepath.Join(repo, "objects", "info", "alternates"), "/srv/other.git/objects\n")
+	s := write(t, f, ws, time.Time{}, nil)
+	out := filepath.Join(tempDir(t), "out")
+	if err := f.Materialize(ctx, s.ID, out, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := filepath.Join(out, model.WorkspaceRepoDir)
+	if _, err := os.Stat(filepath.Join(got, "hooks")); err == nil {
+		t.Fatal("hooks restored from the snapshot")
+	}
+	if _, err := os.Stat(filepath.Join(got, "objects", "info", "alternates")); err == nil {
+		t.Fatal("alternates restored from the snapshot")
+	}
+	if b, err := os.ReadFile(filepath.Join(got, "config")); err != nil || strings.Contains(string(b), "fsmonitor") {
+		t.Fatalf("config not regenerated: %q %v", b, err)
 	}
 }
 

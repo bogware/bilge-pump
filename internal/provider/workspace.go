@@ -255,17 +255,47 @@ func (w *WorkspaceWriter) Result() ([]model.ArtifactEntry, []model.SkippedArtifa
 }
 
 // WorkspaceReader implements MetadataReader on a materialized workspace.
+//
+// A materialized workspace comes from backup storage, so its metadata tree
+// is untrusted: every file is opened through an os.Root at the metadata
+// directory, which refuses paths and symlinks that lead outside it, and
+// only regular files are read. Otherwise a planted symlink could make an
+// import read (and upload) an arbitrary file of the host.
 type WorkspaceReader struct{ root string }
 
 // NewWorkspaceReader returns a reader for workspace.
 func NewWorkspaceReader(workspace string) *WorkspaceReader { return &WorkspaceReader{root: workspace} }
 
+// file returns the metadata-relative path of a named metadata file.
 func (r *WorkspaceReader) file(name, ext string) (string, error) {
 	n, err := safeName(name)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(r.root, model.WorkspaceMetadataDir, filepath.FromSlash(n)+ext), nil
+	return n + ext, nil
+}
+
+// open opens a regular file at the slash path rel inside metadata/.
+func (r *WorkspaceReader) open(rel string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Join(r.root, model.WorkspaceMetadataDir))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(filepath.FromSlash(rel))
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("metadata file %s is not a regular file", rel)
+	}
+	return f, nil
 }
 
 // Records implements MetadataReader.
@@ -274,7 +304,7 @@ func (r *WorkspaceReader) Records(name string, fn func(decode func(v any) error)
 	if err != nil {
 		return err
 	}
-	f, err := os.Open(p)
+	f, err := r.open(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -304,7 +334,12 @@ func (r *WorkspaceReader) Document(name string, v any) error {
 	if err != nil {
 		return err
 	}
-	b, err := os.ReadFile(p)
+	f, err := r.open(p)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(f)
 	if err != nil {
 		return err
 	}
@@ -320,14 +355,15 @@ func (r *WorkspaceReader) Attachment(rel string) (io.ReadCloser, error) {
 	if !strings.HasPrefix(clean, model.WorkspaceAttachDir+"/") {
 		return nil, fmt.Errorf("attachment path %q is outside the attachments directory", rel)
 	}
-	return os.Open(filepath.Join(r.root, filepath.FromSlash(clean)))
+	return r.open(strings.TrimPrefix(clean, model.WorkspaceMetadataDir+"/"))
 }
 
 // Has implements MetadataReader.
 func (r *WorkspaceReader) Has(name string) bool {
 	for _, ext := range []string{".jsonl", ".json"} {
 		if p, err := r.file(name, ext); err == nil {
-			if _, err := os.Stat(p); err == nil {
+			if f, err := r.open(p); err == nil {
+				f.Close()
 				return true
 			}
 		}

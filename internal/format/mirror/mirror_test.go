@@ -1,13 +1,20 @@
 package mirror_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/storage"
@@ -115,4 +122,76 @@ func TestImmutableFilesGetRetention(t *testing.T) {
 	if _, err := fm2.Write(ctx, req); !errors.Is(err, storage.ErrNotSupported) {
 		t.Fatalf("expected ErrNotSupported, got %v", err)
 	}
+}
+
+// A tampered file index must not write outside the object store of the
+// restored repository: "objects/../config" passes a prefix check but
+// cleans to the repository configuration, which git would act on.
+func TestFileIndexCannotWriteOutsideObjects(t *testing.T) {
+	ctx := context.Background()
+	fx := formattest.NewFixture(t)
+	b := memory.New("mem")
+	fm := formattest.Reopen(t, mirror.Kind, b, nil, fx.Git)
+	info, err := fm.Write(ctx, fx.Request(fx.Capture(nil, nil), time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evil := []byte("[core]\n\tfsmonitor = /tmp/evil\n")
+	evilKey := "units/evil/config"
+	formattest.PutRaw(t, b, evilKey, evil)
+	sum := sha256.Sum256(evil)
+	for _, c := range []struct{ part, rel string }{
+		{"repo", "objects/../config"},
+		{"repo", "objects/pack/../../config"},
+		{"repo", "hooks/pre-push"},
+		{"repo", "objects/info/alternates"},
+		{"lfs", "objects/../../repo.git/config"},
+		{"lfs", "../repo.git/config"},
+	} {
+		t.Run(c.part+"/"+c.rel, func(t *testing.T) {
+			key, d := formattest.ReadDoc(t, b, info.ID)
+			obj := d.Object(t, "files.json")
+			plain := decodeZstd(t, formattest.ReadRaw(t, b, obj["key"].(string)))
+			var idx map[string]any
+			if err := json.Unmarshal(plain, &idx); err != nil {
+				t.Fatal(err)
+			}
+			parts := idx["parts"].(map[string]any)
+			if parts[c.part] == nil {
+				parts[c.part] = map[string]any{}
+			}
+			parts[c.part].(map[string]any)[c.rel] = map[string]any{
+				"key": evilKey, "size": len(evil), "sha256": hex.EncodeToString(sum[:]),
+				"stored": len(evil), "storedSha256": hex.EncodeToString(sum[:]), "codec": "none",
+			}
+			raw, err := json.Marshal(idx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			formattest.ReplaceObject(t, b, obj, formattest.Zstd(t, raw), "zstd")
+			formattest.WriteDoc(t, b, key, d)
+			dir := filepath.Join(t.TempDir(), "r")
+			if err := formattest.Reopen(t, mirror.Kind, b, nil, fx.Git).Materialize(ctx, info.ID, dir, nil); err == nil {
+				t.Fatal("restore with a tampered file index succeeded")
+			}
+			got, _ := os.ReadFile(filepath.Join(dir, "repo.git", "config"))
+			if strings.Contains(string(got), "evil") {
+				t.Fatal("repository configuration written from storage")
+			}
+		})
+	}
+}
+
+func decodeZstd(t *testing.T, b []byte) []byte {
+	t.Helper()
+	zr, err := zstd.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	out, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
