@@ -2,11 +2,109 @@
 
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/). Entries are generated from
-[Conventional Commits](https://www.conventionalcommits.org/) at release time.
+[Semantic Versioning](https://semver.org/). Release notes on GitHub are
+generated from [Conventional Commits](https://www.conventionalcommits.org/);
+this file summarizes what matters to operators.
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - Unreleased
 
-- Initial project scaffolding, community health files and Apache-2.0 license.
+The first public release.
+
+### Sources
+
+- **GitHub:** github.com, GitHub Enterprise Cloud (including Enterprise
+  Managed Users and ghe.com data residency) and GitHub Enterprise Server.
+  Authentication with fine-grained or classic personal access tokens, GitHub
+  Apps or a browser device login.
+- **Azure DevOps:** Services and Server, with personal access tokens or
+  Microsoft Entra ID (service principal, workload identity, managed
+  identity).
+- **Plain git:** any HTTPS or SSH remote.
+- Scope by organization, user, project or repository list, with include and
+  exclude patterns, forks and archived repositories.
+- `restoreOnly` sources that are never backed up and only provide
+  credentials for restores, such as a GitHub App or a dedicated restore
+  account.
+
+### Backup
+
+- All refs, Git LFS objects and wikis, kept in a persistent mirror cache so
+  later runs fetch only what changed.
+- GitHub metadata: issues, pull requests and reviews, discussions, projects,
+  releases and assets, gists, labels, milestones, Actions workflows and
+  variables, environments, branch protection and rulesets, teams,
+  permissions, webhooks and security settings. Packages are opt-in.
+- Azure DevOps metadata: pull requests and threads, work items with history
+  and attachments, boards, test plans, YAML and classic pipelines, variable
+  groups, service connections (metadata only), branch policies, teams,
+  permissions and service hooks. Artifacts feeds are opt-in.
+- Secret names are recorded. Secret values can't be read from any
+  platform.
+- Five storage formats: `kopia` (deduplicated, the default), `bundle`,
+  `archive`, `mirror` and `git-remote` (a hot-standby replica).
+- Storage on local disk, Amazon S3 and S3-compatible services, Azure Blob
+  Storage, Google Cloud Storage, SFTP, WebDAV and rclone. One policy can
+  write to several destinations.
+
+### Protection
+
+- Client-side age encryption. Keys can be wrapped by a passphrase, age
+  escrow keys, AWS KMS, Azure Key Vault, Google Cloud KMS or Vault Transit.
+  `bilge keys` rotates and re-wraps them.
+- Immutability through S3 Object Lock, Azure immutability policies and
+  Google Cloud Storage retention, plus legal holds on snapshots.
+- Grandfather-father-son retention, with an explanation for every keep or
+  delete decision.
+- **Write guard:** bilge never writes to anything it backs up. It writes
+  only to resources it created or that you explicitly adopt. Every API
+  request and git push is checked against a ledger of owned and protected
+  resources, and anything not allowed is refused before it leaves the
+  process.
+
+### Verification and restore
+
+- `git fsck` and checksums on every run, `bilge verify` for stored data, and
+  scheduled restore drills with JUnit, JSON and Markdown reports.
+- Point-in-time restore to a local directory, to any git URL, or to a
+  provider: the same platform or across platforms. Issues, pull requests,
+  work items, releases, wikis and settings are imported, and a restore
+  report lists every manual step.
+- Restore plans (`--dry-run`) that flag problems before anything is
+  created. Examples: commit messages that would link to or close issues on
+  the target server, and GitHub's push protection for private email
+  addresses.
+- Single-file restore (`bilge restore file`), and documented recovery
+  without bilge, using standard tools.
+
+### Operations
+
+- A guided setup wizard (`bilge init`), `bilge doctor` diagnostics, and a
+  terminal restore wizard.
+- `bilge daemon` for schedules on a single host.
+- `bilge server`: a web console, REST API with OpenAPI, scheduler and job
+  workers. It supports SQLite or PostgreSQL, OIDC single sign-on, local
+  accounts, roles, API tokens and a hash-chained audit log. With no
+  configuration file it starts in database mode.
+- Prometheus metrics, OpenTelemetry tracing, and structured logs with
+  secrets redacted.
+- Notifications through Slack, Microsoft Teams, email, webhooks and
+  PagerDuty.
+- Binaries for Linux, macOS and Windows (amd64 and arm64), a multi-arch
+  container image, a Helm chart (server or CronJob mode) and a Terraform
+  module for AWS ECS Fargate.
+- Signed releases: cosign signatures, SBOMs, SLSA provenance and GitHub
+  artifact attestations.
+
+### Known limitations
+
+- GitLab and Bitbucket sources are not implemented yet.
+- A restore never writes into an existing source repository. To roll a
+  repository back, restore it to a new name, check it, then swap the names.
+  See the [restore runbook](docs/guides/restore.md).
+- On Windows hosts, repositories whose names are reserved device names
+  (such as `con` or `aux`) can't be stored by the file-based formats.
+
+[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/bogware/bilge-pump/releases/tag/v0.1.0

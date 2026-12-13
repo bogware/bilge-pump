@@ -17,9 +17,9 @@
 #   RUN apk add --no-cache rclone
 #   USER 65532:65532
 
-ARG GO_VERSION=1.26
-# TODO(public-release): pin base images by digest, e.g. golang:1.26-alpine@sha256:<digest>
-FROM golang:${GO_VERSION}-alpine AS build
+# Base images are pinned by digest; update the tag and digest together
+# (docker buildx imagetools inspect <image>:<tag>).
+FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
@@ -35,8 +35,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
       -X github.com/bogware/bilge-pump/internal/version.Date=${DATE}" \
       -o /out/bilge ./cmd/bilge
 
-# TODO(public-release): pin by digest, e.g. alpine:3.22@sha256:<digest>
-FROM alpine:3.22
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG VERSION=dev
 ARG COMMIT=unknown
 ARG DATE=unknown

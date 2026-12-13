@@ -6,6 +6,21 @@ uses `/data` as the cache volume, and starts `bilge server` by default.
 
 ## Server
 
+The quickest start needs no configuration file. The server starts in
+database mode with a SQLite store in `/data`, creates an `admin` account
+and prints its one-time password in the log:
+
+```sh
+docker run -d --name bilge -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:0.1.0
+docker logs bilge 2>&1 | grep "one-time password"
+```
+
+Open `http://localhost:8080`, sign in, change the password, and set up
+sources, destinations and policies in the console.
+
+For production, mount a configuration file with OIDC, a session secret and
+(for more than one replica) PostgreSQL, and harden the container:
+
 ```sh
 docker volume create bilge-data
 docker run -d --name bilge \

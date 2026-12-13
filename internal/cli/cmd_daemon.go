@@ -269,6 +269,25 @@ func (d *daemon) runJob(ctx context.Context, j scheduledJob) {
 	d.a.flushMetrics(ctx)
 }
 
+// serverDefaultConfig lets a server start without a configuration file, as a
+// fresh container does: it runs in database mode with defaults and is
+// configured in the console. An explicit -c or BILGE_CONFIG path must still
+// exist.
+func (a *app) serverDefaultConfig() (bool, error) {
+	if a.cfg != nil || a.cfgPath != "" {
+		return false, nil
+	}
+	if _, err := config.Find(""); !errors.Is(err, config.ErrNoConfigFile) {
+		return false, nil
+	}
+	cfg, err := config.Parse([]byte("version: 1\n"), config.YAML)
+	if err != nil {
+		return false, fmt.Errorf("default server configuration: %w", err)
+	}
+	a.cfg = cfg
+	return true, nil
+}
+
 func (a *app) serverCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "server",
@@ -282,8 +301,15 @@ job workers, /metrics, /healthz and /readyz. Designed for containers
 			if a.hooks.RunServer == nil {
 				return errors.New("server mode is not available in this build")
 			}
+			defaults, err := a.serverDefaultConfig()
+			if err != nil {
+				return err
+			}
 			if err := a.runtime(ctx); err != nil {
 				return err
+			}
+			if defaults {
+				a.logger().Info("no configuration file found; starting with defaults (database mode, SQLite store in the cache directory). Configure sources, destinations and policies in the console.")
 			}
 			return a.hooks.RunServer(ctx, ServerOptions{
 				Config:     a.cfg,

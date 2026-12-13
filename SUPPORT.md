@@ -8,7 +8,7 @@
 - **Diagnostics:** `bilge doctor` checks your configuration, credentials,
   storage reachability and tooling, and prints a redacted report you can
   attach to issues.
-- **Questions and ideas:** GitHub Discussions (enabled at public release).
+- **Questions and ideas:** [GitHub Discussions](https://github.com/bogware/bilge-pump/discussions).
 - **Bugs:** open an issue using the bug report form. Attach the redacted
   `bilge doctor` output; never paste tokens, keys or private repository names.
 

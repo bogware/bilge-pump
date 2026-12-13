@@ -376,3 +376,44 @@ func TestMissingConfig(t *testing.T) {
 		t.Fatalf("code=%d", code)
 	}
 }
+
+func TestServerStartsWithoutConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("BILGE_CONFIG", "")
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("BILGE_CACHE_DIR", filepath.Join(dir, "cache"))
+
+	var got ServerOptions
+	runServer := func(_ context.Context, o ServerOptions) error {
+		got = o
+		return nil
+	}
+	exec := func(args ...string) (int, string) {
+		var out, errb bytes.Buffer
+		code := ExecuteArgs(context.Background(), args, IO{In: strings.NewReader(""), Out: &out, Err: &errb}, Hooks{RunServer: runServer})
+		return code, errb.String()
+	}
+
+	if code, errOut := exec("server"); code != 0 {
+		t.Fatalf("server without a config file: code=%d err=%q", code, errOut)
+	}
+	if got.Config == nil || got.ConfigPath != "" {
+		t.Fatalf("expected a default config and no path, got config=%v path=%q", got.Config != nil, got.ConfigPath)
+	}
+	if got.Config.Server.ConfigMode != "database" {
+		t.Errorf("default config mode = %q, want database", got.Config.Server.ConfigMode)
+	}
+
+	// Other commands still need a configuration file.
+	if code, errOut := exec("sources", "list"); code == 0 || !strings.Contains(errOut, "no configuration file found") {
+		t.Errorf("sources list without a config file: code=%d err=%q", code, errOut)
+	}
+	// An explicit path that does not exist is an error, not a fallback.
+	got = ServerOptions{}
+	if code, _ := exec("server", "-c", filepath.Join(dir, "missing.yaml")); code == 0 || got.Config != nil {
+		t.Errorf("server with a missing explicit config: code=%d", code)
+	}
+}

@@ -38,6 +38,10 @@ func EncodingForPath(path string) Encoding {
 	}
 }
 
+// ErrNoConfigFile is returned by Find when no configuration file exists in
+// any of the default locations.
+var ErrNoConfigFile = errors.New("no configuration file found (looked for bilge.yaml/.toml/.json in the working directory, the user config dir and, on Unix, /etc/bilge); run `bilge init` to create one, or pass -c / set BILGE_CONFIG")
+
 // Find locates a config file: explicit path, $BILGE_CONFIG, then the
 // default names in the working directory and the user config directory.
 func Find(explicit string) (string, error) {
@@ -65,7 +69,7 @@ func Find(explicit string) (string, error) {
 			}
 		}
 	}
-	return "", errors.New("no configuration file found (looked for bilge.yaml/.toml/.json in the working directory and user config dir); run `bilge init` to create one")
+	return "", ErrNoConfigFile
 }
 
 // Load reads, parses, defaults and validates a configuration file.

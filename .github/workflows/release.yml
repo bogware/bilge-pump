@@ -75,6 +75,22 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: ./dist/checksums.txt
+      # The chart is versioned with the release and published as an OCI
+      # artifact next to the image: oci://ghcr.io/bogware/charts/bilge.
+      - name: Publish and sign the Helm chart
+        env:
+          VERSION: ${{ fromJSON(steps.goreleaser.outputs.metadata).version }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          helm lint deploy/helm/bilge
+          helm package deploy/helm/bilge --version "$VERSION" --app-version "$VERSION" --destination dist/chart
+          helm push "dist/chart/bilge-${VERSION}.tgz" oci://ghcr.io/bogware/charts 2>&1 | tee dist/chart/push.log
+          digest=$(awk '/^Digest:/ {print $2}' dist/chart/push.log)
+          test -n "$digest"
+          cosign sign --yes "ghcr.io/bogware/charts/bilge@${digest}"
 
   provenance:
     name: SLSA provenance

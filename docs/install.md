@@ -32,10 +32,17 @@ sudo install -m 0755 bilge /usr/local/bin/bilge
 bilge version
 ```
 
-Homebrew, Scoop and winget packages will be published when the project goes
-public.
+Homebrew, Scoop and winget packages are planned.
 
 ### From source
+
+With Go 1.26 or later:
+
+```sh
+go install github.com/bogware/bilge-pump/cmd/bilge@latest
+```
+
+Or build from a checkout:
 
 ```sh
 git clone https://github.com/bogware/bilge-pump
@@ -62,8 +69,8 @@ other command to run the CLI instead, for example
 helm install bilge oci://ghcr.io/bogware/charts/bilge --version 0.1.0 -n bilge --create-namespace
 ```
 
-Until the chart is published, install it from a checkout with
-`helm install bilge deploy/helm/bilge`. See
+The chart is signed with cosign, like the image. You can also install it
+from a checkout with `helm install bilge deploy/helm/bilge`. See
 [Kubernetes deployment](deployment/kubernetes.md).
 
 ## Verifying releases
