@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -316,12 +317,48 @@ func (s *Server) oidcClient(ctx context.Context, r *http.Request) (*auth.OIDC, e
 	return o, nil
 }
 
-// safeNext only allows local absolute paths as post-login redirects.
+// safeNext only allows local absolute paths as post-login redirects; any
+// other value becomes "/".
 func safeNext(next string) string {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") || strings.ContainsAny(next, "\r\n") {
+	if !isLocalPath(next) {
 		return "/"
 	}
 	return next
+}
+
+// isLocalPath reports whether next is a path on this server: no scheme or
+// host, a path starting with a single "/", printable ASCII only, and no
+// backslash or control character, also after percent-decoding (browsers
+// drop tabs and newlines and treat "\" as "/", so "/%09/example.net" or
+// "/\example.net" would leave the site).
+func isLocalPath(next string) bool {
+	if len(next) > 2048 {
+		return false
+	}
+	for i := 0; i < len(next); i++ {
+		if next[i] <= ' ' || next[i] >= 0x7f || next[i] == '\\' {
+			return false
+		}
+	}
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	// Decode repeatedly so double-encoded forms are caught too.
+	for s, i := next, 0; i < 4; i++ {
+		if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f || r == '\\' }) {
+			return false
+		}
+		d, err := url.PathUnescape(s)
+		if err != nil {
+			return false
+		}
+		if d == s {
+			return true
+		}
+		s = d
+	}
+	return false
 }
 
 const oidcCookie = "bilge_oidc"
