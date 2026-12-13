@@ -297,6 +297,12 @@ func (im *importer) projects(ctx context.Context, repoID string) error {
 					}
 					opts = append(opts, map[string]any{"name": str(o, "name"), "color": color, "description": str(o, "description")})
 				}
+				if len(opts) == 0 {
+					// GitHub allows removing every option of a field, but not
+					// creating one without options.
+					im.manual("project %q: create the single select field %q yourself; it has no options in the source, and GitHub cannot create such a field", title, name)
+					continue
+				}
 				fv["opts"] = opts
 			}
 			var out struct {

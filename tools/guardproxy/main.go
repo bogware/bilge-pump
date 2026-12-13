@@ -104,7 +104,7 @@ func main() {
 		defer f.Close()
 		out = f
 	}
-	p := &proxy{ca: ca, pol: pol, log: json.NewEncoder(out), certs: map[string]*tls.Certificate{},
+	p := &proxy{ca: ca, pol: pol, log: json.NewEncoder(out), certs: map[string]*tls.Certificate{}, lfsHrefs: map[string]bool{},
 		upstream: &http.Transport{Proxy: nil, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 30 * time.Second}}
 	log.Printf("guardproxy listening on %s (mode %s, github owners %v, ado orgs %v)", *listen, *mode, gh, ado)
 	srv := &http.Server{Addr: *listen, Handler: p, ReadHeaderTimeout: 30 * time.Second}
@@ -118,6 +118,10 @@ type proxy struct {
 	mu       sync.Mutex
 	log      *json.Encoder
 	certs    map[string]*tls.Certificate
+	// lfsHrefs holds the upload and verify URLs that allowed LFS upload
+	// batch responses handed out (presigned storage URLs on other hosts);
+	// each may be used once.
+	lfsHrefs map[string]bool
 }
 
 type logLine struct {
@@ -212,6 +216,9 @@ func (p *proxy) handle(req *http.Request) *http.Response {
 	}
 	l.Decision, l.Status = "allow", resp.StatusCode
 	p.record(l)
+	if strings.HasPrefix(reason, "lfs upload") && resp.StatusCode == http.StatusOK {
+		p.rememberLFSHrefs(resp)
+	}
 	// The client speaks HTTP/1.1 to us whatever upstream used (often
 	// HTTP/2); relay the response as HTTP/1.1.
 	resp.Proto, resp.ProtoMajor, resp.ProtoMinor = "HTTP/1.1", 1, 1
@@ -270,6 +277,50 @@ func (p *proxy) allowed(req *http.Request) (bool, string, error) {
 	return ok, why, nil
 }
 
+// rememberLFSHrefs records the upload and verify URLs of an allowed LFS
+// upload batch response, leaving the body intact for the client.
+func (p *proxy) rememberLFSHrefs(resp *http.Response) {
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.ContentLength = int64(len(body))
+	resp.Header.Del("Content-Length")
+	if err != nil {
+		return
+	}
+	var b struct {
+		Objects []struct {
+			Actions map[string]struct {
+				Href string `json:"href"`
+			} `json:"actions"`
+		} `json:"objects"`
+	}
+	if json.Unmarshal(body, &b) != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, o := range b.Objects {
+		for _, a := range []string{"upload", "verify"} {
+			if h := o.Actions[a].Href; h != "" {
+				p.lfsHrefs[h] = true
+			}
+		}
+	}
+}
+
+// takeLFSHref reports whether u was handed out by an allowed LFS upload
+// batch response, and uses it up.
+func (p *proxy) takeLFSHref(u string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.lfsHrefs[u] {
+		delete(p.lfsHrefs, u)
+		return true
+	}
+	return false
+}
+
 // classify applies the host and owner rules.
 func (p *proxy) classify(req *http.Request) (bool, string, error) {
 	host := strings.ToLower(req.URL.Hostname())
@@ -291,6 +342,10 @@ func (p *proxy) classify(req *http.Request) (bool, string, error) {
 	// git fetch (smart HTTP) POSTs to git-upload-pack: a read.
 	if strings.HasSuffix(strings.ToLower(path), "/git-upload-pack") {
 		return true, "git fetch", nil
+	}
+	// Presigned LFS storage URLs from an allowed upload batch.
+	if p.takeLFSHref(req.URL.String()) {
+		return true, "lfs object upload from an allowed batch", nil
 	}
 	// LFS batch: downloads are reads, uploads are writes.
 	if strings.HasSuffix(path, "/info/lfs/objects/batch") {

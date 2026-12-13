@@ -198,6 +198,20 @@ func (im *importer) repoLabels(ctx context.Context) error {
 	return nil
 }
 
+// actionsSettingFailed reports a repository Actions setting that could not
+// be copied. GitHub answers 409 when the organization's or enterprise's
+// policy decides the setting, so the repository keeps the policy's value: a
+// manual step, not an error. what describes the source's value.
+func (im *importer) actionsSettingFailed(what string, err error, args ...any) {
+	desc := fmt.Sprintf(what, args...)
+	if statusOf(err) == http.StatusConflict {
+		im.manual("the organization's Actions policy decides %s for %s/%s, so the source's value was not applied; change the policy if the repository needs it",
+			desc, im.t.Owner, im.t.Name)
+		return
+	}
+	im.warn("actions setting %s: %v", desc, err)
+}
+
 func (im *importer) repoPipelines(ctx context.Context) error {
 	perms, err := im.doc("actions_permissions")
 	if err != nil {
@@ -210,22 +224,23 @@ func (im *importer) repoPipelines(ctx context.Context) error {
 				body["allowed_actions"] = v
 			}
 			if err := im.send(ctx, http.MethodPut, im.repoPath("actions", "permissions"), body, nil); err != nil {
-				im.warn("actions permissions: %v", err)
+				im.actionsSettingFailed("which actions may run (enabled: %v, allowed: %s)", err, p["enabled"], str(p, "allowed_actions"))
 			}
 		}
 		if s := sub(perms, "selected_actions"); s != nil {
 			if err := im.send(ctx, http.MethodPut, im.repoPath("actions", "permissions", "selected-actions"), s, nil); err != nil {
-				im.warn("allowed actions: %v", err)
+				im.actionsSettingFailed("the list of allowed actions", err)
 			}
 		}
 		if wf := sub(perms, "workflow"); wf != nil {
 			if err := im.send(ctx, http.MethodPut, im.repoPath("actions", "permissions", "workflow"), wf, nil); err != nil {
-				im.warn("workflow permissions: %v", err)
+				im.actionsSettingFailed("workflow token permissions (default: %s, can approve pull requests: %v)", err,
+					str(wf, "default_workflow_permissions"), wf["can_approve_pull_request_reviews"])
 			}
 		}
 		if acc := sub(perms, "access"); acc != nil {
 			if err := im.send(ctx, http.MethodPut, im.repoPath("actions", "permissions", "access"), obj{"access_level": acc["access_level"]}, nil); err != nil {
-				im.warn("actions access level: %v", err)
+				im.actionsSettingFailed("access to its actions from other repositories (%s)", err, str(acc, "access_level"))
 			}
 		}
 		im.created(model.ArtifactPipelines)

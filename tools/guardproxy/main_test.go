@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -75,5 +76,32 @@ func TestPolicy(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s %s (restore=%v) = %v (%s), want %v", c.method, c.url, c.p.pol.restore, got, reason, c.want)
 		}
+	}
+}
+
+// Presigned LFS storage URLs are allowed only when an allowed upload batch
+// response handed them out, and only once.
+func TestLFSHrefs(t *testing.T) {
+	p := &proxy{pol: &policy{restore: true, githubOwner: map[string]bool{"example-sandbox": true}}, lfsHrefs: map[string]bool{}}
+	upload := "https://storage.example.com/media/ab/cd?X-Amz-Signature=sig"
+	put := func() bool {
+		req, _ := http.NewRequest(http.MethodPut, upload, strings.NewReader("data"))
+		ok, _, err := p.allowed(req)
+		return ok && err == nil
+	}
+	if put() {
+		t.Fatal("unknown storage URL allowed")
+	}
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{},
+		Body: io.NopCloser(strings.NewReader(`{"objects":[{"oid":"ab","actions":{"upload":{"href":"` + upload + `"}}}]}`))}
+	p.rememberLFSHrefs(resp)
+	if body, _ := io.ReadAll(resp.Body); !strings.Contains(string(body), upload) {
+		t.Fatalf("response body not kept: %q", body)
+	}
+	if !put() {
+		t.Fatal("handed-out storage URL refused")
+	}
+	if put() {
+		t.Fatal("storage URL allowed twice")
 	}
 }
