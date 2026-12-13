@@ -54,7 +54,7 @@ func FuzzSnapshotDoc(f *testing.F) {
 					t.Fatal("empty filter must match")
 				}
 				_, _ = d.Object("repo.bundle")
-				_ = s.docObjectKeys(d)
+				_ = s.DocObjectKeys(d)
 				if d.Manifest != nil {
 					if _, err := s.LoadManifest(ctx, d); err != nil {
 						t.Fatalf("embedded manifest: %v", err)

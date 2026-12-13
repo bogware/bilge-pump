@@ -236,13 +236,30 @@ func (s *syncer) syncDir(part, root string, mutable bool) (map[string]FileEntry,
 	return out, err
 }
 
+// ensureRetention gives a file shared with earlier snapshots the
+// protection this snapshot asks for: retention until at least the
+// snapshot's retain-until, and a legal hold.
 func (s *syncer) ensureRetention(e FileEntry) (FileEntry, error) {
-	if !s.locked || !e.RetainUntil.Before(s.ret.Until) {
+	needLock := s.locked && e.RetainUntil.Before(s.ret.Until)
+	if !needLock && !s.ret.LegalHold {
 		return e, nil
 	}
 	imm, ok := s.f.Store.B.(storage.Immutable)
 	if !ok {
-		return e, fmt.Errorf("storage %q cannot extend retention: %w", s.f.Store.B.Name(), storage.ErrNotSupported)
+		return e, fmt.Errorf("storage %q cannot extend retention or set legal holds: %w", s.f.Store.B.Name(), storage.ErrNotSupported)
+	}
+	if s.ret.LegalHold {
+		if err := imm.SetLegalHold(s.ctx, e.Key, true); err != nil {
+			return e, fmt.Errorf("legal hold on %s: %w", e.Key, err)
+		}
+	}
+	if !needLock {
+		return e, nil
+	}
+	// A later snapshot or ExtendRetention may already have locked it longer.
+	if st, err := s.f.Store.B.Stat(s.ctx, e.Key); err == nil && !st.RetainUntil.Before(s.ret.Until) {
+		e.RetainUntil = st.RetainUntil
+		return e, nil
 	}
 	until := s.fileRetention()
 	mode := s.ret.Mode
@@ -264,6 +281,9 @@ func (s *syncer) upload(part, rel, path, sum string, size int64, immutable bool)
 		if r.Mode == storage.RetentionNone {
 			r.Mode = storage.RetentionGovernance
 		}
+	}
+	if immutable {
+		r.LegalHold = s.ret.LegalHold
 	}
 	ref, err := s.f.files.PutSealedFile(s.ctx, rel, key, path, r)
 	if err != nil {
@@ -537,6 +557,89 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 		return err
 	}
 	return model.WriteManifest(dir, m)
+}
+
+// sharedKeys lists the mirror files a snapshot consists of.
+func sharedKeys(idx *FileIndex) []string {
+	var keys []string
+	for _, part := range idx.Parts {
+		for _, e := range part {
+			keys = append(keys, e.Key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// SetLegalHold implements format.Format. The hold covers the snapshot's own
+// objects and every mirror file in its index. Mirror files are shared, so
+// releasing a hold leaves files that another held snapshot of the unit
+// still references on hold.
+func (f *Format) SetLegalHold(ctx context.Context, id string, on bool) error {
+	doc, err := f.Store.LoadDoc(ctx, id)
+	if err != nil {
+		return err
+	}
+	idx, err := f.loadIndex(ctx, doc)
+	if err != nil {
+		return err
+	}
+	keys := sharedKeys(idx)
+	if !on {
+		stillHeld, err := f.heldByOthers(ctx, doc)
+		if err != nil {
+			return err
+		}
+		kept := keys[:0]
+		for _, k := range keys {
+			if !stillHeld[k] {
+				kept = append(kept, k)
+			}
+		}
+		keys = kept
+	}
+	return f.Store.SetLegalHold(ctx, doc, on, keys...)
+}
+
+// heldByOthers returns the mirror files referenced by other snapshots of
+// the unit that are on legal hold. An unreadable index of a held snapshot
+// is an error: releasing anything could then drop a hold it relies on.
+func (f *Format) heldByOthers(ctx context.Context, doc *common.SnapshotDoc) (map[string]bool, error) {
+	docs, err := f.Store.ListDocs(ctx, model.SnapshotFilter{UnitKey: doc.UnitKey})
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]bool{}
+	for _, d := range docs {
+		if d.ID == doc.ID || !d.LegalHold {
+			continue
+		}
+		idx, err := f.loadIndex(ctx, d)
+		if err != nil {
+			return nil, fmt.Errorf("snapshot %s is on legal hold but its file index is unreadable, so shared files cannot be released safely: %w", d.ID, err)
+		}
+		for _, k := range sharedKeys(idx) {
+			held[k] = true
+		}
+	}
+	return held, nil
+}
+
+// ExtendRetention implements format.Format: the snapshot's own objects and
+// every mirror file in its index are locked until at least until.
+func (f *Format) ExtendRetention(ctx context.Context, id string, until time.Time) error {
+	doc, err := f.Store.LoadDoc(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !until.After(doc.RetainUntil) {
+		return nil
+	}
+	idx, err := f.loadIndex(ctx, doc)
+	if err != nil {
+		return err
+	}
+	return f.Store.ExtendRetention(ctx, doc, until, sharedKeys(idx)...)
 }
 
 // Delete implements format.Format. Shared mirror files are reclaimed by a

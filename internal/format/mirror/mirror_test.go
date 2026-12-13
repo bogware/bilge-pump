@@ -247,3 +247,90 @@ func TestMaintenanceWithAmbiguousUnitKeys(t *testing.T) {
 		})
 	}
 }
+
+// Legal hold and retention cover the shared mirror files (packs, loose
+// objects, LFS objects) a snapshot consists of, and releasing one
+// snapshot's hold keeps the files another held snapshot needs on hold.
+func TestLegalHoldAndRetentionCoverSharedFiles(t *testing.T) {
+	ctx := context.Background()
+	fx := formattest.NewFixture(t)
+	b := memory.New("mem")
+	fm := formattest.Reopen(t, mirror.Kind, b, nil, fx.Git)
+	shared := func() []string {
+		var out []string
+		for _, k := range b.Keys() {
+			if strings.Contains(k, "/mirror/") && (strings.Contains(k, "/objects/")) {
+				out = append(out, k)
+			}
+		}
+		if len(out) == 0 {
+			t.Fatal("no shared mirror files")
+		}
+		return out
+	}
+	held := func(keys []string) (n int) {
+		for _, k := range keys {
+			if st, _ := b.Stat(ctx, k); st.LegalHold {
+				n++
+			}
+		}
+		return n
+	}
+	c := fx.Capture(nil, map[string]string{"ff66" + strings.Repeat("0", 60): "lfs"})
+	s1, err := fm.Write(ctx, fx.Request(c, time.Now().Add(-time.Hour)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := shared()
+	if held(files) != 0 {
+		t.Fatal("files held without a hold")
+	}
+	// A hold placed later covers the shared files.
+	if err := fm.SetLegalHold(ctx, s1.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := held(files); n != len(files) {
+		t.Fatalf("hold covers %d of %d shared files", n, len(files))
+	}
+	// A second snapshot written with a hold reuses (and holds) them.
+	req := fx.Request(fx.Capture(nil, nil), time.Now())
+	req.LegalHold = true
+	s2, err := fm.Write(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := held(shared()); n != len(shared()) {
+		t.Fatalf("hold at write covers %d of %d shared files", n, len(shared()))
+	}
+	// Releasing s1 keeps what s2 still needs.
+	if err := fm.SetLegalHold(ctx, s1.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := held(files); n != len(files) {
+		t.Fatalf("releasing one snapshot released %d files another held snapshot needs", len(files)-n)
+	}
+	if err := fm.SetLegalHold(ctx, s2.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := held(shared()); n != 0 {
+		t.Fatalf("%d files still held after every hold was released", n)
+	}
+	// Retention extension covers shared files and never shortens a lock.
+	until := time.Now().Add(2 * time.Hour)
+	if err := fm.ExtendRetention(ctx, s2.ID, until); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range shared() {
+		if st, _ := b.Stat(ctx, k); st.RetainUntil.Before(until) {
+			t.Fatalf("%s retained until %v, want %v", k, st.RetainUntil, until)
+		}
+	}
+	if err := fm.ExtendRetention(ctx, s1.ID, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range shared() {
+		if st, _ := b.Stat(ctx, k); st.RetainUntil.Before(until) {
+			t.Fatalf("%s retention shortened to %v", k, st.RetainUntil)
+		}
+	}
+}

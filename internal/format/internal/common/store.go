@@ -603,9 +603,10 @@ func (s *Store) SaveState(ctx context.Context, doc *SnapshotDoc) error {
 	return s.PutJSON(ctx, StateKey(doc.UnitKey, doc.ID), State{RetainUntil: doc.RetainUntil, LegalHold: doc.LegalHold, Updated: time.Now().UTC()}, Retention{})
 }
 
-// SetLegalHold applies or releases a legal hold on all snapshot objects.
-func (s *Store) SetLegalHold(ctx context.Context, doc *SnapshotDoc, on bool) error {
-	keys := s.docObjectKeys(doc)
+// SetLegalHold applies or releases a legal hold on all snapshot objects,
+// plus extra (format-specific) keys.
+func (s *Store) SetLegalHold(ctx context.Context, doc *SnapshotDoc, on bool, extra ...string) error {
+	keys := append(s.DocObjectKeys(doc), extra...)
 	if imm, ok := s.B.(storage.Immutable); ok && s.B.Capabilities().LegalHold {
 		for _, k := range keys {
 			if err := imm.SetLegalHold(ctx, k, on); err != nil && !storage.IsNotFound(err) {
@@ -619,8 +620,10 @@ func (s *Store) SetLegalHold(ctx context.Context, doc *SnapshotDoc, on bool) err
 	return s.SaveState(ctx, doc)
 }
 
-// ExtendRetention extends retention on all snapshot objects.
-func (s *Store) ExtendRetention(ctx context.Context, doc *SnapshotDoc, until time.Time) error {
+// ExtendRetention extends retention on all snapshot objects and on extra
+// (format-specific, possibly shared) keys. A key whose lock already lasts
+// longer is left alone, so a shared object's retention is never shortened.
+func (s *Store) ExtendRetention(ctx context.Context, doc *SnapshotDoc, until time.Time, extra ...string) error {
 	if !until.After(doc.RetainUntil) {
 		return nil
 	}
@@ -629,7 +632,10 @@ func (s *Store) ExtendRetention(ctx context.Context, doc *SnapshotDoc, until tim
 		if mode == storage.RetentionNone {
 			mode = storage.RetentionGovernance
 		}
-		for _, k := range s.docObjectKeys(doc) {
+		for _, k := range append(s.DocObjectKeys(doc), extra...) {
+			if st, err := s.B.Stat(ctx, k); err == nil && !st.RetainUntil.Before(until) {
+				continue
+			}
 			if err := imm.SetRetention(ctx, k, mode, until); err != nil && !storage.IsNotFound(err) {
 				return fmt.Errorf("extending retention on %s: %w", k, err)
 			}
@@ -639,7 +645,8 @@ func (s *Store) ExtendRetention(ctx context.Context, doc *SnapshotDoc, until tim
 	return s.SaveState(ctx, doc)
 }
 
-func (s *Store) docObjectKeys(doc *SnapshotDoc) []string {
+// DocObjectKeys lists the objects that belong to the snapshot alone.
+func (s *Store) DocObjectKeys(doc *SnapshotDoc) []string {
 	keys := []string{DocKey(doc.UnitKey, doc.ID)}
 	for _, o := range doc.Objects {
 		keys = append(keys, o.Key)
@@ -656,7 +663,7 @@ func (s *Store) DeleteDoc(ctx context.Context, doc *SnapshotDoc) error {
 	if (model.SnapshotInfo{RetainUntil: doc.RetainUntil, LegalHold: doc.LegalHold}).Locked(time.Now()) {
 		return fmt.Errorf("snapshot %s: %w", doc.ID, format.ErrLocked)
 	}
-	keys := s.docObjectKeys(doc)
+	keys := s.DocObjectKeys(doc)
 	for _, k := range keys {
 		if err := s.B.Delete(ctx, k); err != nil {
 			if errors.Is(err, storage.ErrImmutable) {
