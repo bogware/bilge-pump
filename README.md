@@ -157,7 +157,6 @@ flowchart LR
     end
     subgraph bilge
         direction TB
-        WG{{Write guard}}
         M[Mirror cache<br/>incremental fetch]
         X[Metadata export]
         V[fsck and checksums]
@@ -169,7 +168,8 @@ flowchart LR
     end
     GH & ADO & GIT --> M & X
     M & X --> V --> E --> S3 & FS
-    S3 & FS -. restore and drills .-> T[New repos, any platform,<br/>or a local directory]
+    S3 & FS -. restore and drills .-> WG{{"Write guard:<br/>new or bilge-owned<br/>targets only"}}
+    WG -.-> T[New repos, any platform,<br/>or a local directory]
 ```
 
 1. **Discover.** bilge lists the repositories in scope: organizations,
