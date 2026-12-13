@@ -46,7 +46,10 @@ Four independent layers, each failing closed (details in
    can change something needs explicit permission for that exact resource,
    or it is refused before it leaves the process.
 2. Every git push is checked against the ledger; every URL a backup fetches
-   from becomes protected.
+   from becomes protected. A remote known only by its URL is also mapped to
+   the GitHub or Azure DevOps repository it names, so an empty repository
+   inside a backed-up organization or project can't be claimed through a
+   `git:` target or a replica URL either.
 3. The engine decides restore targets: new, empty, or owned with a matching
    immutable ID. A restore also protects every unit stored on the
    destination, so a freshly installed disaster-recovery host is as safe as
@@ -133,6 +136,22 @@ through the server, out of the guard's reach.
   items outside it is refused, unless the destination sets
   `gitRemote.allowCommitReferences`. Replicas created through an Azure
   DevOps source have commit mention linking turned off first.
+
+## Hosts
+
+The guard knows organizations and projects by provider and host
+(`github.com`, a GitHub Enterprise Server hostname, `dev.azure.com`). Give
+a restore source the same API URL as the backup source for the same server.
+If it reaches that server through a proxy or another hostname, the guard
+can't tell that it's the same server, and `bilge doctor` warns about it.
+
+## Git hardening
+
+Repository content and configuration aren't trusted. Every git command
+bilge runs disables hooks, refuses the `ext::` and `fd::` transports, and
+turns off fsmonitor. LFS transfers are pinned to the endpoint derived from
+the remote URL, so a `.lfsconfig` committed to a source repository can't
+redirect them. Credentials are only offered to the remote's own host.
 
 ## Credentials
 

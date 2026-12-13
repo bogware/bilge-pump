@@ -78,7 +78,8 @@ func (c *classifier) classifyREST(req *http.Request, segs []string) (guard.Reque
 	switch {
 	case n >= 3 && segs[0] == "repos":
 		r := c.resource(guard.KindRepo, segs[1], segs[2], "")
-		return guard.Request{Mutating: true, Target: &r}, nil
+		// DELETE /repos/{owner}/{repo} deletes the repository itself.
+		return guard.Request{Mutating: true, Target: &r, Delete: n == 3 && req.Method == http.MethodDelete}, nil
 	case n == 3 && post && segs[0] == "orgs" && segs[2] == "repos":
 		name, err := bodyName(req)
 		if err != nil {
@@ -103,7 +104,8 @@ func (c *classifier) classifyREST(req *http.Request, segs []string) (guard.Reque
 		return guard.Request{Mutating: true, Create: &r}, nil
 	case n >= 2 && segs[0] == "gists":
 		r := c.resource(guard.KindGist, "", "", segs[1])
-		return guard.Request{Mutating: true, Target: &r}, nil
+		// DELETE /gists/{id} deletes the gist itself.
+		return guard.Request{Mutating: true, Target: &r, Delete: n == 2 && req.Method == http.MethodDelete}, nil
 	}
 	return guard.Request{Mutating: true}, nil
 }

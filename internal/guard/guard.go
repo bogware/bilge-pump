@@ -225,7 +225,25 @@ func (g *Guard) CheckCreate(r Resource) error {
 	if e, ok := g.protectedWithin(r); ok {
 		return denied("creating %s refused: it is inside backup source %s (bilge never adds to what it backs up; restore into a sandbox organization or project)", r, e.Resource)
 	}
+	for _, u := range r.URLs {
+		if e, ok := g.protectedRemote(u); ok {
+			return denied("creating %s refused: it is inside backup source %s (bilge never adds to what it backs up; restore into a sandbox organization or project)", RedactURL(u), e.Resource)
+		}
+	}
 	return nil
+}
+
+// protectedRemote reports whether a git URL names a repository that is, or
+// sits inside, a protected organization, project or repository. Protection
+// recorded by name does not carry URLs, so the URL is mapped to the
+// provider resources it may name.
+func (g *Guard) protectedRemote(url string) (Entry, bool) {
+	for _, c := range URLResources(url) {
+		if e, ok := g.protectedWithin(c); ok {
+			return e, true
+		}
+	}
+	return Entry{}, false
 }
 
 // Created records that this run created r; r becomes owned.
@@ -347,6 +365,9 @@ func (g *Guard) CheckPush(url string) error {
 	}
 	if e, ok := g.isProtected(r); ok {
 		return denied("pushing to %s refused: it is backup source %s", RedactURL(url), e.Resource)
+	}
+	if e, ok := g.protectedRemote(url); ok {
+		return denied("pushing to %s refused: it is (inside) backup source %s", RedactURL(url), e.Resource)
 	}
 	if _, ok := g.ledger.ownedMatch(r); !ok {
 		return denied("pushing to %s refused: bilge did not create that repository", RedactURL(url))

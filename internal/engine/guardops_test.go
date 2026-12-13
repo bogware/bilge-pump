@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/bogware/bilge-pump/internal/config"
@@ -65,6 +66,25 @@ func TestUnitScopesEnterpriseOrg(t *testing.T) {
 	}
 }
 
+// The token's own account (authenticatedUser) and gist owners are discovered,
+// not configured: on a fresh disaster-recovery host the stored units must
+// still protect those accounts.
+func TestUnitScopesDiscoveredAccounts(t *testing.T) {
+	e := &Engine{cfg: &config.Config{Sources: []config.Source{
+		{Name: "me", Type: "github", GitHub: &config.GitHubSource{AuthenticatedUser: true}},
+		{Name: "gists", Type: "github", GitHub: &config.GitHubSource{Users: []string{"octo-user"}, Gists: true}},
+	}}}
+	for _, u := range []model.Unit{
+		{Type: model.UnitRepo, Provider: "github", Host: "github.com", Source: "me", Owner: "octo-user", Name: "dotfiles"},
+		{Type: model.UnitGist, Provider: "github", Host: "github.com", Source: "gists", Owner: "octo-user", Name: "f00d", ID: "f00d"},
+	} {
+		rs := e.unitScopes(u)
+		if len(rs) != 2 || rs[1].Kind != guard.KindOrg || rs[1].Owner != "octo-user" {
+			t.Fatalf("%s unit scopes = %+v", u.Source, rs)
+		}
+	}
+}
+
 // A restore-only source covers nothing itself and weakens nothing: the
 // write guard is keyed by provider and host, not by the source that
 // writes, so what another source backs up stays off limits to it.
@@ -92,5 +112,20 @@ func TestRestoreOnlySourceProtectsInputs(t *testing.T) {
 	}
 	if err := g.CheckCreate(gh("example-sandbox", "widgets")); err != nil {
 		t.Errorf("creating in a sandbox organization: %v", err)
+	}
+}
+
+// The guard knows sources by host: a restore-only source that reaches a
+// GitHub host no backup source uses is flagged, in case it is the same
+// server under another name.
+func TestGuardHostWarnings(t *testing.T) {
+	e := &Engine{cfg: &config.Config{Sources: []config.Source{
+		{Name: "gh", Type: "github", GitHub: &config.GitHubSource{Organizations: []string{"example-org"}}},
+		{Name: "gh-restore", Type: "github", RestoreOnly: true, GitHub: &config.GitHubSource{APIURL: "https://api.github.com"}},
+		{Name: "gh-proxy", Type: "github", RestoreOnly: true, GitHub: &config.GitHubSource{APIURL: "https://proxy.example.com/github"}},
+	}}}
+	w := e.guardHostWarnings()
+	if len(w) != 1 || !strings.Contains(w[0], "gh-proxy") || !strings.Contains(w[0], "proxy.example.com") {
+		t.Fatalf("warnings = %q", w)
 	}
 }

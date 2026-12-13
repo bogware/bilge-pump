@@ -112,6 +112,9 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 		}
 	}
 	add("safety", "write guard", CheckOK, fmt.Sprintf("backup sources are read-only; restores write only to resources bilge created (%d owned, %d protected; ledger %s)", owned, protected, e.ledger.Path()))
+	for _, w := range e.guardHostWarnings() {
+		add("safety", "write guard hosts", CheckWarn, w)
+	}
 
 	// Destinations.
 	for _, d := range e.cfg.Destinations {

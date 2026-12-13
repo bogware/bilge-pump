@@ -130,6 +130,61 @@ func TestClaimEmptyRemote(t *testing.T) {
 	mustAllow(t, g.CheckPush("https://git.example.com/backups/src.git"))
 }
 
+// A remote known only by URL is checked against protection recorded by name:
+// an empty repository inside a backed-up organization or project can be
+// neither claimed nor pushed to.
+func TestRemoteInsideProtectedContainer(t *testing.T) {
+	l := NewMemoryLedger()
+	mustAllow(t, l.Protect("b",
+		Resource{Provider: "github", Host: "github.com", Kind: KindOrg, Owner: "example-org"},
+		Resource{Provider: "azuredevops", Host: "dev.azure.com", Kind: KindProject, Owner: "example-ado", Name: "Platform"},
+		Resource{Provider: "azuredevops", Host: "dev.azure.com", Kind: KindOrg, Owner: "example-whole"},
+	))
+	g := New(Write, l, "r")
+	for _, u := range []string{
+		"https://github.com/example-org/new-empty-repo.git",
+		"git@github.com:Example-Org/new-empty-repo.git",
+		"https://github.com/example-org/new-empty-repo.wiki.git",
+		"https://dev.azure.com/example-ado/Platform/_git/new-repo",
+		"https://example-ado@dev.azure.com/example-ado/platform/_git/new-repo",
+		"git@ssh.dev.azure.com:v3/example-ado/Platform/new-repo",
+		"https://example-ado.visualstudio.com/Platform/_git/new-repo",
+		"https://dev.azure.com/example-whole/AnyProject/_git/any",
+		"https://dev.azure.com/example-whole/_git/any",
+	} {
+		mustDeny(t, g.ClaimEmptyRemote(u))
+		mustDeny(t, g.CheckPush(u))
+	}
+	for _, u := range []string{
+		"https://github.com/example-sandbox/new-empty-repo.git",
+		"https://dev.azure.com/example-ado/Sandbox/_git/new-repo",
+		"https://git.example.com/team/sub/group/repo.git",
+	} {
+		mustAllow(t, g.ClaimEmptyRemote(u))
+		mustAllow(t, g.CheckPush(u))
+	}
+}
+
+func TestURLResources(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://github.com/example-org/widgets.git":          "github|github.com|repo|example-org|widgets",
+		"https://dev.azure.com/example-ado/Platform/_git/api": "azuredevops|dev.azure.com|repo|example-ado/platform|api",
+		"https://dev.azure.com/example-ado/_git/Platform":     "azuredevops|dev.azure.com|repo|example-ado/platform|platform",
+		"https://tfs.example.com/tfs/Default/Proj/_git/r":     "azuredevops|tfs.example.com|repo|default/proj|r",
+		"https://git.example.com/a/b/c.git":                   "",
+		"/srv/git/widgets.git":                                "",
+		"https://dev.azure.com/_git/x":                        "",
+	} {
+		got := ""
+		if rs := URLResources(in); len(rs) == 1 {
+			got = rs[0].nameKey()
+		}
+		if got != want {
+			t.Errorf("URLResources(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLedgerPersistsAcrossOpens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "guard", "ledger.json")
 	l1, err := OpenLedger(path)
@@ -351,6 +406,16 @@ func TestTransportDeleteNeedsCreated(t *testing.T) {
 	req2, _ := http.NewRequestWithContext(ctx, http.MethodDelete, "https://api.github.com/repos/example-sandbox/made", nil)
 	// Created but the request carries no ID: deletion cannot be confirmed.
 	mustDeny(t, Check(req2, cls("made")))
+	// With a declared scope carrying the confirmed ID it is allowed; a
+	// scope with another ID or naming another resource is not.
+	scoped := func(r Resource) *http.Request {
+		req, _ := http.NewRequestWithContext(WithScope(ctx, r), http.MethodDelete, "https://api.github.com/repos/example-sandbox/made", nil)
+		return req
+	}
+	mustAllow(t, Check(scoped(repo("example-sandbox", "made", "4")), cls("made")))
+	mustDeny(t, Check(scoped(repo("example-sandbox", "made", "99")), cls("made")))
+	mustDeny(t, Check(scoped(repo("example-sandbox", "made", "4")), cls("adopted")))
+	mustDeny(t, Check(scoped(repo("example-sandbox", "adopted", "3")), cls("adopted")))
 }
 
 // TestLedgerSeesRapidUpdates: another handle (process) must see every

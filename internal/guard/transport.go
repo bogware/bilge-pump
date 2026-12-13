@@ -96,11 +96,19 @@ func Check(req *http.Request, classify Classifier) error {
 		}
 		return nil
 	case c.Target != nil:
+		t := *c.Target
 		check := g.CheckWrite
 		if c.Delete {
 			check = g.CheckDelete
+			// A delete URL may name the resource without its immutable ID
+			// (GitHub's DELETE /repos/{owner}/{repo}). The ID then comes
+			// from the declared scope: the caller looked the resource up
+			// and confirmed it. Without one, CheckDelete refuses.
+			if t.ID == "" && scope != nil && scope.ID != "" && t.nameKey() != "" && t.nameKey() == scope.nameKey() {
+				t.ID = scope.ID
+			}
 		}
-		if err := check(*c.Target); err != nil {
+		if err := check(t); err != nil {
 			return fmt.Errorf("%s: %w", op, err)
 		}
 		// When a scope is declared, a request must stay inside it.

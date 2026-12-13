@@ -103,6 +103,8 @@ func verdict(r guard.Request, err error) string {
 		return "read"
 	case r.Create != nil:
 		return fmt.Sprintf("create %s %s/%s@%s", r.Create.Kind, r.Create.Owner, r.Create.Name, r.Create.Host)
+	case r.Target != nil && r.Delete:
+		return fmt.Sprintf("delete %s %s/%s#%s@%s", r.Target.Kind, r.Target.Owner, r.Target.Name, r.Target.ID, r.Target.Host)
 	case r.Target != nil:
 		return fmt.Sprintf("target %s %s/%s#%s@%s", r.Target.Kind, r.Target.Owner, r.Target.Name, r.Target.ID, r.Target.Host)
 	case r.UseScope:
@@ -156,6 +158,10 @@ func TestClassifier(t *testing.T) {
 		{"dotcom", "POST", "https://api.github.com/repos/example-org/a%2Fb/issues", "{}", "error"},
 		{"dotcom", "POST", "https://api.github.com/repos//widgets/issues", "{}", "error"},
 		{"dotcom", "DELETE", "https://api.github.com/repos/example-org", "", "unidentified"},
+		{"dotcom", "DELETE", "https://api.github.com/repos/example-org/widgets", "", "delete repo example-org/widgets#@github.com"},
+		{"dotcom", "DELETE", "https://api.github.com/repos/example-org/widgets/labels/bug", "", "target repo example-org/widgets#@github.com"},
+		{"dotcom", "DELETE", "https://api.github.com/gists/abc123", "", "delete gist /#abc123@github.com"},
+		{"dotcom", "DELETE", "https://api.github.com/gists/abc123/star", "", "target gist /#abc123@github.com"},
 		// GraphQL on github.com.
 		{"dotcom", "POST", "https://api.github.com/graphql", query, "read"},
 		{"dotcom", "POST", "https://api.github.com/graphql", mutation, "scope"},
@@ -601,6 +607,7 @@ func TestGistRestoreGuard(t *testing.T) {
 	f.json(http.MethodGet, "/gists/f00d", 200, gist)
 	f.json(http.MethodPatch, "/gists/f00d", 200, gist)
 	f.json(http.MethodGet, "/gists/beef", 200, map[string]any{"id": "beef", "owner": map[string]any{"login": "octo-user"}})
+	f.json(http.MethodGet, "/user", 200, map[string]any{"login": "octo-user"})
 	p := newTestProvider(t, f, config.GitHubSource{Users: []string{"octo-user"}}, nil)
 	l := guard.NewMemoryLedger()
 	ctx := writeCtx(l)
@@ -633,6 +640,30 @@ func TestGistRestoreGuard(t *testing.T) {
 	mustDeny(t, err)
 	if len(f.callsMatching(http.MethodPatch, "/gists/beef")) != 0 {
 		t.Fatal("foreign gist changed")
+	}
+}
+
+// POST /gists creates the gist under the token's user, whatever the target
+// names: the guard checks that account, and a target naming another owner is
+// refused before anything is created.
+func TestGistRestoreChecksTokenAccount(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.json(http.MethodGet, "/user", 200, map[string]any{"login": "octo-user"})
+	p := newTestProvider(t, f, config.GitHubSource{Users: []string{"octo-user"}}, nil)
+	src := &model.UnitManifest{Unit: model.Unit{Type: model.UnitGist, Repo: &model.RepoInfo{}}}
+
+	l := guard.NewMemoryLedger()
+	if _, err := p.EnsureRepo(writeCtx(l), providerTarget("example-sandbox", "", true), src); err == nil {
+		t.Fatal("a gist target naming another account than the token's must be refused")
+	}
+	// The token's account is a backup source: protected, so refused.
+	if err := l.Protect("backup", guard.Resource{Provider: "github", Host: testHost, Kind: guard.KindOrg, Owner: "octo-user"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.EnsureRepo(writeCtx(l), providerTarget("octo-user", "", true), src)
+	mustDeny(t, err)
+	if n := len(f.callsMatching(http.MethodPost, "/gists")); n != 0 {
+		t.Fatalf("%d gists created", n)
 	}
 }
 

@@ -3,8 +3,10 @@ package engine
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
+	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/guard"
 	"github.com/bogware/bilge-pump/internal/model"
 )
@@ -169,6 +171,47 @@ func (e *Engine) configuredScopes() []guard.Resource {
 	return rs
 }
 
+// guardHostWarnings flags restore-only sources whose host no backup source
+// of the same provider uses. The write guard knows sources by provider and
+// host: if that host is the same server under another name (a proxy, a
+// second hostname), what the backup sources cover would not be recognized
+// as protected through it.
+func (e *Engine) guardHostWarnings() []string {
+	host := func(s config.Source) (string, string) {
+		switch {
+		case s.GitHub != nil:
+			return "github", githubHost(s.GitHub.APIURL)
+		case s.AzureDevOps != nil:
+			return "azuredevops", adoHost(s.AzureDevOps.URL)
+		}
+		return "", ""
+	}
+	backup := map[string]bool{}
+	for _, s := range e.cfg.Sources {
+		if p, h := host(s); p != "" && !s.RestoreOnly {
+			backup[p+"|"+strings.ToLower(h)] = true
+		}
+	}
+	var out []string
+	for _, s := range e.cfg.Sources {
+		p, h := host(s)
+		if p == "" || !s.RestoreOnly || backup[p+"|"+strings.ToLower(h)] {
+			continue
+		}
+		hasBackup := false
+		for k := range backup {
+			if strings.HasPrefix(k, p+"|") {
+				hasBackup = true
+			}
+		}
+		if hasBackup {
+			out = append(out, fmt.Sprintf("restore-only source %s reaches %s, which no backup source uses; if it is the same server as a backup source under another name, the write guard cannot recognize that source's organizations there; use the same API URL as the backup source", s.Name, h))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func adoHost(raw string) string {
 	if raw == "" {
 		return "dev.azure.com"
@@ -181,16 +224,17 @@ func adoHost(raw string) string {
 }
 
 // unitScopes returns the resources a backed-up unit makes inputs: the unit,
-// and for a GitHub source that backs up whole enterprises, the organization
-// it sits in (enterprise organizations are discovered, not configured, so
-// configuredScopes cannot name them).
+// and for a GitHub source whose accounts are discovered rather than
+// configured (whole enterprises, the token's own account, or gists), the
+// organization or user account it sits in: configuredScopes cannot name
+// them, and a fresh disaster-recovery host has not discovered them.
 func (e *Engine) unitScopes(u model.Unit) []guard.Resource {
 	rs := []guard.Resource{guard.FromUnit(u)}
 	if u.Type == model.UnitOrg || u.Owner == "" || e.cfg == nil {
 		return rs
 	}
 	for _, s := range e.cfg.Sources {
-		if s.Name == u.Source && s.GitHub != nil && len(s.GitHub.Enterprises) > 0 {
+		if s.Name == u.Source && s.GitHub != nil && (len(s.GitHub.Enterprises) > 0 || s.GitHub.AuthenticatedUser || s.GitHub.Gists) {
 			rs = append(rs, guard.FromUnit(model.Unit{Type: model.UnitOrg, Provider: u.Provider, Host: u.Host, Owner: u.Owner}))
 			break
 		}

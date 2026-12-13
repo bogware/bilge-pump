@@ -155,11 +155,22 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 		return model.Unit{}, errors.New("github: gists cannot be created with GitHub App authentication; use a token")
 	}
 	g := guard.FromContext(ctx)
-	want := guard.Resource{Provider: Kind, Host: strings.ToLower(p.ep.WebHost), Kind: guard.KindGist, Owner: target.Owner}
+	a := p.auth.tokAPI
+	// POST /gists always creates the gist under the token's user, whatever
+	// owner the target names: the guard must check that account.
+	var me struct {
+		Login string `json:"login"`
+	}
+	if _, err := a.get(ctx, "user", &me); err != nil {
+		return model.Unit{}, fmt.Errorf("github: identifying the account that would own the gist: %w", err)
+	}
+	if me.Login == "" || !strings.EqualFold(me.Login, target.Owner) {
+		return model.Unit{}, fmt.Errorf("github: gists are created under the token's own account (%s), not %s; restore the gist with a source whose token belongs to %s", me.Login, target.Owner, target.Owner)
+	}
+	want := guard.Resource{Provider: Kind, Host: strings.ToLower(p.ep.WebHost), Kind: guard.KindGist, Owner: me.Login}
 	if err := g.CheckCreate(want); err != nil {
 		return model.Unit{}, fmt.Errorf("github: %w", err)
 	}
-	a := p.auth.tokAPI
 	public := source.Unit.Repo != nil && source.Unit.Repo.Visibility == "public"
 	if target.Visibility != "" {
 		public = target.Visibility == "public"
