@@ -394,11 +394,25 @@ func TestFsckDetectsCorruption(t *testing.T) {
 
 func TestAnswerAskpass(t *testing.T) {
 	var b bytes.Buffer
-	answerAskpass(&b, "Username for 'https://example.com': ", "octo-user", "pw-example")
-	answerAskpass(&b, "Password for 'https://octo-user@example.com': ", "octo-user", "pw-example")
-	answerAskpass(&b, "Enter passphrase for key '/tmp/k': ", "", "pw-example")
-	if b.String() != "octo-user\npw-example\npw-example\n" {
+	answerAskpass(&b, "Username for 'https://example.com': ", "octo-user", "pw-example", "example.com")
+	answerAskpass(&b, "Password for 'https://octo-user@example.com': ", "octo-user", "pw-example", "example.com")
+	answerAskpass(&b, "Enter passphrase for key '/tmp/k': ", "", "pw-example", "")
+	answerAskpass(&b, "Password for 'https://octo-user@Example.COM:443': ", "octo-user", "pw-example", "example.com")
+	if b.String() != "octo-user\npw-example\npw-example\npw-example\n" {
 		t.Fatalf("got %q", b.String())
+	}
+	// Prompts for any other host, or with no expected host, get nothing.
+	for _, tc := range []struct{ prompt, host string }{
+		{"Password for 'https://octo-user@attacker.example': ", "example.com"},
+		{"Username for 'https://example.com.attacker.example': ", "example.com"},
+		{"Password for 'https://example.com:8443': ", "example.com"},
+		{"Password for 'https://example.com': ", ""},
+	} {
+		b.Reset()
+		answerAskpass(&b, tc.prompt, "octo-user", "pw-example", tc.host)
+		if b.String() != "\n" {
+			t.Errorf("prompt %q (host %q) answered %q", tc.prompt, tc.host, b.String())
+		}
 	}
 	t.Setenv(envAskpass, "")
 	if AskpassMain() {

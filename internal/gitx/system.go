@@ -31,6 +31,9 @@ type System struct {
 
 	lfsOnce sync.Once
 	lfsOK   bool
+
+	hooksOnce sync.Once
+	hooksDir  string
 }
 
 // NewSystem returns the system git engine. It fails if git is not found.
@@ -71,8 +74,12 @@ func (s *System) lfsAvailable() bool {
 
 // gitCmd describes one invocation.
 type gitCmd struct {
-	dir      string
-	creds    *Credentials
+	dir   string
+	creds *Credentials
+	// remote is the URL the credentials are for. Credentials are only
+	// offered to that host: askpass refuses prompts for any other host, and
+	// a bearer header is scoped to the remote's origin.
+	remote   string
 	args     []string
 	stdin    io.Reader
 	stdout   io.Writer
@@ -136,6 +143,7 @@ func (s *System) run(ctx context.Context, c gitCmd) error {
 	for _, k := range keys {
 		args = append(args, "-c", k+"="+s.extra[k])
 	}
+	args = append(args, s.hardeningConfig()...)
 	args = append(args, c.args...)
 
 	cmd := exec.CommandContext(ctx, s.bin, args...)
@@ -162,13 +170,18 @@ func (s *System) run(ctx context.Context, c gitCmd) error {
 		}
 		switch {
 		case cr.Bearer != "":
-			cfgPairs = append(cfgPairs, [2]string{"http.extraHeader", "Authorization: Bearer " + cr.Bearer})
+			origin, err := httpOrigin(c.remote)
+			if err != nil {
+				return fmt.Errorf("bearer credentials: %w", err)
+			}
+			cfgPairs = append(cfgPairs, [2]string{"http." + origin + ".extraHeader", "Authorization: Bearer " + cr.Bearer})
 		case cr.Username != "" || cr.Password != "":
 			user := cr.Username
 			if user == "" {
 				user = "bilge"
 			}
-			env = append(env, "GIT_ASKPASS="+exe, envAskpass+"=1", envAskpassUsername+"="+user, envAskpassPassword+"="+cr.Password)
+			env = append(env, "GIT_ASKPASS="+exe, envAskpass+"=1", envAskpassUsername+"="+user, envAskpassPassword+"="+cr.Password,
+				envAskpassHost+"="+remoteHost(c.remote))
 		}
 		if len(cr.SSHKey) > 0 {
 			f, err := os.CreateTemp("", "bilge-ssh-key-*")
@@ -282,6 +295,33 @@ func (s *System) output(ctx context.Context, dir string, creds *Credentials, arg
 	return out.String(), err
 }
 
+// hardeningConfig is passed to every git invocation, after any user
+// configuration, so that neither a repository's own config (which may come
+// from backup storage or a source) nor its content can make git run
+// programs or send traffic elsewhere: hooks are disabled, the ext and fd
+// transports (which run commands) are refused, and fsmonitor is off.
+func (s *System) hardeningConfig() []string {
+	return []string{
+		"-c", "core.hooksPath=" + s.noHooksDir(),
+		"-c", "core.fsmonitor=false",
+		"-c", "protocol.ext.allow=never",
+		"-c", "protocol.fd.allow=never",
+	}
+}
+
+// noHooksDir returns an empty directory for core.hooksPath.
+func (s *System) noHooksDir() string {
+	s.hooksOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "bilge-no-hooks-")
+		if err != nil {
+			// A path that does not exist disables hooks just as well.
+			dir = filepath.Join(os.TempDir(), "bilge-no-hooks-missing")
+		}
+		s.hooksDir = filepath.ToSlash(dir)
+	})
+	return s.hooksDir
+}
+
 // Version implements Engine.
 func (s *System) Version(ctx context.Context) (string, error) {
 	out, err := s.output(ctx, "", nil, "version")
@@ -326,7 +366,7 @@ func (s *System) Mirror(ctx context.Context, url, dir string, opts MirrorOptions
 			args = append(args, "-c", "remote.origin.fetch=^"+strings.TrimSuffix(p, "/")+"/*")
 		}
 		args = append(args, "--", url, tmp)
-		if err := s.run(ctx, gitCmd{creds: creds, args: args, progress: opts.Progress}); err != nil {
+		if err := s.run(ctx, gitCmd{creds: creds, remote: url, args: args, progress: opts.Progress}); err != nil {
 			_ = os.RemoveAll(tmp)
 			return fmt.Errorf("cloning mirror of %s: %w", redact.URL(url), err)
 		}
@@ -384,7 +424,7 @@ func (s *System) fetch(ctx context.Context, url, dir string, opts MirrorOptions)
 	if _, err := s.output(ctx, dir, nil, "config", "remote.origin.url", url); err != nil {
 		return fmt.Errorf("setting remote url: %w", err)
 	}
-	err := s.run(ctx, gitCmd{dir: dir, creds: &opts.Credentials, progress: opts.Progress,
+	err := s.run(ctx, gitCmd{dir: dir, creds: &opts.Credentials, remote: url, progress: opts.Progress,
 		args: []string{"fetch", "--prune", "--prune-tags", "--force", "--update-head-ok", "--progress", "origin"}})
 	if err != nil {
 		return fmt.Errorf("fetching %s: %w", redact.URL(url), err)
@@ -420,7 +460,9 @@ func (s *System) dropExcluded(ctx context.Context, dir string, prefixes []string
 
 // syncHead points HEAD at the remote's default branch (best effort).
 func (s *System) syncHead(ctx context.Context, url, dir string, creds *Credentials) {
-	out, err := s.output(ctx, dir, creds, "ls-remote", "--symref", "origin", "HEAD")
+	var buf bytes.Buffer
+	err := s.run(ctx, gitCmd{dir: dir, creds: creds, remote: url, args: []string{"ls-remote", "--symref", "origin", "HEAD"}, stdout: &buf})
+	out := buf.String()
 	if err != nil {
 		return
 	}
@@ -433,7 +475,6 @@ func (s *System) syncHead(ctx context.Context, url, dir string, creds *Credentia
 			return
 		}
 	}
-	_ = url
 }
 
 // ListRefs implements Engine.
@@ -694,7 +735,7 @@ func (s *System) Push(ctx context.Context, dir, url string, opts PushOptions) er
 	}
 	args = append(args, url)
 	args = append(args, specs...)
-	if err := s.run(ctx, gitCmd{dir: dir, creds: &opts.Credentials, args: args, stdout: io.Discard, progress: opts.Progress}); err != nil {
+	if err := s.run(ctx, gitCmd{dir: dir, creds: &opts.Credentials, remote: url, args: args, stdout: io.Discard, progress: opts.Progress}); err != nil {
 		return fmt.Errorf("pushing to %s: %w", redact.URL(url), err)
 	}
 	return nil
@@ -893,13 +934,13 @@ func (s *System) LFSFetchAll(ctx context.Context, dir, url, lfsDir string, creds
 	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
 		return LFSStats{}, err
 	}
-	cfg := [][2]string{{"remote.bilgesrc.url", url}}
+	cfg := append([][2]string{{"remote.bilgesrc.url", url}}, lfsEndpointConfig(url)...)
 	var files bytes.Buffer
 	if err := s.run(ctx, gitCmd{dir: dir, config: cfg, args: []string{"lfs", "ls-files", "--all", "--name-only"}, stdout: &files}); err != nil {
 		return LFSStats{}, fmt.Errorf("listing LFS files: %w", err)
 	}
 	if strings.TrimSpace(files.String()) != "" {
-		if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, config: cfg, args: []string{"lfs", "fetch", "--all", "bilgesrc"}}); err != nil {
+		if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "fetch", "--all", "bilgesrc"}}); err != nil {
 			return LFSStats{}, fmt.Errorf("fetching LFS objects from %s: %w", redact.URL(url), err)
 		}
 	}
@@ -925,8 +966,8 @@ func (s *System) LFSPushAll(ctx context.Context, dir, url, lfsDir string, creds 
 	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
 		return err
 	}
-	cfg := [][2]string{{"remote.bilgetarget.url", url}}
-	if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, config: cfg, args: []string{"lfs", "push", "--all", "bilgetarget"}}); err != nil {
+	cfg := append([][2]string{{"remote.bilgetarget.url", url}}, lfsEndpointConfig(url)...)
+	if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "push", "--all", "bilgetarget"}}); err != nil {
 		return fmt.Errorf("pushing LFS objects to %s: %w", redact.URL(url), err)
 	}
 	return nil
