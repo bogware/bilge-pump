@@ -48,6 +48,16 @@ matches its stored value (for example, a URL whose host changed) is refused,
 so enter the secret again. Saving a document with masked values rewrites it
 without comments.
 
+In database mode, settings that choose a program the server runs, or that
+can make one run another, cannot be changed through the console or API:
+`git.binary`, `git.sshCommand`, `git.extraConfig`, and an rclone
+destination's `binary`, `configFile`, `extraArgs` and any `remote` that is a
+connection string (`remote,option=value:path`) or starts with `-`. Set them
+in the bootstrap configuration file, which needs access to the host. A saved
+or activated version may leave them at their defaults or repeat the file's
+values (for an rclone destination, the file's destination with the same
+name); anything else is refused with a validation error naming the setting.
+
 `${VAR}` references are stored as written and expanded only when the server
 builds its running configuration. The validate endpoint and the console's
 *Validate* button check the document as written, without expanding them,

@@ -173,6 +173,9 @@ func (s *Server) saveConfig(ctx context.Context, actor, ip, yamlText, comment st
 	if err != nil {
 		return nil, configInvalid(err)
 	}
+	if err := s.checkHostCommands(cfg); err != nil {
+		return nil, err
+	}
 	v := &store.ConfigVersion{YAML: yamlText, Author: actor, Comment: comment}
 	if err := s.store.SaveConfigVersion(ctx, v, true); err != nil {
 		return nil, err
@@ -195,6 +198,9 @@ func (s *Server) activateConfig(ctx context.Context, actor, ip string, id int64)
 	cfg, err := parseRuntimeConfig(v.YAML)
 	if err != nil {
 		return configInvalid(err)
+	}
+	if err := s.checkHostCommands(cfg); err != nil {
+		return err
 	}
 	if err := s.store.ActivateConfig(ctx, id); err != nil {
 		return err

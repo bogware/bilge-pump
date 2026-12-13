@@ -401,6 +401,10 @@ func (s *Server) loadInitialConfig(ctx context.Context) error {
 		return fmt.Errorf("loading active configuration: %w", err)
 	}
 	cfg, perr := config.Parse([]byte(v.YAML), config.YAML)
+	if perr == nil {
+		// A version stored by an older release may change host programs.
+		perr = s.checkHostCommands(cfg)
+	}
 	if perr != nil {
 		s.log.Error("active configuration version is invalid; using bootstrap configuration", "version", v.ID, "error", redact.Error(perr))
 		cfg = s.bootstrap
