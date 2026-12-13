@@ -295,7 +295,7 @@ type oidcState struct {
 	Exp      int64  `json:"e"`
 }
 
-func (s *Server) oidcClient(ctx context.Context, r *http.Request) (*auth.OIDC, error) {
+func (s *Server) oidcClient(ctx context.Context) (*auth.OIDC, error) {
 	cfg := s.bootstrap.Server.Auth.OIDC
 	if cfg == nil {
 		return nil, &apiError{Status: http.StatusNotFound, Code: "oidc_disabled", Message: "single sign-on is not configured"}
@@ -309,7 +309,7 @@ func (s *Server) oidcClient(ctx context.Context, r *http.Request) (*auth.OIDC, e
 	if err != nil {
 		return nil, fmt.Errorf("resolving OIDC client secret: %w", err)
 	}
-	o, err := auth.NewOIDC(ctx, *cfg, secret, s.publicBase(r)+"/api/v1/auth/oidc/callback", s.httpClient)
+	o, err := auth.NewOIDC(ctx, *cfg, secret, s.publicBase()+"/api/v1/auth/oidc/callback", s.httpClient)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +364,7 @@ func isLocalPath(next string) bool {
 const oidcCookie = "bilge_oidc"
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
-	o, err := s.oidcClient(r.Context(), r)
+	o, err := s.oidcClient(r.Context())
 	if err != nil {
 		s.renderAuthError(w, r, err)
 		return
@@ -412,7 +412,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		fail("state mismatch", nil)
 		return
 	}
-	o, err := s.oidcClient(ctx, r)
+	o, err := s.oidcClient(ctx)
 	if err != nil {
 		fail("provider unavailable", err)
 		return

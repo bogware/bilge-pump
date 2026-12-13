@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -161,6 +162,9 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		if cfg, err = config.Load(opts.ConfigPath); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkServerConfig(cfg); err != nil {
+		return nil, err
 	}
 	log := opts.Logger
 	if log == nil {
@@ -616,14 +620,22 @@ func (s *Server) defaultRestoreDir() string {
 	return filepath.Join(s.current().cfg.Workspace.CacheDir, "restores")
 }
 
-// publicBase returns the external base URL (no trailing slash).
-func (s *Server) publicBase(r *http.Request) string {
-	if u := strings.TrimRight(s.bootstrap.Server.PublicURL, "/"); u != "" {
-		return u
+// publicBase returns the configured external base URL (no trailing
+// slash). It is never derived from the request: the Host header is
+// client-controlled.
+func (s *Server) publicBase() string {
+	return strings.TrimRight(s.bootstrap.Server.PublicURL, "/")
+}
+
+// checkServerConfig reports server settings that config validation does
+// not cover because they only matter to `bilge server`.
+func checkServerConfig(cfg *config.Config) error {
+	if cfg.Server.Auth.OIDC == nil {
+		return nil
 	}
-	scheme := "http"
-	if s.requestIsHTTPS(r) {
-		scheme = "https"
+	u, err := url.Parse(cfg.Server.PublicURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return errors.New("server.publicUrl must be the server's external URL, such as https://bilge.example.com, when server.auth.oidc is configured: the OIDC redirect URI is built from it")
 	}
-	return scheme + "://" + r.Host
+	return nil
 }

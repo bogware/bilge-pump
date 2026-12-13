@@ -132,9 +132,45 @@ func (f *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 func newOIDCHarness(t *testing.T) (*harness, *fakeIssuer) {
 	f := newFakeIssuer(t)
 	h := newHarness(t, "file", func(cfg *config.Config) {
+		cfg.Server.PublicURL = "https://bilge.example.com/"
 		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: f.srv.URL, ClientID: "bilge", OperatorGroups: []string{"bilge-operators"}, AdminGroups: []string{"bilge-admins"}}
 	})
 	return h, f
+}
+
+func TestOIDCRequiresPublicURL(t *testing.T) {
+	for _, pub := range []string{"", "bilge.example.com", "https://", "ftp://bilge.example.com"} {
+		cfg := &config.Config{}
+		cfg.Server.PublicURL = pub
+		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge"}
+		if err := checkServerConfig(cfg); err == nil || !strings.Contains(err.Error(), "server.publicUrl") {
+			t.Errorf("publicUrl %q: err = %v", pub, err)
+		}
+	}
+	cfg := &config.Config{}
+	cfg.Server.PublicURL = "https://bilge.example.com"
+	cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge"}
+	if err := checkServerConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOIDCRedirectURIIgnoresHostHeader(t *testing.T) {
+	h, f := newOIDCHarness(t)
+	f.groups = []string{"bilge-operators"}
+	req := httptest.NewRequest("GET", "http://evil.example.net/api/v1/auth/oidc/login?next=/", nil)
+	rec := httptest.NewRecorder()
+	h.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("oidc login: %d %s", rec.Code, rec.Body)
+	}
+	u, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("redirect_uri"); got != "https://bilge.example.com/api/v1/auth/oidc/callback" {
+		t.Fatalf("redirect_uri = %q", got)
+	}
 }
 
 // startSSO begins a login and returns the provider authorization URL.

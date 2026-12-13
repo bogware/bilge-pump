@@ -70,7 +70,9 @@ and no response ever quotes an expanded value.
         viewerGroups: [<group-id>]
         defaultRole: ""          # deny users in no mapped group
   ```
-  The redirect URI is `<publicUrl>/auth/oidc/callback`.
+  `publicUrl` is required with OIDC: the redirect URI is
+  `<publicUrl>/api/v1/auth/oidc/callback`, and it is never taken from the
+  request's `Host` header. The server refuses to start without it.
 - **Local accounts.** Passwords are hashed with argon2id. A bootstrap admin
   is created on the first start, from `bootstrapAdmin` and
   `bootstrapAdminPassword`. Keep one local break-glass admin, protected by a
