@@ -79,6 +79,39 @@ func RunConformance(t *testing.T, st Store) {
 		if got, err := st.GetTokenByHash(ctx, "hash1"); err != nil || got.Name != "ci" {
 			t.Fatalf("token: %+v %v", got, err)
 		}
+		// Revoking all other sessions keeps the named one.
+		for _, h := range []string{"h3", "h4"} {
+			if err := st.CreateSession(ctx, &Session{IDHash: h, UserID: "u1", CSRF: "c", Created: now, Expires: now.Add(time.Hour), LastSeen: now}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := st.DeleteUserSessionsExcept(ctx, "u1", "h3"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.GetSession(ctx, "h3"); err != nil {
+			t.Fatalf("kept session: %v", err)
+		}
+		for _, h := range []string{"h1", "h4"} {
+			if _, err := st.GetSession(ctx, h); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("session %s should be deleted, got %v", h, err)
+			}
+		}
+		if err := st.CreateSession(ctx, se); err != nil {
+			t.Fatal(err)
+		}
+		// Revoking a user's tokens.
+		if err := st.CreateToken(ctx, &APIToken{ID: "t2", UserID: "u1", Name: "other", Prefix: "efgh", Hash: "hash2", Role: "viewer"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.DeleteUserTokens(ctx, "u1"); err != nil {
+			t.Fatal(err)
+		}
+		if ts, err := st.ListTokens(ctx, "u1"); err != nil || len(ts) != 0 {
+			t.Fatalf("tokens after revoke: %d %v", len(ts), err)
+		}
+		if err := st.CreateToken(ctx, tok); err != nil {
+			t.Fatal(err)
+		}
 		// Deleting the user cascades to sessions and tokens.
 		if err := st.DeleteUser(ctx, "u1"); err != nil {
 			t.Fatal(err)

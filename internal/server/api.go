@@ -1326,10 +1326,16 @@ func (s *Server) apiTokens(w http.ResponseWriter, r *http.Request, p *principal)
 	return ok(w, items(ts))
 }
 
+// defaultTokenDays is the lifetime of API tokens created without
+// expiresInDays.
+const defaultTokenDays = 90
+
 type tokenCreate struct {
-	Name          string `json:"name"`
-	Role          string `json:"role,omitempty"`
-	ExpiresInDays int    `json:"expiresInDays,omitempty"`
+	Name string `json:"name"`
+	Role string `json:"role,omitempty"`
+	// ExpiresInDays is the token's lifetime: omitted means
+	// defaultTokenDays, 0 means it never expires.
+	ExpiresInDays *int `json:"expiresInDays,omitempty"`
 }
 
 // createToken issues an API token for the caller, capped to their role.
@@ -1351,13 +1357,17 @@ func (s *Server) createToken(r *http.Request, p *principal, req tokenCreate) (st
 	if !auth.Allows(p.Role, role) {
 		return "", nil, &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "a token cannot have a higher role than its owner (" + p.Role + ")"}
 	}
-	if req.ExpiresInDays < 0 || req.ExpiresInDays > 3650 {
+	days := defaultTokenDays
+	if req.ExpiresInDays != nil {
+		days = *req.ExpiresInDays
+	}
+	if days < 0 || days > 3650 {
 		return "", nil, errBadRequest("expiresInDays must be between 0 (never) and 3650")
 	}
 	plain, prefix, hash := auth.NewAPIToken()
 	t := &store.APIToken{ID: auth.RandomID(), UserID: p.User.ID, Name: req.Name, Prefix: prefix, Hash: hash, Role: role}
-	if req.ExpiresInDays > 0 {
-		t.Expires = s.now().Add(time.Duration(req.ExpiresInDays) * 24 * time.Hour)
+	if days > 0 {
+		t.Expires = s.now().Add(time.Duration(days) * 24 * time.Hour)
 	}
 	if err := s.store.CreateToken(r.Context(), t); err != nil {
 		return "", nil, err

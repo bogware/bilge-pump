@@ -427,6 +427,11 @@ func (s *sqlStore) DeleteUserSessions(ctx context.Context, userID string) error 
 	return err
 }
 
+func (s *sqlStore) DeleteUserSessionsExcept(ctx context.Context, userID, keep string) error {
+	_, err := s.exec(ctx, `DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?`, userID, keep)
+	return err
+}
+
 func (s *sqlStore) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
 	res, err := s.exec(ctx, `DELETE FROM sessions WHERE expires < ?`, ms(now))
 	if err != nil {
@@ -500,6 +505,11 @@ func (s *sqlStore) DeleteToken(ctx context.Context, id string) error {
 		return err
 	}
 	return mustAffect(res)
+}
+
+func (s *sqlStore) DeleteUserTokens(ctx context.Context, userID string) error {
+	_, err := s.exec(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, userID)
+	return err
 }
 
 func (s *sqlStore) TouchToken(ctx context.Context, id string, t time.Time) error {

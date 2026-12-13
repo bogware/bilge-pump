@@ -79,6 +79,12 @@ and no response ever quotes an expanded value.
   strong secret.
 - **API tokens** are created per user in the console, stored only as hashes,
   carry the user's role, and are sent as `Authorization: Bearer <token>`.
+  A token expires after 90 days unless you set `expiresInDays` when you
+  create it (`0` means it never expires; not recommended).
+
+SSO roles are recomputed from the user's groups at every sign-in. When a
+user no longer maps to any role (and `defaultRole` is empty), the sign-in is
+denied and their sessions and API tokens are revoked.
 
 Sessions use signed, `HttpOnly`, `Secure`, `SameSite=Lax` cookies.
 `sessionTtl` defaults to 12h.

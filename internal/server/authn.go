@@ -422,9 +422,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		fail("token validation failed", err)
 		return
 	}
+	// The role is recomputed from the current claims at every sign-in.
 	role := auth.RoleForGroups(*s.bootstrap.Server.Auth.OIDC, claims.Groups)
 	if role == "" {
-		s.audit(ctx, claims.Username, "auth.login.denied", claims.Subject, map[string]any{"reason": "no mapped role"}, ip)
+		details := map[string]any{"reason": "no mapped role"}
+		// An existing account lost its access: end its sessions and revoke
+		// its API tokens, which would otherwise keep the old role.
+		if u, err := s.store.GetUserBySubject(ctx, claims.Issuer, claims.Subject); err == nil {
+			if err := s.revokeAccess(ctx, u.ID); err != nil {
+				s.log.Error("revoking sessions and tokens of a user with no role", "user", u.Username, "error", redact.Error(err))
+			}
+			details["revoked"] = true
+		}
+		s.audit(ctx, claims.Username, "auth.login.denied", claims.Subject, details, ip)
 		s.renderAuthError(w, r, &apiError{Status: http.StatusForbidden, Code: "no_role", Message: "your account is not authorized for bilge (no matching group)"})
 		return
 	}
@@ -443,6 +453,11 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(ctx, u.Username, "auth.login", u.Username, map[string]any{"method": "oidc", "role": role}, ip)
 	http.Redirect(w, r, st.Next, http.StatusFound)
+}
+
+// revokeAccess ends every session of a user and deletes their API tokens.
+func (s *Server) revokeAccess(ctx context.Context, userID string) error {
+	return errors.Join(s.store.DeleteUserSessions(ctx, userID), s.store.DeleteUserTokens(ctx, userID))
 }
 
 func (s *Server) upsertOIDCUser(ctx context.Context, c *auth.OIDCClaims, role string) (*store.User, error) {

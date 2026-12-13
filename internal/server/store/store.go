@@ -208,12 +208,16 @@ type Store interface {
 	TouchSession(ctx context.Context, idHash string, lastSeen time.Time) error
 	DeleteSession(ctx context.Context, idHash string) error
 	DeleteUserSessions(ctx context.Context, userID string) error
+	// DeleteUserSessionsExcept deletes the user's sessions other than keep
+	// (a session ID hash; "" keeps none).
+	DeleteUserSessionsExcept(ctx context.Context, userID, keep string) error
 	DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error)
 
 	CreateToken(ctx context.Context, t *APIToken) error
 	GetTokenByHash(ctx context.Context, hash string) (*APIToken, error)
 	ListTokens(ctx context.Context, userID string) ([]APIToken, error)
 	DeleteToken(ctx context.Context, id string) error
+	DeleteUserTokens(ctx context.Context, userID string) error
 	TouchToken(ctx context.Context, id string, t time.Time) error
 
 	SaveConfigVersion(ctx context.Context, v *ConfigVersion, activate bool) error

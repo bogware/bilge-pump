@@ -158,7 +158,7 @@ func TestOIDCRequiresPublicURL(t *testing.T) {
 func TestOIDCRedirectURIIgnoresHostHeader(t *testing.T) {
 	h, f := newOIDCHarness(t)
 	f.groups = []string{"bilge-operators"}
-	req := httptest.NewRequest("GET", "http://evil.example.net/api/v1/auth/oidc/login?next=/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://evil.example.net/api/v1/auth/oidc/login?next=/", nil)
 	rec := httptest.NewRecorder()
 	h.h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusFound {
@@ -273,4 +273,30 @@ func TestOIDCRejections(t *testing.T) {
 	if failed < 4 {
 		t.Fatalf("expected at least 4 audited failures, got %d", failed)
 	}
+}
+
+func TestOIDCLostRoleRevokesAccess(t *testing.T) {
+	h, f := newOIDCHarness(t)
+	f.groups = []string{"bilge-operators"}
+	c := h.client()
+	code, state := f.authorize(startSSO(t, c, "/"))
+	expect(t, c.do("GET", "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil, ""), http.StatusFound)
+	me := decode[meResponse](t, c.do("GET", "/api/v1/auth/me", nil, ""))
+	c.csrf = me.CSRF
+	rec := c.do("POST", "/api/v1/tokens", map[string]any{"name": "ci", "role": "operator"}, "")
+	expect(t, rec, http.StatusCreated)
+	tc := h.client()
+	tc.bearer = decode[struct {
+		Token string `json:"token"`
+	}](t, rec).Token
+	expect(t, tc.do("GET", "/api/v1/auth/me", nil, ""), http.StatusOK)
+
+	// The user leaves every mapped group: the next sign-in is denied and
+	// the existing session and token stop working.
+	f.groups = []string{"someone-else"}
+	c2 := h.client()
+	code, state = f.authorize(startSSO(t, c2, "/"))
+	expect(t, c2.do("GET", "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil, ""), http.StatusForbidden)
+	expect(t, c.do("GET", "/api/v1/auth/me", nil, ""), http.StatusUnauthorized)
+	expect(t, tc.do("GET", "/api/v1/auth/me", nil, ""), http.StatusUnauthorized)
 }

@@ -646,6 +646,45 @@ func TestAPITokens(t *testing.T) {
 	expect(t, tc.do("GET", "/api/v1/auth/me", nil, ""), 401)
 }
 
+func TestAPITokenExpiry(t *testing.T) {
+	h := newHarness(t, "file")
+	h.user("example-op", auth.RoleOperator)
+	c := h.client()
+	c.login("example-op")
+	create := func(body map[string]any) (string, store.APIToken) {
+		t.Helper()
+		rec := c.do("POST", "/api/v1/tokens", body, "")
+		expect(t, rec, 201)
+		resp := decode[struct {
+			Token string         `json:"token"`
+			Info  store.APIToken `json:"info"`
+		}](t, rec)
+		return resp.Token, resp.Info
+	}
+	// Tokens expire after defaultTokenDays unless told otherwise.
+	def, info := create(map[string]any{"name": "default"})
+	if d := time.Until(info.Expires); d < (defaultTokenDays-1)*24*time.Hour || d > defaultTokenDays*24*time.Hour {
+		t.Fatalf("default expiry %v", info.Expires)
+	}
+	never, info := create(map[string]any{"name": "never", "expiresInDays": 0})
+	if !info.Expires.IsZero() {
+		t.Fatalf("expiresInDays 0 should never expire, got %v", info.Expires)
+	}
+	expect(t, c.do("POST", "/api/v1/tokens", map[string]any{"name": "bad", "expiresInDays": -1}, ""), 400)
+
+	later := time.Now().UTC().Add((defaultTokenDays + 1) * 24 * time.Hour)
+	h.s.now = func() time.Time { return later }
+	tc := h.client()
+	tc.bearer = def
+	rec := tc.do("GET", "/api/v1/auth/me", nil, "")
+	expect(t, rec, 401)
+	if !strings.Contains(rec.Body.String(), "token_expired") {
+		t.Fatalf("expired token: %s", rec.Body)
+	}
+	tc.bearer = never
+	expect(t, tc.do("GET", "/api/v1/auth/me", nil, ""), 200)
+}
+
 func TestUserManagement(t *testing.T) {
 	h := newHarness(t, "file")
 	admin := h.client()

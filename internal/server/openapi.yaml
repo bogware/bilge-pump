@@ -577,7 +577,7 @@ paths:
               properties:
                 name: {type: string}
                 role: {$ref: "#/components/schemas/Role"}
-                expiresInDays: {type: integer, minimum: 0, maximum: 3650}
+                expiresInDays: {type: integer, minimum: 0, maximum: 3650, default: 90, description: "Lifetime in days; 0 means the token never expires."}
       responses:
         "201":
           description: Token

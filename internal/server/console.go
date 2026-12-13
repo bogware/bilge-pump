@@ -1409,8 +1409,15 @@ func (s *Server) webTokens(w http.ResponseWriter, r *http.Request, p *principal)
 }
 
 func (s *Server) webTokenCreate(w http.ResponseWriter, r *http.Request, p *principal) error {
-	days, _ := strconv.Atoi(r.PostFormValue("expiresInDays"))
-	plain, t, err := s.createToken(r, p, tokenCreate{Name: r.PostFormValue("name"), Role: r.PostFormValue("role"), ExpiresInDays: days})
+	req := tokenCreate{Name: r.PostFormValue("name"), Role: r.PostFormValue("role")}
+	if v := strings.TrimSpace(r.PostFormValue("expiresInDays")); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil {
+			days = -1 // rejected by createToken
+		}
+		req.ExpiresInDays = &days
+	}
+	plain, t, err := s.createToken(r, p, req)
 	if err != nil {
 		s.flash(w, r, "error", err.Error())
 		http.Redirect(w, r, "/tokens", http.StatusSeeOther)
