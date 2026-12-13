@@ -189,6 +189,9 @@ func TestMissingBinary(t *testing.T) {
 	if _, err := New(context.Background(), "x", "", config.RcloneStorage{Remote: "no-colon"}); err == nil {
 		t.Fatal("expected remote validation error")
 	}
+	if _, err := New(context.Background(), "x", "", config.RcloneStorage{Remote: "--config=/tmp/x:bucket"}); err == nil || !strings.Contains(err.Error(), "must not start") {
+		t.Fatalf("a remote that looks like a flag must be refused, got %v", err)
+	}
 }
 
 func TestJoinRemote(t *testing.T) {

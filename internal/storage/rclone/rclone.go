@@ -54,6 +54,10 @@ func New(ctx context.Context, name, prefix string, cfg config.RcloneStorage) (st
 	if cfg.Remote == "" {
 		return nil, errors.New("rclone storage: remote is required")
 	}
+	if strings.HasPrefix(strings.TrimSpace(cfg.Remote), "-") {
+		// rclone would read it as a flag.
+		return nil, fmt.Errorf("rclone storage: remote %q must not start with \"-\"", cfg.Remote)
+	}
 	if !strings.Contains(cfg.Remote, ":") {
 		return nil, fmt.Errorf("rclone storage: remote %q must be an rclone path such as \"myremote:bucket/path\"", cfg.Remote)
 	}
