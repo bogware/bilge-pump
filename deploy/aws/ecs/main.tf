@@ -35,8 +35,8 @@ locals {
 
   environment = merge({
     BILGE_PUMP_CACHE_DIR   = "/data"
-    TMPDIR            = "/tmp"
-    AWS_REGION        = data.aws_region.current.region
+    TMPDIR                 = "/tmp"
+    AWS_REGION             = data.aws_region.current.region
     BILGE_PUMP_CONFIG_YAML = local.config_yaml
   }, var.environment)
 

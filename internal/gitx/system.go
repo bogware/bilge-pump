@@ -659,7 +659,9 @@ func (s *System) ObjectFormat(ctx context.Context, dir string) (string, error) {
 
 // Fsck implements Engine.
 func (s *System) Fsck(ctx context.Context, dir string) (FsckResult, error) {
-	var out bytes.Buffer
+	// git writes stdout and stderr from separate goroutines; both go to
+	// one buffer, so serialize the writes.
+	var out lockedBuffer
 	err := s.run(ctx, gitCmd{dir: dir, args: []string{"fsck", "--full", "--no-progress", "--no-dangling"}, stdout: &out, progress: &out})
 	res := FsckResult{Output: redact.String(out.String())}
 	for _, line := range strings.Split(res.Output, "\n") {
@@ -1107,4 +1109,22 @@ func compactStderr(s string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// lockedBuffer is a bytes.Buffer that is safe for concurrent writes.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
