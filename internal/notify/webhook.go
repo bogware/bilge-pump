@@ -47,7 +47,7 @@ type webhook struct {
 }
 
 func (w *webhook) Send(ctx context.Context, ev Event) error {
-	body, err := json.Marshal(WebhookPayload{Version: WebhookPayloadVersion, Source: "bilge-pump", Tool: version.Version, Event: ev})
+	body, err := json.Marshal(WebhookPayload{Version: WebhookPayloadVersion, Source: "bilge-pump", Tool: version.Current(), Event: ev})
 	if err != nil {
 		return &SendError{Notifier: w.name, Err: err}
 	}

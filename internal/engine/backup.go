@@ -473,7 +473,7 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 	ur.Warnings = m.Warnings
 	ur.Skipped = m.Skipped
 
-	snapTags := map[string]string{model.TagRun: run.RunID, model.TagPolicy: pol.Name, model.TagSource: d.source, model.TagTrigger: run.Trigger, model.TagHost: e.hostname, model.TagToolVersion: version.Version}
+	snapTags := map[string]string{model.TagRun: run.RunID, model.TagPolicy: pol.Name, model.TagSource: d.source, model.TagTrigger: run.Trigger, model.TagHost: e.hostname, model.TagToolVersion: version.Current()}
 	for k, v := range pol.Tags {
 		snapTags["user."+k] = v
 	}
@@ -540,7 +540,7 @@ func (e *Engine) checkWritten(ctx context.Context, d *destination, info model.Sn
 func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, d discovered, kinds model.ArtifactSet, ws string) (*model.UnitManifest, error) {
 	u := d.unit
 	caps := d.prov.Capabilities()
-	m := &model.UnitManifest{FormatVersion: model.ManifestFormatVersion, Unit: u, CapturedAt: nowUTC(), ToolVersion: version.Version, RunID: runID}
+	m := &model.UnitManifest{FormatVersion: model.ManifestFormatVersion, Unit: u, CapturedAt: nowUTC(), ToolVersion: version.Current(), RunID: runID}
 	phase := func(p string) {
 		e.emit(Event{Type: EvUnitPhase, RunID: runID, UnitKey: u.Key(), Message: p, Fields: map[string]any{"phase": p}})
 	}

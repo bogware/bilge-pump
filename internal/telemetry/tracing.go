@@ -72,7 +72,7 @@ func setupTracing(ctx context.Context, cfg config.Tracing, opts Options) (trace.
 		resource.WithHost(),
 		resource.WithAttributes(
 			attribute.String("service.name", opts.Service),
-			attribute.String("service.version", version.Version),
+			attribute.String("service.version", version.Current()),
 		),
 	)
 	if err != nil {
