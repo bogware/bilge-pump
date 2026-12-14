@@ -5,3 +5,9 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 This product includes third-party software components; their licenses are
 listed in the software bill of materials (SBOM) published with each release.
+Every component is available under a permissive license (Apache-2.0, MIT,
+BSD, ISC, CC0 or public domain) or the Mozilla Public License 2.0. The
+MPL-2.0 components (github.com/hashicorp/* libraries,
+github.com/cyphar/filepath-securejoin and github.com/mxk/go-vss) are used
+unmodified; their source code is available from their upstream
+repositories at the versions recorded in go.mod.

@@ -1,8 +1,8 @@
 # Public release checklist
 
-Work through this list before flipping `bogware/bilge-pump` to public and
-cutting the first release. Items are ordered: finish the history and hygiene
-checks **before** the repository becomes visible. Checked items are done.
+Work through this list to take `bogware/bilge-pump` public and cut a
+release. Items are ordered: the hygiene checks come **before** the
+repository becomes visible. Checked items are done.
 
 ## 1. History and content hygiene
 
@@ -14,43 +14,65 @@ checks **before** the repository becomes visible. Checked items are done.
       account IDs and personal data, including `examples/`, `docs/` and
       `testdata/`. The only GUIDs left are public Azure DevOps constants and
       placeholders.
-- [ ] Run a dependency license report (for example
-      `go run github.com/google/go-licenses/v2@latest report ./cmd/bilge`)
-      and confirm that every license is Apache-2.0 compatible. `NOTICE`
-      points to the SBOM published with each release.
-      `dependency-review.yml` enforces the license allow-list on pull
+- [x] Dependency licenses. All 217 modules linked into `bilge` are
+      Apache-2.0, MIT, BSD, ISC, CC0, public domain or MPL-2.0 (used
+      unmodified; see `NOTICE`). To recheck, list them with
+      `go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}}{{end}}' ./cmd/bilge | sort -u`
+      and read each module's license files, or use a tool such as
+      `go-licenses`. `dependency-review.yml` enforces the allow-list on pull
       requests.
 - [x] Code of Conduct contact: reports go through private vulnerability
       reporting (see `SUPPORT.md`) until a role mailbox exists.
-- [x] Pin container base images by digest (`deploy/docker/Dockerfile`,
-      `deploy/docker/Dockerfile.goreleaser`).
-- [x] Pin every emulator and dev-stack image by digest
-      (`deploy/docker/compose*.yaml`). MinIO uses `pgsty/minio` and
-      `pgsty/mc`, community rebuilds, because upstream MinIO images can no
-      longer be pulled. They are used only for local tests and the dev
-      stack.
+- [x] Pin container base images and every emulator and dev-stack image by
+      digest. MinIO uses `pgsty/minio` and `pgsty/mc`, community rebuilds,
+      because upstream MinIO images can no longer be pulled; they are only
+      used for local tests and the dev stack.
 - [x] Run the provider suites against real GitHub and Azure DevOps test
       organizations, including a restore drill.
 - [x] Run AWS S3 (with Object Lock) and Azure Blob against real accounts.
-- [ ] Run the Azure version-level immutability and Google Cloud Storage
-      retention paths against real accounts. The emulators cannot test them.
-      This is optional for v0.1.0, and the storage guide says these paths
-      are emulator-tested.
+- [ ] Optional: run the Azure version-level immutability and Google Cloud
+      Storage retention paths against real accounts. The emulators cannot
+      test them, and the storage guide says so.
 - [x] Independent pre-release code review. Its findings are fixed: write
       guard, git hardening, server, storage and crypto.
 
-## 2. Organization settings
+## 2. Release rehearsal (private)
 
-- [x] CODEOWNERS uses individual owners (`@draxios`). A team can replace
-      them later.
-- [ ] Review the organization's **default repository permission**. It is
-      currently *Write*; set it to *Read* (or *None*).
+- [x] `v0.1.0-rc.1` built by `release.yml` from the private repository: six
+      platform archives, SBOMs, a cosign-signed `checksums.txt`, SLSA
+      provenance, a signed multi-arch image (`ghcr.io/bogware/bilge`) and a
+      signed Helm chart (`ghcr.io/bogware/charts/bilge`).
+- [x] Verified like a user would: checksums, `cosign verify-blob`, a
+      tampered file is rejected, `cosign verify` of the image and chart, the
+      binaries and the image run and report the right version.
+- [x] Release notes are the version's section of `CHANGELOG.md`.
+- GitHub artifact attestations need a public repository on the Free plan,
+  so the rehearsal skips them; `v0.1.0` gets them.
+
+## 3. README and presentation
+
+- [x] README with logo, animated terminal demo, console screenshots,
+      install commands and verification steps. Regenerate the media with
+      `docs/assets/demo/record.sh`, `tools/termcast`, `console.sh` and
+      `screenshots.mjs`.
+- [x] Repository description, website and topics.
+- [ ] Upload `docs/assets/social-preview.png` as the social preview
+      (*Settings → General → Social preview*).
+
+## 4. Organization settings (maintainer)
+
+- [x] CODEOWNERS uses individual owners (`@draxios`).
 - [x] Two-factor authentication is required.
+- [ ] Set the organization's **default repository permission** to *Read*
+      (or *None*). It is currently *Write*.
 - [ ] Optional: restrict who can create public repositories.
 
-## 3. Repository settings (after going public)
+## 5. Go public (maintainer)
 
 - [ ] Flip visibility to **public**.
+
+## 6. Repository settings (after going public)
+
 - [ ] Enable **private vulnerability reporting** (SECURITY.md links to it).
 - [ ] Enable **secret scanning** and **push protection**.
 - [x] **Dependabot alerts** are on. Dependabot *version updates* and
@@ -60,22 +82,22 @@ checks **before** the repository becomes visible. Checked items are done.
       config link to them).
 - [x] Merge settings: squash only, and auto-delete head branches.
 - [x] Require sign-off on web commits (DCO).
-- [ ] Install a DCO check app, or add a DCO workflow.
+- [ ] Optional: install a DCO check app, or add a DCO workflow.
+- [ ] Make the GHCR packages `bilge` and `charts/bilge` **public** (package
+      settings), and link them to the repository.
 
-## 4. Branch protection (ruleset on `main`)
+## 7. Branch and tag rules
 
-- [ ] Require pull requests, with 1 approval (2 for format, crypto and
-      release changes, enforced through CODEOWNERS).
-- [ ] Dismiss stale approvals, and require review from code owners.
-- [ ] Required status checks: `Lint`, `Test (ubuntu-latest)`,
+- [ ] Ruleset on `main`: block force pushes and deletion, require linear
+      history and the status checks `Lint`, `Test (ubuntu-latest)`,
       `Test (windows-latest)`, `Test (macos-latest)`,
       `Vulnerabilities and secrets`, `Cross-compile`, `Deployment assets`,
-      `Analyze (go)`.
-- [ ] Block force pushes and deletion. Require linear history.
-- [ ] Optional: require signed commits.
-- [ ] Tag ruleset: only maintainers can create `v*` tags.
+      `Analyze (go)`. Require pull requests with code owner review once
+      there is a second maintainer (a sole maintainer can't approve their
+      own pull requests).
+- [ ] Tag ruleset: only maintainers can create, update or delete `v*` tags.
 
-## 5. CI/CD
+## 8. CI/CD
 
 - [ ] Merge the `release/enable-ci` branch. It turns on the workflow
       triggers (push, pull request, schedule, tag) that are manual-only
@@ -84,33 +106,26 @@ checks **before** the repository becomes visible. Checked items are done.
       SHA.
 - [x] Actions settings: the default workflow token is read-only, and
       workflows can't approve pull requests.
-- [ ] Optional: allow only selected actions (GitHub, verified creators, and
-      the SHA-pinned actions the workflows use).
-- [ ] Create the **`release`** environment, with required reviewers and
-      tag-only deployment branches.
-- [ ] After the first release, confirm the GHCR packages `bilge` and
-      `charts/bilge` are public and linked to the repository.
+- [ ] Create the **`release`** environment, with the maintainer as required
+      reviewer and `v*` tags as the only deployment refs.
 - [ ] Optional: create `bogware/homebrew-tap` and `bogware/scoop-bucket`,
       then remove `skip_upload` in `.goreleaser.yaml`.
 
-## 6. Docs
+## 9. Docs
 
 - [x] The docs site builds with `mkdocs build --strict`.
-- [ ] Turn on GitHub Pages with *Source: GitHub Actions*. The `docs.yml`
-      workflow publishes the site on pushes to `main` once it is enabled.
-- [x] The README has badges for CI, release, Scorecard, Go Report Card and
-      the license. They show real values once the repository is public and
-      the workflows have run.
+- [ ] Turn on GitHub Pages with *Source: GitHub Actions*, then run the Docs
+      workflow.
 
-## 7. First release
+## 10. First release
 
 - [ ] In `CHANGELOG.md`, replace `## [0.1.0] - Unreleased` with the release
       date.
-- [ ] Tag `v0.1.0` with a signed tag (`git tag -s v0.1.0 -m "bilge v0.1.0"`)
-      and push it. `release.yml` builds, signs and publishes a **draft**
-      release, plus the container image and Helm chart.
-- [ ] Review the draft release notes. Paste the 0.1.0 section of
-      `CHANGELOG.md` at the top, then publish.
-- [ ] Verify the published artifacts with the cosign commands in the
-      release notes, and pull and run the image.
+- [ ] Tag `v0.1.0` (`git tag -s v0.1.0 -m "bilge v0.1.0"`) and push it.
+      `release.yml` builds, signs and attests the release, and publishes it
+      as a **draft** with the container image and Helm chart.
+- [ ] Verify the artifacts with the cosign and `gh attestation verify`
+      commands in the release notes, pull and run the image, then publish
+      the draft.
+- [ ] Delete the `v0.1.0-rc.1` draft release and tag.
 - [ ] Run the OpenSSF Scorecard workflow and address its findings.
