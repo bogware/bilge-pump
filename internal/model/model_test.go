@@ -82,3 +82,17 @@ func TestArtifactSetSorted(t *testing.T) {
 		t.Fatalf("sorted = %v", got)
 	}
 }
+
+func TestDisplayKey(t *testing.T) {
+	for key, want := range map[string]string{
+		"github/github.com/example-org/repo/widgets":          "example-org/widgets",
+		"azuredevops/dev.azure.com/contoso/Payments/repo/api": "contoso/Payments/api",
+		"github/github.com/example-org/org":                   "example-org (org)",
+		"plaingit/local/acme/repo/infra":                      "acme/infra",
+		"something-else":                                      "something-else",
+	} {
+		if got := DisplayKey(key); got != want {
+			t.Errorf("DisplayKey(%q) = %q, want %q", key, got, want)
+		}
+	}
+}

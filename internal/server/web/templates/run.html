@@ -125,13 +125,13 @@
 
 {{define "checks"}}
 <div class="table-wrap"><table>
-  <thead><tr><th>Unit</th><th>Destination</th><th>Snapshot</th><th>Age</th><th>Materialized</th><th>fsck</th><th>Refs</th><th>Metadata</th><th>Provider</th><th>Error</th></tr></thead>
+  <thead><tr><th>Unit</th><th>Destination</th><th>Snapshot</th><th>Age</th><th>Restored</th><th>fsck</th><th>Refs</th><th>Metadata</th><th>Provider</th><th>Error</th></tr></thead>
   <tbody>
   {{range .}}
   <tr>
-    <td class="mono">{{.UnitKey}}</td><td>{{.Destination}}</td><td class="mono">{{short .SnapshotID}}</td><td>{{printf "%.1f" .AgeHours}}h</td>
-    <td><span class="badge {{status .Materialized}}">{{.Materialized}}</span></td><td><span class="badge {{status .FsckOK}}">{{.FsckOK}}</span></td>
-    <td><span class="badge {{status .RefsMatch}}">{{.RefsMatch}}</span></td><td><span class="badge {{status .MetadataOK}}">{{.MetadataOK}}</span></td>
+    <td class="mono" title="{{.UnitKey}}">{{unitname .UnitKey}}</td><td>{{.Destination}}</td><td class="mono" title="{{.SnapshotID}}">{{short .SnapshotID}}</td><td>{{printf "%.1f" .AgeHours}}h</td>
+    <td><span class="badge {{status .Materialized}}">{{yesno .Materialized}}</span></td><td><span class="badge {{status .FsckOK}}">{{yesno .FsckOK}}</span></td>
+    <td><span class="badge {{status .RefsMatch}}">{{yesno .RefsMatch}}</span></td><td><span class="badge {{status .MetadataOK}}">{{yesno .MetadataOK}}</span></td>
     <td>{{deref .ProviderRestored}}</td><td class="mono">{{.Error}}</td>
   </tr>
   {{end}}

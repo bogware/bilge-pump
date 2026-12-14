@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,13 +63,15 @@ var templateFuncs = template.FuncMap{
 		}
 		return "in " + humanDuration(time.Until(t))
 	},
-	"bytes": humanBytes,
-	"secs":  func(f float64) string { return humanDuration(time.Duration(f * float64(time.Second))) },
-	"short": func(s string) string {
-		if len(s) > 12 {
-			return s[:12]
+	"bytes":    humanBytes,
+	"secs":     func(f float64) string { return humanDuration(time.Duration(f * float64(time.Second))) },
+	"short":    shortID,
+	"unitname": model.DisplayKey,
+	"yesno": func(b bool) string {
+		if b {
+			return "yes"
 		}
-		return s
+		return "no"
 	},
 	"json": func(v any) string {
 		b, err := json.MarshalIndent(v, "", "  ")
@@ -1498,4 +1501,21 @@ func isSecretReference(v string) bool {
 	}
 	scheme, rest, ok := strings.Cut(v, ":")
 	return ok && rest != "" && scheme != "" && config.ValidateSecretRef(config.SecretRef(v)) == nil
+}
+
+// runIDPattern matches IDs that start with a UTC timestamp, such as run and
+// archive snapshot IDs (20261214T191742Z-a616a5cc).
+var runIDPattern = regexp.MustCompile(`^\d{8}T\d{6}Z-([0-9a-f]+)$`)
+
+// shortID abbreviates an ID for tables. Timestamp-prefixed IDs keep their
+// random suffix (the prefix is the same for every run of a day); others,
+// such as content hashes, keep their first 12 characters.
+func shortID(s string) string {
+	if m := runIDPattern.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
 }

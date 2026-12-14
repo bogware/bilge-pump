@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/engine"
+	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -75,18 +76,7 @@ func fieldInt(f map[string]any, keys ...string) int {
 
 // displayKey turns a unit key (provider/host/owner.../type[/name]) into
 // "owner/name" for compact output.
-func displayKey(key string) string {
-	segs := strings.Split(key, "/")
-	n := len(segs)
-	switch {
-	case n >= 5 && (segs[n-2] == "repo" || segs[n-2] == "gist"):
-		return strings.Join(segs[2:n-2], "/") + "/" + segs[n-1]
-	case n >= 4 && segs[n-1] == "org":
-		return strings.Join(segs[2:n-1], "/") + " (org)"
-	default:
-		return key
-	}
-}
+func displayKey(key string) string { return model.DisplayKey(key) }
 
 // Emit implements engine.EventSink.
 func (s *progressSink) Emit(e engine.Event) {

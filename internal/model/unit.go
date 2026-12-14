@@ -106,6 +106,22 @@ func (u Unit) DisplayName() string {
 	return u.Owner + "/" + u.Name
 }
 
+// DisplayKey turns a unit key (provider/host/owner.../type[/name]) into a
+// compact name: "owner/name" for repositories and gists, "owner (org)" for
+// organization-level units. Other keys are returned unchanged.
+func DisplayKey(key string) string {
+	segs := strings.Split(key, "/")
+	n := len(segs)
+	switch {
+	case n >= 5 && (segs[n-2] == "repo" || segs[n-2] == "gist"):
+		return strings.Join(segs[2:n-2], "/") + "/" + segs[n-1]
+	case n >= 4 && segs[n-1] == "org":
+		return strings.Join(segs[2:n-1], "/") + " (org)"
+	default:
+		return key
+	}
+}
+
 // HostFromURL extracts the host from a URL, tolerating scp-like git URLs.
 func HostFromURL(raw string) string {
 	if u, err := url.Parse(raw); err == nil && u.Host != "" {

@@ -39,6 +39,6 @@
 
 {{define "jobtable"}}
 {{if .}}<table><thead><tr><th>Job</th><th>Policy</th><th>Status</th><th>When</th></tr></thead><tbody>
-{{range .}}<tr><td><a class="mono" href="/runs/{{.ID}}">{{short .ID}}</a></td><td>{{or .Policy "—"}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
+{{range .}}<tr><td><a class="mono" href="/runs/{{.ID}}" title="{{.ID}}">{{short .ID}}</a></td><td>{{or .Policy "—"}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
 </tbody></table>{{else}}<p class="empty">None yet.</p>{{end}}
 {{end}}

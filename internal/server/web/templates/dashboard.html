@@ -52,7 +52,7 @@
     <h2>Recent jobs</h2>
     {{if .D.Recent}}
     <table><thead><tr><th>Job</th><th>Type</th><th>Policy</th><th>Status</th><th>Created</th></tr></thead><tbody>
-    {{range .D.Recent}}<tr><td><a class="mono" href="/runs/{{.ID}}">{{short .ID}}</a></td><td>{{.Type}}</td><td>{{.Policy}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
+    {{range .D.Recent}}<tr><td><a class="mono" href="/runs/{{.ID}}" title="{{.ID}}">{{short .ID}}</a></td><td>{{.Type}}</td><td>{{.Policy}}</td><td><span class="badge {{status .Status}}">{{.Status}}</span></td><td>{{ago .Created}}</td></tr>{{end}}
     </tbody></table>
     {{else}}<p class="empty">No jobs yet.</p>{{end}}
   </div>
