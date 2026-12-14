@@ -128,14 +128,21 @@ repository becomes visible. Checked items are done.
 
 - [x] In `CHANGELOG.md`, replace `## [0.5.0] - Unreleased` with the release
       date.
-- [ ] Tag `v0.5.0` (`git tag -s v0.5.0 -m "bilge-pump v0.5.0"`) and push it.
-      Only someone who can push `v*` tags can release (the tag ruleset in
-      section 7), so no deployment environment is needed.
-      `release.yml` builds, signs and attests the release, and publishes it
-      as a **draft** with the container image and Helm chart.
-- [ ] Verify the artifacts with the cosign and `gh attestation verify`
+- [x] Tag `v0.5.0` and push it. Only repository admins can push `v*` tags
+      (the tag ruleset in section 7), so no deployment environment is
+      needed. `release.yml` builds, signs and attests the release, and
+      creates it as a **draft** with the container image and Helm chart.
+- [x] Verify the artifacts with the cosign and `gh attestation verify`
       commands in the release notes, pull and run the image, then publish
-      the draft.
-- [ ] Delete the `v0.5.0-rc.*` draft releases, their tags and their GHCR
+      the draft with an announcement:
+      `gh release edit vX.Y.Z --draft=false --latest --discussion-category Announcements`
+      (a discussion category set on a draft has no effect).
+- [x] Delete the `v0.5.0-rc.*` draft releases, their tags and their GHCR
       versions.
-- [ ] Run the OpenSSF Scorecard workflow and address its findings.
+- [x] OpenSSF Scorecard runs on every push to `main`. Docs dependencies are
+      now hash-pinned. The SLSA generator must stay referenced by tag.
+      Code-Review, Maintained, Contributors and CII-Best-Practices improve
+      with time, a second maintainer and an OpenSSF Best Practices badge.
+- [ ] Next release: attest the container image with
+      `actions/attest-build-provenance` (`push-to-registry: true`); today
+      only the release files carry GitHub attestations.

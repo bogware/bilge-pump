@@ -198,8 +198,6 @@ release:
     name: bilge-pump
   draft: true
   prerelease: auto
-  # Publishing a release opens a thread in Discussions → Announcements.
-  discussion_category_name: Announcements
   mode: replace
   header: |
     ## bilge-pump {{ .Tag }}

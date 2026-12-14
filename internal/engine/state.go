@@ -162,7 +162,7 @@ func (e *Engine) destination(ctx context.Context, name string) (*destination, er
 		Secrets:          e.secrets.Func(),
 		CommitReferences: e.commitRefScanner,
 		Hostname:         e.hostname,
-		ToolVersion:      version.Version,
+		ToolVersion:      version.Current(),
 	})
 	if err != nil {
 		if d.storage != nil {
