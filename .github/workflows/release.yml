@@ -55,13 +55,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The release notes are the version's section of CHANGELOG.md
+      # (v1.2.0-rc.1 uses the 1.2.0 section); without one, GoReleaser
+      # falls back to the grouped commit log.
+      - name: Extract release notes from the changelog
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          version="${version%%-*}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md |
+            sed -E "s#\]\(([^)#:]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/\1)#g" \
+            > "$RUNNER_TEMP/notes.md"
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "GORELEASER_NOTES=--release-notes=$RUNNER_TEMP/notes.md" >> "$GITHUB_ENV"
+          fi
       - name: Run GoReleaser
         id: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean ${{ env.GORELEASER_NOTES }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Compute artifact hashes for SLSA provenance
@@ -72,7 +93,10 @@ jobs:
           set -euo pipefail
           checksum_file=$(echo "$ARTIFACTS" | jq -r '.[] | select(.type == "Checksum") | .path')
           echo "hashes=$(base64 -w0 < "$checksum_file")" >> "$GITHUB_OUTPUT"
+      # GitHub artifact attestations need a public repository on the Free
+      # and Team plans; private dry runs skip them.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ !github.event.repository.private }}
         with:
           subject-checksums: ./dist/checksums.txt
       # The chart is versioned with the release and published as an OCI
@@ -103,5 +127,30 @@ jobs:
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
       base64-subjects: ${{ needs.goreleaser.outputs.hashes }}
-      upload-assets: true
-      upload-tag-name: ${{ inputs.tag || github.ref_name }}
+      # The generator's uploader can't find a draft release by tag (it would
+      # publish a second, empty release), so the next job attaches it.
+      upload-assets: false
+      # Acknowledges that dry runs from the private repository write their
+      # entry to the public Sigstore transparency log, as cosign does.
+      private-repository: true
+
+  attach-provenance:
+    name: Attach provenance
+    needs: [provenance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # upload to the draft release
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.provenance.outputs.provenance-name }}
+          path: provenance
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release upload "$TAG" provenance/* --clobber --repo "$GITHUB_REPOSITORY"
