@@ -61,6 +61,13 @@ func (e *Engine) restore(ctx context.Context, req RestoreRequest) (res *RestoreR
 			return res, err
 		}
 	}
+	// Refuse a git target that is (inside) a backup source before
+	// downloading anything; the push itself is checked again later.
+	if req.Target.Type == TargetGit && req.Target.URL != "" && !g.OwnsURL(req.Target.URL) {
+		if err := g.CheckCreate(guard.Resource{Provider: "git", Kind: guard.KindRemote, URLs: []string{req.Target.URL}}); err != nil {
+			return res, err
+		}
+	}
 	e.emit(Event{Type: EvRestoreStart, RunID: runID, UnitKey: snap.UnitKey, Destination: req.Destination,
 		Message: fmt.Sprintf("restoring snapshot %s of %s (%s) to %s", snap.ID, snap.UnitKey, snap.Time.Format(time.RFC3339), describeTarget(req.Target))})
 

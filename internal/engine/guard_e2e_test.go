@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/bogware/bilge-pump/internal/config"
@@ -105,7 +106,12 @@ func TestWriteGuard(t *testing.T) {
 	// A git-remote replica whose template resolves to the source itself.
 	replicaTmpl := fileURL(filepath.Join(root, "remotes")) + "/{name}.git"
 	cfg := guardConfig(t, root, filepath.Join(root, "cache"), srcURL, replicaTmpl)
-	e, err := engine.New(ctx, engine.Options{Config: cfg})
+	var materialized atomic.Int32
+	e, err := engine.New(ctx, engine.Options{Config: cfg, Events: engine.EventSinkFunc(func(ev engine.Event) {
+		if ev.Type == engine.EvRestorePhase && ev.Message == "materializing snapshot" {
+			materialized.Add(1)
+		}
+	})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +155,9 @@ func TestWriteGuard(t *testing.T) {
 	// 1. Restore onto the source itself, even with --force: refused.
 	rr, err := restoreTo(e, srcURL, true)
 	restoreRefused(t, rr, err, "restore onto source")
+	if n := materialized.Load(); n != 0 {
+		t.Fatalf("restore onto the source downloaded the snapshot (%d times) before being refused", n)
+	}
 
 	// 2. Restore into a populated repository bilge did not create: refused.
 	otherBare, _ := newSourceRepo(t, root, "unrelated")
