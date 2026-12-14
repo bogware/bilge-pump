@@ -1,0 +1,6 @@
+# Direct docs dependencies. docs-requirements.txt is generated from this
+# file with hashes; after editing it, run:
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-header \
+#     --output-file .github/docs-requirements.txt .github/docs-requirements.in
+mkdocs==1.6.1
+mkdocs-material==9.8.2
