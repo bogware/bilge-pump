@@ -1,12 +1,15 @@
 # bilge-pump
 
-**Backup and disaster recovery for your version control systems.**
+**Backup and disaster recovery for GitHub, Azure DevOps and any git server.**
 
-`bilge` takes complete, encrypted, verifiable backups of GitHub and Azure
-DevOps (with GitLab, Bitbucket and plain git servers on the roadmap or
-already supported). It can restore them to the same platform, to a different
-one, or to plain git, and it proves that restores work by running scheduled
-drills.
+`bilge` takes complete, encrypted, verifiable backups of your repositories
+and everything around them: issues, pull requests, work items, wikis,
+pipelines and settings. It restores them to a new organization or project on
+the same platform, to a different platform, or to plain git, and it proves
+that restores work by running scheduled drills. It never writes to anything
+it backs up. GitLab and Bitbucket are on the roadmap.
+
+![bilge running a nightly backup, verifying it, running a restore drill, restoring a repository, and refusing to restore over the source it backed up](assets/demo.svg)
 
 <div class="grid cards" markdown>
 
