@@ -48,7 +48,7 @@ repository becomes visible. Checked items are done.
 - [x] Release notes are the version's section of `CHANGELOG.md`.
 - GitHub artifact attestations need a public repository on the Free plan,
   so the rehearsal skips them; `v0.5.0` gets them.
-- [ ] Rename rehearsal: `v0.5.0-rc.1` from the private repository, checked
+- [x] Rename rehearsal: `v0.5.0-rc.1` from the private repository, checked
       the same way, now that the project, command, image, chart and archives
       are all named `bilge-pump`.
 
