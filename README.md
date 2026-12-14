@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.svg">
-    <img src="docs/assets/wordmark-light.svg" alt="bilge" width="280">
-  </picture>
+  <img src="docs/assets/wordmark.svg" alt="bilge" width="280">
 </p>
 
 <h3 align="center">Backup and disaster recovery for GitHub, Azure DevOps and any git server</h3>
