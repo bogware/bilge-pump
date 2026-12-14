@@ -81,6 +81,10 @@ jobs:
           args: release --clean ${{ env.GORELEASER_NOTES }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Deploy keys for bogware/homebrew-tap and bogware/scoop-bucket.
+          # When unset, the manifests are built but not published.
+          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          SCOOP_BUCKET_SSH_KEY: ${{ secrets.SCOOP_BUCKET_SSH_KEY }}
       - name: Compute artifact hashes for SLSA provenance
         id: hashes
         env:
