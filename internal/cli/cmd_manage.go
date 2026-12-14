@@ -119,7 +119,7 @@ func describeSource(s config.Source) (endpoint, auth, scope string) {
 		auth = g.Auth.Method
 		var parts []string
 		if len(g.Enterprises) > 0 {
-			parts = append(parts, fmt.Sprintf("%d enterprise(s)", len(g.Enterprises)))
+			parts = append(parts, plural(len(g.Enterprises), "enterprise", "enterprises"))
 		}
 		if len(g.Organizations) > 0 {
 			parts = append(parts, "orgs: "+strings.Join(g.Organizations, ","))
@@ -128,7 +128,7 @@ func describeSource(s config.Source) (endpoint, auth, scope string) {
 			parts = append(parts, "users: "+strings.Join(g.Users, ","))
 		}
 		if len(g.Repositories) > 0 {
-			parts = append(parts, fmt.Sprintf("%d repo(s)", len(g.Repositories)))
+			parts = append(parts, plural(len(g.Repositories), "repo", "repos"))
 		}
 		if g.AuthenticatedUser {
 			parts = append(parts, "authenticated user")
@@ -146,16 +146,16 @@ func describeSource(s config.Source) (endpoint, auth, scope string) {
 			parts = append(parts, "orgs: "+strings.Join(z.Organizations, ","))
 		}
 		if len(z.Projects) > 0 {
-			parts = append(parts, fmt.Sprintf("%d project(s)", len(z.Projects)))
+			parts = append(parts, plural(len(z.Projects), "project", "projects"))
 		}
 		if len(z.Repositories) > 0 {
-			parts = append(parts, fmt.Sprintf("%d repo(s)", len(z.Repositories)))
+			parts = append(parts, plural(len(z.Repositories), "repo", "repos"))
 		}
 		scope = strings.Join(parts, "; ")
 	case s.PlainGit != nil:
 		endpoint = "git remotes"
 		auth = "per repository"
-		scope = fmt.Sprintf("%d repo(s)", len(s.PlainGit.Repositories))
+		scope = plural(len(s.PlainGit.Repositories), "repo", "repos")
 	default:
 		endpoint, auth, scope = "-", "-", "not supported yet"
 	}

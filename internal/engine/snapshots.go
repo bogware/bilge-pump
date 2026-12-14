@@ -177,7 +177,7 @@ func (e *Engine) prune(ctx context.Context, req PruneRequest) ([]PruneResult, er
 			}
 		}
 		e.emit(Event{Type: EvPrune, Policy: pol.Name, Destination: name,
-			Message: fmt.Sprintf("retention on %s: kept %d, deleted %d, locked %d%s", name, len(pr.Kept), len(pr.Deleted), len(pr.Locked), dryRunSuffix(req.DryRun)),
+			Message: fmt.Sprintf("retention: kept %d, deleted %d, locked %d%s", len(pr.Kept), len(pr.Deleted), len(pr.Locked), dryRunSuffix(req.DryRun)),
 			Fields:  map[string]any{"kept": len(pr.Kept), "deleted": len(pr.Deleted), "locked": len(pr.Locked)}})
 		out = append(out, pr)
 	}

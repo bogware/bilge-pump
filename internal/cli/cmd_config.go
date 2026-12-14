@@ -54,8 +54,12 @@ func (a *app) configValidateCmd() *cobra.Command {
 			if a.p.json {
 				return a.p.JSON(summary)
 			}
-			a.p.Printf("%s %s: %d source(s), %d destination(s), %d polic(ies), %d notification(s)\n",
-				a.p.status("ok"), a.cfgFile, len(cfg.Sources), len(cfg.Destinations), len(cfg.Policies), len(cfg.Notifications))
+			a.p.Printf("%s %s: %s, %s, %s, %s\n",
+				a.p.status("ok"), a.cfgFile,
+				plural(len(cfg.Sources), "source", "sources"),
+				plural(len(cfg.Destinations), "destination", "destinations"),
+				plural(len(cfg.Policies), "policy", "policies"),
+				plural(len(cfg.Notifications), "notification", "notifications"))
 			for _, w := range warnings {
 				a.p.Printf("%s %s\n", a.p.style(styleWarn, "warning:"), w)
 			}

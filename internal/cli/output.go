@@ -240,3 +240,12 @@ func truncate(s string, n int) string {
 	}
 	return string(r[:n-3]) + "..."
 }
+
+// plural formats a count with the singular or plural noun: "1 policy",
+// "3 policies".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}

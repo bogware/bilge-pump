@@ -46,7 +46,7 @@ func (a *app) guardCmd() *cobra.Command {
 				t.add(string(e.Role), string(e.How), string(e.Kind), describeResource(e.Resource), e.ID, e.Time.Local().Format("2006-01-02 15:04"))
 			}
 			a.p.Table(t)
-			a.p.Printf("%d entr(ies)\n", len(entries))
+			a.p.Printf("%s\n", plural(len(entries), "entry", "entries"))
 			return nil
 		},
 	}

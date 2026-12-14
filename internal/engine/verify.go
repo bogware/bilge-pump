@@ -49,7 +49,7 @@ func (e *Engine) verify(ctx context.Context, req VerifyRequest) ([]VerifyResult,
 	if pct == 0 && pol != nil {
 		pct = pol.Verify.ReadDataPercent
 	}
-	e.emit(Event{Type: EvVerifyStart, RunID: runID, Message: fmt.Sprintf("verifying %d destination(s)", len(dests))})
+	e.emit(Event{Type: EvVerifyStart, RunID: runID, Message: verifyingMessage(len(dests))})
 	var out []VerifyResult
 	var failures []string
 	for _, name := range dests {
@@ -412,4 +412,11 @@ func (e *Engine) writeDrillReports(pol *config.Policy, res *DrillResult) ([]stri
 		return files, err
 	}
 	return files, nil
+}
+
+func verifyingMessage(n int) string {
+	if n == 1 {
+		return "verifying 1 destination"
+	}
+	return fmt.Sprintf("verifying %d destinations", n)
 }

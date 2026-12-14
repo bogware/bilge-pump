@@ -130,7 +130,7 @@ func (a *app) renderRun(res *engine.RunResult) error {
 				detail = u.SkipReason
 			}
 			if detail == "" && len(u.Warnings) > 0 {
-				detail = fmt.Sprintf("%d warning(s): %s", len(u.Warnings), u.Warnings[0])
+				detail = fmt.Sprintf("%s: %s", plural(len(u.Warnings), "warning", "warnings"), u.Warnings[0])
 			}
 			t.add(displayKey(u.UnitKey), string(u.Status), strconv.Itoa(len(u.Snapshots)), humanBytes(u.Bytes), humanSeconds(u.DurationSec), truncate(detail, 80))
 		}
@@ -204,7 +204,7 @@ func (a *app) discoverCmd() *cobra.Command {
 				t.add(u.DisplayName(), string(u.Type), u.Source, vis, strings.Join(flags, ","), size)
 			}
 			a.p.Table(t)
-			a.p.Printf("%d unit(s)\n", len(units))
+			a.p.Printf("%s\n", plural(len(units), "unit", "units"))
 			return nil
 		},
 	}

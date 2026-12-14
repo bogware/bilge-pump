@@ -91,7 +91,7 @@ func (a *app) snapshotsListCmd() *cobra.Command {
 					t.add(s.ID, s.Destination, displayKey(s.UnitKey), formatTime(s.Time), humanBytes(s.Size), yesNo(s.Encrypted), lockText(s, now), s.Tags[model.TagTrigger])
 				}
 				a.p.Table(t)
-				a.p.Printf("%d snapshot(s)\n", len(all))
+				a.p.Printf("%s\n", plural(len(all), "snapshot", "snapshots"))
 			}
 			for _, e := range errs {
 				fmt.Fprintln(a.io.Err, "Error: "+e.Error())
@@ -220,7 +220,7 @@ func (a *app) snapshotsForgetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := a.confirm(fmt.Sprintf("Permanently delete %d snapshot(s) from %s", len(args), d)); err != nil {
+			if err := a.confirm(fmt.Sprintf("Permanently delete %s from %s", plural(len(args), "snapshot", "snapshots"), d)); err != nil {
 				return err
 			}
 			eng, err := a.engine(ctx)
@@ -280,7 +280,7 @@ func (a *app) snapshotsHoldCmd(on bool) *cobra.Command {
 				return err
 			}
 			if !on {
-				if err := a.confirm(fmt.Sprintf("Release legal hold on %d snapshot(s) in %s", len(args), d)); err != nil {
+				if err := a.confirm(fmt.Sprintf("Release legal hold on %s in %s", plural(len(args), "snapshot", "snapshots"), d)); err != nil {
 					return err
 				}
 			}
