@@ -1,150 +1,206 @@
-<div align="center">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.svg">
+    <img src="docs/assets/wordmark-light.svg" alt="bilge" width="280">
+  </picture>
+</p>
 
-# bilge-pump
+<h3 align="center">Backup and disaster recovery for GitHub, Azure DevOps and any git server</h3>
 
-**Backup and disaster recovery for GitHub and Azure DevOps**
+<p align="center">
+  Complete, encrypted, verifiable backups of your repositories <em>and everything around them</em>,<br>
+  in storage you control, with restore drills that prove you can get them back.
+</p>
 
-Complete, encrypted, verifiable backups of your source code *and everything
-around it*, stored where you choose. Scheduled drills prove that you can
-restore them.
+<p align="center">
+  <a href="https://github.com/bogware/bilge-pump/releases"><img alt="Release" src="https://img.shields.io/github/v/release/bogware/bilge-pump?sort=semver&display_name=tag&color=1f6feb"></a>
+  <a href="https://github.com/bogware/bilge-pump/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bogware/bilge-pump/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/bogware/bilge-pump"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/bogware/bilge-pump/badge"></a>
+  <a href="https://slsa.dev"><img alt="SLSA 3" src="https://slsa.dev/images/gh-badge-level3.svg"></a>
+  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/bogware/bilge-pump?color=00add8"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+</p>
 
-[![CI](https://github.com/bogware/bilge-pump/actions/workflows/ci.yml/badge.svg)](https://github.com/bogware/bilge-pump/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/bogware/bilge-pump?sort=semver)](https://github.com/bogware/bilge-pump/releases)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/bogware/bilge-pump/badge)](https://scorecard.dev/viewer/?uri=github.com/bogware/bilge-pump)
-[![Go Report Card](https://goreportcard.com/badge/github.com/bogware/bilge-pump)](https://goreportcard.com/report/github.com/bogware/bilge-pump)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+<p align="center">
+  <a href="https://bogware.github.io/bilge-pump/"><b>Documentation</b></a> ·
+  <a href="docs/quickstart.md"><b>Quickstart</b></a> ·
+  <a href="docs/install.md"><b>Install</b></a> ·
+  <a href="docs/guides/restore.md"><b>Restore runbook</b></a> ·
+  <a href="https://github.com/bogware/bilge-pump/releases"><b>Releases</b></a>
+</p>
 
-[Documentation](https://bogware.github.io/bilge-pump/) ·
-[Quickstart](docs/quickstart.md) ·
-[Restore runbook](docs/guides/restore.md) ·
-[Releases](https://github.com/bogware/bilge-pump/releases)
-
-</div>
-
----
-
-Your repositories are more than git history. A platform outage, a deleted
-organization, a compromised account or a bad migration takes the issues,
-pull request reviews, wikis, pipelines, permissions and settings with it.
-That is the institutional knowledge a `git clone` doesn't capture.
-
-`bilge` backs all of it up into storage you control, encrypted before it
-leaves the machine. Restores are tested on a schedule, so when you need one
-you are following a procedure you have already run. It ships as one static
-binary for laptops and cron jobs, and as a container with a web console and
-REST API for teams.
+<p align="center">
+  <img src="docs/assets/demo.svg" alt="bilge running a nightly backup, verifying it, running a restore drill, restoring a repository, and refusing to restore over the source it backed up" width="100%">
+</p>
 
 ## Why bilge
 
-- **Complete.** All refs, LFS objects and wikis, plus the collaboration and
-  configuration data around them: issues, pull requests and reviews,
-  discussions, projects, releases, work items with history, pipelines,
-  branch protection, teams and permissions.
-- **Safe by design.** bilge **never writes to anything it backs up**. Its
-  write guard refuses, before the request leaves the process, any change to
-  a source organization, project or repository, and any change to a
-  resource bilge didn't create. No flag overrides it. See
-  [Safety](docs/guides/safety.md).
-- **Encrypted and immutable.** Client-side [age](https://age-encryption.org)
-  encryption, with keys wrapped by a passphrase, offline escrow keys, AWS
-  KMS, Azure Key Vault, Google Cloud KMS or Vault Transit. Optional WORM
-  storage: S3 Object Lock, Azure immutability policies, GCS retention,
-  and legal holds.
-- **Proven, not assumed.** Every run checks repositories with `git fsck`
-  and stored data with checksums. Scheduled **restore drills** restore a
-  sample of repositories, verify them, and publish JUnit, JSON and Markdown
-  reports.
-- **No lock-in.** Restore to a directory, to any git server, or to a
-  provider: the same organization, a new one, or **across platforms**
-  (Azure DevOps to GitHub and back). Every format can be restored without
-  bilge, using `git`, `age`, `tar` and `zstd`, or `kopia`. The steps are
-  documented.
-- **Runs anywhere.** Linux, macOS and Windows on amd64 and arm64. A
-  container image, a Helm chart and a Terraform module for AWS ECS Fargate.
+A `git clone` saves your code. It doesn't save the issues, pull request
+reviews, wikis, work items, pipelines, permissions and settings that took
+years to build, and those are what you lose in a platform outage, a
+deleted organization, a compromised account or a migration gone wrong.
+bilge backs up all of it, and makes restoring it a routine you have already
+practiced.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Complete**<br>
+All refs, LFS objects and wikis, plus issues, pull requests and reviews,
+discussions, projects, releases, work items with history, pipelines, branch
+protection, teams and permissions.
+
+</td>
+<td width="50%" valign="top">
+
+**Never touches what it backs up**<br>
+A write guard refuses, before a request leaves the process, any change to a
+source or to anything bilge didn't create. No flag turns it off.
+[How it works →](docs/guides/safety.md)
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Encrypted and immutable**<br>
+Client-side [age](https://age-encryption.org) encryption with passphrase,
+escrow, AWS KMS, Azure Key Vault, Google Cloud KMS or Vault Transit keys.
+WORM storage with S3 Object Lock, Azure immutability, GCS retention and
+legal holds.
+
+</td>
+<td valign="top">
+
+**Proven, not assumed**<br>
+Every run checks repositories with `git fsck` and stored data with
+checksums. Scheduled restore drills restore a sample, verify it, and
+publish JUnit, JSON and Markdown reports.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**No lock-in**<br>
+Restore to a directory, to any git server, or into a new organization or
+project, including across platforms (Azure DevOps ⇄ GitHub). Every format
+can be read without bilge, using `git`, `age`, `tar`, `zstd` or `kopia`.
+
+</td>
+<td valign="top">
+
+**Runs anywhere**<br>
+One static binary for Linux, macOS and Windows on amd64 and arm64, plus a
+signed container image, a Helm chart and a Terraform module for AWS ECS.
+
+</td>
+</tr>
+</table>
 
 ## What gets backed up
 
 | Platform | Git data | Collaboration | Automation and settings |
 |---|---|---|---|
-| **GitHub**<br><sub>github.com, Enterprise Cloud (incl. EMU and ghe.com), Enterprise Server</sub> | All refs, LFS, wiki | Issues, pull requests and reviews, discussions, projects, releases and assets, gists | Actions workflows, variables, secret names, environments, branch protection and rulesets, teams, permissions, webhooks, security settings |
-| **Azure DevOps**<br><sub>Services and Server</sub> | All refs, LFS, wiki | Pull requests and threads, work items with history and attachments, boards, test plans | YAML and classic pipelines, variable groups, service connections (metadata), branch policies, teams, permissions, service hooks |
-| **Any git server**<br><sub>HTTPS or SSH</sub> | All refs, LFS | n/a | n/a |
+| **GitHub**<br><sub>github.com, Enterprise Cloud (EMU, ghe.com), Enterprise Server</sub> | All refs, LFS, wiki | Issues, pull requests and reviews, discussions, projects, releases and assets, gists | Actions workflows and variables, secret names, environments, branch protection, rulesets, teams, permissions, webhooks, security settings |
+| **Azure DevOps**<br><sub>Services and Server</sub> | All refs, LFS, wiki | Pull requests and threads, work items with history and attachments, boards, test plans | YAML and classic pipelines, variable groups, service connections, branch policies, teams, permissions, service hooks |
+| **Any git server**<br><sub>HTTPS or SSH</sub> | All refs, LFS | — | — |
 
-Packages and Artifacts feeds are supported and opt-in. No platform lets
-anyone read secret values, so bilge records secret names. A restore creates
-those secrets as clearly marked placeholders and lists each one for you.
+No platform lets anyone read secret values, so bilge records secret
+*names*; a restore creates clearly marked placeholders and lists each one
+for you. Package feeds are opt-in. GitLab and Bitbucket are on the
+[roadmap](#project-status).
 
-GitLab and Bitbucket are on the [roadmap](#project-status).
+## Install
 
-## Storage and formats
-
-**Storage:** local disk, NAS and SMB, Amazon S3 and any S3-compatible
-service (MinIO, Wasabi, Cloudflare R2, Backblaze B2, Ceph), Azure Blob
-Storage, Google Cloud Storage, SFTP, WebDAV, and more than 70 services
-through rclone. One policy can write to several destinations, for a 3-2-1
-setup.
-
-| Format | Best for |
-|---|---|
-| `kopia` *(default)* | Deduplicated, incremental, compressed snapshots. Smallest footprint for frequent backups. |
-| `bundle` | Plain git bundles that any `git clone` can read. |
-| `archive` | Self-contained `tar.zst` per repository, with metadata. |
-| `mirror` | Browsable bare repositories. |
-| `git-remote` | A hot-standby replica on another git server or platform. |
-
-## Quick start
-
-**1. Install.** Download a release archive for your platform. The
-[install guide](docs/install.md) shows how to verify its signature.
+**Linux and macOS**
 
 ```sh
 VERSION=0.1.0
-curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge_${VERSION}_linux_amd64.tar.gz
-tar -xzf bilge_${VERSION}_linux_amd64.tar.gz bilge
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+curl -fsSLO "https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge_${VERSION}_${OS}_${ARCH}.tar.gz"
+tar -xzf "bilge_${VERSION}_${OS}_${ARCH}.tar.gz" bilge
 sudo install -m 0755 bilge /usr/local/bin/bilge
 ```
 
-Or build it from source with Go 1.26+:
-`go install github.com/bogware/bilge-pump/cmd/bilge@latest`.
+**Windows** (PowerShell)
 
-**2. Configure.** The guided wizard writes a `bilge.yaml` that holds only
-secret *references*, never secret values, and then runs `bilge doctor`.
+```powershell
+$v = "0.1.0"
+Invoke-WebRequest "https://github.com/bogware/bilge-pump/releases/download/v$v/bilge_${v}_windows_amd64.zip" -OutFile bilge.zip
+Expand-Archive bilge.zip -DestinationPath "$env:LOCALAPPDATA\Programs\bilge"
+# then add $env:LOCALAPPDATA\Programs\bilge to your PATH
+```
+
+**Container and Kubernetes**
+
+```sh
+docker run -d -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:latest
+helm install bilge oci://ghcr.io/bogware/charts/bilge --version 0.1.0 -n bilge --create-namespace
+```
+
+**From source** (Go 1.26+): `go install github.com/bogware/bilge-pump/cmd/bilge@latest`
+
+Every archive, image and chart is signed. See
+[verifying a release](#security-and-supply-chain) and the
+[install guide](docs/install.md).
+
+## Quick start
 
 ```sh
 export GITHUB_TOKEN=github_pat_...   # a read-only token is enough
-bilge init
+bilge init                           # guided setup: writes bilge.yaml, then runs bilge doctor
+bilge backup                         # back up everything the policy covers
+bilge drill                          # restore a sample and prove it's intact
 ```
 
-**3. Back up, inspect, restore, prove.**
-
-```sh
-bilge backup
-bilge snapshots list
-bilge restore --unit github/github.com/example-org/repo/widgets --to local:./widgets
-bilge drill
-```
-
-Restore a repository as it was on a given day, into a new GitHub repository,
-with its issues, pull requests, releases and settings:
+Restore a repository as it was on a given day, with its issues, pull
+requests, releases and settings, into a new organization:
 
 ```sh
 bilge restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01 \
   --to provider:github/example-org-restore/widgets --create
 ```
 
-### Run the server
+`bilge.yaml` holds only secret *references* (`env:`, `file:`, cloud secret
+managers), never secret values. The [quickstart](docs/quickstart.md) walks
+through a first backup end to end.
+
+## Web console and API
+
+For teams, `bilge server` adds a web console, a REST API, a scheduler and
+job workers, with OIDC single sign-on (Microsoft Entra ID, Okta, Amazon
+Cognito, Google, Keycloak), role-based access and an audit log. It runs
+from a single container with SQLite, or highly available on PostgreSQL.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-dashboard-dark.png">
+    <img src="docs/assets/console-dashboard-light.png" alt="The bilge web console dashboard: policy health, storage per destination, recent jobs and upcoming schedules" width="100%">
+  </picture>
+</p>
+
+<details>
+<summary><b>More: restore drill results</b></summary>
+<br>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-drill-dark.png">
+    <img src="docs/assets/console-drill-light.png" alt="A restore drill run in the web console: each sampled repository restored, fsck-checked and compared ref by ref" width="100%">
+  </picture>
+</p>
+</details>
 
 ```sh
-docker run -d -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:latest
-docker logs <container>   # prints the one-time admin password
+docker run -d --name bilge -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:latest
+docker logs bilge   # prints a one-time admin password
 ```
 
-The server runs the scheduler, job workers, the web console and the REST
-API. With no configuration file it starts in database mode, and you set up
-sources, destinations and policies in the console. For production, add
-OIDC single sign-on (Microsoft Entra ID, Okta, Amazon Cognito, Google,
-Keycloak) and PostgreSQL. See the [server guide](docs/guides/server.md) and
-the [deployment guides](docs/deployment/docker.md).
+See the [server guide](docs/guides/server.md) and the deployment guides for
+[Docker](docs/deployment/docker.md), [Kubernetes](docs/deployment/kubernetes.md),
+[AWS ECS](docs/deployment/aws-ecs.md) and [Azure](docs/deployment/azure.md).
 
 ## How it works
 
@@ -172,16 +228,31 @@ flowchart LR
     WG -.-> T[New repos, any platform,<br/>or a local directory]
 ```
 
-1. **Discover.** bilge lists the repositories in scope: organizations,
-   projects, users or explicit lists, with include and exclude patterns.
-2. **Fetch.** Each repository goes into a persistent bare mirror, so later
-   runs only fetch what changed. LFS objects and wikis come along with it.
-3. **Export.** Metadata is exported through the platform APIs as
-   versioned JSON Lines, within the platforms' rate limits.
-4. **Verify and store.** Data is checked, encrypted, written to every
-   destination, and recorded in a snapshot manifest.
-5. **Retain.** Grandfather-father-son retention, with an explanation for
-   every keep or delete decision. Immutable storage is honored.
+1. **Discover** the repositories in scope: organizations, projects, users
+   or explicit lists, with include and exclude patterns.
+2. **Fetch** each one into a persistent bare mirror, so later runs only
+   transfer what changed, including LFS objects and wikis.
+3. **Export** metadata through the platform APIs as versioned JSON Lines,
+   within the platforms' rate limits.
+4. **Verify, encrypt and store** to every destination, and record a
+   snapshot manifest.
+5. **Retain** with grandfather-father-son rules, explaining every keep or
+   delete decision and honoring immutable storage.
+
+### Storage and formats
+
+**Storage:** local disk, NAS and SMB, Amazon S3 and S3-compatible services
+(MinIO, Wasabi, Cloudflare R2, Backblaze B2, Ceph), Azure Blob Storage,
+Google Cloud Storage, SFTP, WebDAV, and 70+ more services through rclone.
+One policy can write to several destinations for a 3-2-1 setup.
+
+| Format | Best for |
+|---|---|
+| `kopia` *(default)* | Deduplicated, incremental, compressed snapshots: the smallest footprint for frequent backups |
+| `bundle` | Plain git bundles that any `git clone` can read |
+| `archive` | One self-contained `tar.zst` per repository, metadata included |
+| `mirror` | Browsable bare repositories |
+| `git-remote` | A hot-standby replica on another git server or platform |
 
 Read more in the [architecture overview](docs/architecture/overview.md) and
 the [design decisions](docs/architecture/decisions/).
@@ -194,34 +265,42 @@ the [design decisions](docs/architecture/decisions/).
 | [Quickstart](docs/quickstart.md) | [Restore and disaster recovery](docs/guides/restore.md) | [Configuration](docs/reference/configuration.md) |
 | [Concepts](docs/concepts.md) | [Verification and drills](docs/guides/verify-and-drills.md) | [Secret references](docs/reference/secret-references.md) |
 | [GitHub](docs/guides/github.md) | [Safety: never touching sources](docs/guides/safety.md) | [REST API](docs/reference/api.md) |
-| [Azure DevOps](docs/guides/azure-devops.md) | [Storage](docs/guides/storage.md) and [Encryption](docs/guides/encryption.md) | [Metrics](docs/reference/metrics.md) |
+| [Azure DevOps](docs/guides/azure-devops.md) | [Storage](docs/guides/storage.md) and [encryption](docs/guides/encryption.md) | [Metrics](docs/reference/metrics.md) |
 | [Plain git](docs/guides/plain-git.md) | [Retention and immutability](docs/guides/retention.md) | [Example configurations](examples/) |
-| [Server and web console](docs/guides/server.md) | [Monitoring](docs/operations/monitoring.md) and [Troubleshooting](docs/operations/troubleshooting.md) | [Architecture](docs/architecture/overview.md) |
-| [Docker](docs/deployment/docker.md) · [Kubernetes](docs/deployment/kubernetes.md) | [Security hardening](docs/operations/security.md) | [Upgrades](docs/operations/upgrades.md) |
-| [AWS ECS](docs/deployment/aws-ecs.md) · [Azure](docs/deployment/azure.md) | [Notifications](docs/guides/notifications.md) | [Changelog](CHANGELOG.md) |
+| [Server and web console](docs/guides/server.md) | [Monitoring](docs/operations/monitoring.md) and [troubleshooting](docs/operations/troubleshooting.md) | [Upgrades](docs/operations/upgrades.md) |
 
-## Security
+## Security and supply chain
 
-- **Supply chain.** Releases are built in GitHub Actions and signed with
-  Sigstore cosign (keyless). They ship with SBOMs, SLSA provenance and
-  GitHub artifact attestations. Container images are signed too.
-  Dependencies are updated by hand and reviewed.
-- **Least privilege.** Backups need only read access. `bilge doctor` warns
-  when a source credential could write. Tokens are redacted from logs,
-  errors and reports.
+- **Least privilege.** Backups need read access only, and `bilge doctor`
+  warns when a source credential could write. Tokens are redacted from
+  logs, errors and reports.
+- **Signed releases.** Releases are built in GitHub Actions and ship with
+  SBOMs, [SLSA level 3](https://slsa.dev) provenance and GitHub artifact
+  attestations. Checksums, container images and the Helm chart are signed
+  with Sigstore cosign:
+
+  ```sh
+  cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+    --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  sha256sum --ignore-missing -c checksums.txt
+  ```
+
+- **Reviewed dependencies.** Dependencies are pinned and updated by hand;
+  CI actions are pinned by commit.
 - **Reporting.** Please report vulnerabilities privately through
   [GitHub security advisories](https://github.com/bogware/bilge-pump/security/advisories/new).
   See [SECURITY.md](SECURITY.md).
 
 ## Project status
 
-bilge-pump is in its **0.x** series. The CLI, configuration schema and API
-may still change between minor versions, and every change is described in
-the [changelog](CHANGELOG.md). Backup data formats are versioned, and from
-v0.1.0 on every release can restore backups written by any earlier release.
+bilge is in its **0.x** series. The CLI, configuration schema and API may
+still change between minor versions, and every change is listed in the
+[changelog](CHANGELOG.md). Backup formats are versioned: every release can
+restore backups written by any earlier release from v0.1.0 on.
 
-Planned: GitLab and Bitbucket sources, plus packages for Homebrew, Scoop
-and winget.
+Next up: GitLab and Bitbucket sources, and Homebrew, Scoop and winget
+packages.
 
 ## Contributing
 
@@ -235,12 +314,10 @@ can run locally with one command:
 go run ./tools/ci all
 ```
 
-Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md). For
-questions, see [SUPPORT.md](SUPPORT.md).
+Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+For questions, see [SUPPORT.md](SUPPORT.md).
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). See
-[NOTICE](NOTICE) for third-party attributions.
-
-Copyright 2026 bogware.
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party
+attributions.
