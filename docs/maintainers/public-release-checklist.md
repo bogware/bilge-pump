@@ -59,7 +59,7 @@ repository becomes visible. Checked items are done.
       `docs/assets/demo/record.sh`, `tools/termcast`, `console.sh` and
       `screenshots.mjs`.
 - [x] Repository description, website and topics.
-- [ ] Upload `docs/assets/social-preview.png` as the social preview
+- [x] Upload `docs/assets/social-preview.png` as the social preview
       (*Settings → General → Social preview*).
 
 ## 4. Organization settings (maintainer)
@@ -72,33 +72,37 @@ repository becomes visible. Checked items are done.
 
 ## 5. Go public (maintainer)
 
-- [ ] Flip visibility to **public**.
+- [x] Flip visibility to **public**.
 
 ## 6. Repository settings (after going public)
 
-- [ ] Enable **private vulnerability reporting** (SECURITY.md links to it).
-- [ ] Enable **secret scanning** and **push protection**.
+- [x] Enable **private vulnerability reporting** (SECURITY.md links to it).
+- [x] Enable **secret scanning** and **push protection**. (Non-provider
+      patterns and validity checks need GitHub Advanced Security.)
 - [x] **Dependabot alerts** are on. Dependabot *version updates* and
       *security update PRs* stay **off**: dependency updates are manual by
       policy.
-- [ ] Enable **Discussions** (the README, SUPPORT.md and the issue template
+- [x] Enable **Discussions** (the README, SUPPORT.md and the issue template
       config link to them).
 - [x] Merge settings: squash only, and auto-delete head branches.
 - [x] Require sign-off on web commits (DCO).
 - [ ] Optional: install a DCO check app, or add a DCO workflow.
-- [ ] Make the GHCR packages `bilge-pump` and `charts/bilge-pump` **public** (package
+- [x] Make the GHCR packages `bilge-pump` and `charts/bilge-pump` **public** (package
       settings), and link them to the repository.
 
 ## 7. Branch and tag rules
 
-- [ ] Ruleset on `main`: block force pushes and deletion, require linear
-      history and the status checks `Lint`, `Test (ubuntu-latest)`,
-      `Test (windows-latest)`, `Test (macos-latest)`,
+- [x] Ruleset `main`: block force pushes and deletion, require linear
+      history, pull requests (squash only, conversations resolved) and the
+      status checks `Lint`, `Test (ubuntu-latest)`, `Test (windows-latest)`,
+      `Test (macos-latest)`, `Integration (storage emulators)`,
       `Vulnerabilities and secrets`, `Cross-compile`, `Deployment assets`,
-      `Analyze (go)`. Require pull requests with code owner review once
-      there is a second maintainer (a sole maintainer can't approve their
-      own pull requests).
-- [ ] Tag ruleset: only maintainers can create, update or delete `v*` tags.
+      `Analyze (go)`. Repository admins can bypass. Pull requests need no
+      approving review yet (a sole maintainer can't approve their own).
+- [ ] Require one approving review with code owner review once there is a
+      second maintainer.
+- [x] Ruleset `release tags`: only repository admins can create, update or
+      delete `v*` tags.
 
 ## 8. CI/CD
 
@@ -108,18 +112,21 @@ repository becomes visible. Checked items are done.
       SHA.
 - [x] Actions settings: the default workflow token is read-only, and
       workflows can't approve pull requests.
-- [ ] Optional: create `bogware/homebrew-tap` and `bogware/scoop-bucket`,
-      then remove `skip_upload` in `.goreleaser.yaml`.
+- [ ] Homebrew and Scoop: add a write deploy key for this project to
+      `bogware/homebrew-tap` and `bogware/scoop-bucket`, store the private
+      keys as the `HOMEBREW_TAP_SSH_KEY` and `SCOOP_BUCKET_SSH_KEY` secrets,
+      and add bilge-pump to both READMEs. Stable releases then publish the
+      cask and manifest; add the `brew` and `scoop` commands to the README.
 
 ## 9. Docs
 
 - [x] The docs site builds with `mkdocs build --strict`.
-- [ ] Turn on GitHub Pages with *Source: GitHub Actions*, then run the Docs
-      workflow.
+- [x] GitHub Pages is on with *Source: GitHub Actions*:
+      <https://bogware.github.io/bilge-pump/>.
 
 ## 10. First release
 
-- [ ] In `CHANGELOG.md`, replace `## [0.5.0] - Unreleased` with the release
+- [x] In `CHANGELOG.md`, replace `## [0.5.0] - Unreleased` with the release
       date.
 - [ ] Tag `v0.5.0` (`git tag -s v0.5.0 -m "bilge-pump v0.5.0"`) and push it.
       Only someone who can push `v*` tags can release (the tag ruleset in

@@ -93,30 +93,60 @@ docker_signs:
       - ${artifact}@${digest}
       - --yes
 
-# Package manager manifests are generated but not published until the
-# project is public. TODO(public-release): create the tap/bucket repos and
-# remove skip_upload.
+# Homebrew and Scoop manifests are published to bogware/homebrew-tap and
+# bogware/scoop-bucket for stable releases, through per-repository deploy
+# keys stored as the HOMEBREW_TAP_SSH_KEY and SCOOP_BUCKET_SSH_KEY secrets.
+# Without those secrets the manifests are generated but not published.
 homebrew_casks:
   - name: bilge-pump
     ids: [default]
+    binaries: [bilge-pump]
+    homepage: https://github.com/bogware/bilge-pump
+    description: Backup and disaster recovery for GitHub, Azure DevOps and any git server
+    directory: Casks
+    skip_upload: '{{ if ne (envOrDefault "HOMEBREW_TAP_SSH_KEY" "") "" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "Update bilge-pump to {{ .Tag }}"
+    commit_author:
+      name: bilge-pump release
+      email: bilge-pump-release@users.noreply.github.com
+    # The binaries aren't notarized by Apple, so macOS would otherwise refuse
+    # to run them. The release's checksums and cosign signatures are the way
+    # to verify them. `install` is deprecated in favour of `install_steps`,
+    # but that form can't limit the step to macOS, and xattr doesn't exist
+    # on Linux.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/bilge-pump"]
+          end
     repository:
       owner: bogware
       name: homebrew-tap
-    homepage: https://github.com/bogware/bilge-pump
-    description: Backup and disaster recovery for GitHub, Azure DevOps and other VCS platforms
-    license: Apache-2.0
-    skip_upload: true
+      branch: main
+      git:
+        url: "git@github.com:bogware/homebrew-tap.git"
+        private_key: '{{ envOrDefault "HOMEBREW_TAP_SSH_KEY" "" }}'
 
 scoops:
   - name: bilge-pump
     ids: [default]
+    homepage: https://github.com/bogware/bilge-pump
+    description: Backup and disaster recovery for GitHub, Azure DevOps and any git server
+    license: Apache-2.0
+    directory: bucket
+    skip_upload: '{{ if ne (envOrDefault "SCOOP_BUCKET_SSH_KEY" "") "" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "Update bilge-pump to {{ .Tag }}"
+    commit_author:
+      name: bilge-pump release
+      email: bilge-pump-release@users.noreply.github.com
     repository:
       owner: bogware
       name: scoop-bucket
-    homepage: https://github.com/bogware/bilge-pump
-    description: Backup and disaster recovery for GitHub, Azure DevOps and other VCS platforms
-    license: Apache-2.0
-    skip_upload: true
+      branch: main
+      git:
+        url: "git@github.com:bogware/scoop-bucket.git"
+        private_key: '{{ envOrDefault "SCOOP_BUCKET_SSH_KEY" "" }}'
 
 winget:
   - name: bilge-pump
@@ -168,6 +198,8 @@ release:
     name: bilge-pump
   draft: true
   prerelease: auto
+  # Publishing a release opens a thread in Discussions → Announcements.
+  discussion_category_name: Announcements
   mode: replace
   header: |
     ## bilge-pump {{ .Tag }}
