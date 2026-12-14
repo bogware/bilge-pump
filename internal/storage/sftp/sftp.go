@@ -214,7 +214,11 @@ func isConnErr(err error) bool {
 	var ne net.Error
 	return errors.Is(err, sftp.ErrSSHFxConnectionLost) || errors.Is(err, net.ErrClosed) ||
 		errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &ne) ||
-		strings.Contains(err.Error(), "connection lost") || strings.Contains(err.Error(), "use of closed network connection")
+		strings.Contains(err.Error(), "connection lost") || strings.Contains(err.Error(), "use of closed network connection") ||
+		// pkg/sftp reports a write to a closed channel as "failed to send
+		// packet[ header|payload]: EOF". A bare io.EOF is deliberately not
+		// matched: it is also a normal end of file.
+		strings.Contains(err.Error(), "failed to send packet")
 }
 
 // do runs fn with a live client, reconnecting once if the connection broke.
