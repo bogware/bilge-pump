@@ -25,21 +25,21 @@ import (
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
-// Manifest labels written by bilge. Kopia reserves "type", "hostname",
+// Manifest labels written by bilge-pump. Kopia reserves "type", "hostname",
 // "username" and "path".
 const (
-	labelUnit      = "bilge:unit"
-	labelTagPrefix = "bilge:tag:"
-	labelSnapshot  = "bilge:snapshot"
-	labelHold      = "bilge:legal-hold"
-	labelRetain    = "bilge:retain-until"
+	labelUnit      = "bilge-pump:unit"
+	labelTagPrefix = "bilge-pump:tag:"
+	labelSnapshot  = "bilge-pump:snapshot"
+	labelHold      = "bilge-pump:legal-hold"
+	labelRetain    = "bilge-pump:retain-until"
 
-	stateManifestType = "bilge-snapshot-state"
-	descPrefix        = "bilge:"
+	stateManifestType = "bilge-pump-snapshot-state"
+	descPrefix        = "bilge-pump:"
 	summaryVersion    = 1
 )
 
-// summary is stored (as JSON, prefixed with "bilge:") in the kopia snapshot
+// summary is stored (as JSON, prefixed with "bilge-pump:") in the kopia snapshot
 // manifest description.
 type summary struct {
 	V              int                        `json:"v"`
@@ -155,7 +155,7 @@ func (f *Format) Write(ctx context.Context, req bformat.WriteRequest) (model.Sna
 	}
 
 	var man *snapshot.Manifest
-	wsOpts := repo.WriteSessionOptions{Purpose: "bilge:snapshot:" + unitKey}
+	wsOpts := repo.WriteSessionOptions{Purpose: "bilge-pump:snapshot:" + unitKey}
 	if req.Progress != nil {
 		wsOpts.OnUpload = req.Progress
 	}
@@ -340,7 +340,7 @@ func (f *Format) List(ctx context.Context, filter model.SnapshotFilter) ([]model
 	for _, m := range mans {
 		s, ok := parseSummary(m)
 		if !ok {
-			continue // not written by bilge
+			continue // not written by bilge-pump
 		}
 		info := f.toInfo(m, s, states[string(m.ID)])
 		if filter.Match(info) {
@@ -366,7 +366,7 @@ func (f *Format) load(ctx context.Context, rep repo.Repository, id string) (*sna
 	}
 	s, ok := parseSummary(m)
 	if !ok {
-		return nil, nil, fmt.Errorf("%w: %s is not a bilge snapshot", bformat.ErrSnapshotNotFound, id)
+		return nil, nil, fmt.Errorf("%w: %s is not a bilge-pump snapshot", bformat.ErrSnapshotNotFound, id)
 	}
 	return m, s, nil
 }
@@ -406,7 +406,7 @@ func (f *Format) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge:delete"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge-pump:delete"}, func(ctx context.Context, w repo.RepositoryWriter) error {
 		if err := w.DeleteManifest(ctx, manifest.ID(id)); err != nil {
 			return fmt.Errorf("deleting snapshot %s: %w", id, err)
 		}
@@ -433,7 +433,7 @@ func (f *Format) updateState(ctx context.Context, id string, mutate func(*snapSt
 	}
 	st := states[id]
 	mutate(&st)
-	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge:state"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge-pump:state"}, func(ctx context.Context, w repo.RepositoryWriter) error {
 		mds, err := w.FindManifests(ctx, map[string]string{manifest.TypeLabelKey: stateManifestType, labelSnapshot: id})
 		if err != nil {
 			return err
@@ -449,7 +449,7 @@ func (f *Format) updateState(ctx context.Context, id string, mutate func(*snapSt
 }
 
 // SetLegalHold implements format.Format. The hold is logical (enforced by
-// bilge, recorded in the repository); it does not add a storage-level lock.
+// bilge-pump, recorded in the repository); it does not add a storage-level lock.
 func (f *Format) SetLegalHold(ctx context.Context, id string, on bool) error {
 	return f.updateState(ctx, id, func(s *snapState) { s.hold = on })
 }

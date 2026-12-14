@@ -5,7 +5,7 @@
 // Commands used: rcat (upload from stdin), cat (download, with --offset /
 // --count for ranges), lsjson (stat and recursive listing) and deletefile.
 // Configuration comes from the rclone config file (storage.rclone.configFile)
-// and RCLONE_* environment variables; bilge never puts secrets on the command
+// and RCLONE_* environment variables; bilge-pump never puts secrets on the command
 // line. Atomicity of uploads follows the remote's semantics (object stores
 // are atomic; rclone uses partial files + rename for file-based remotes).
 // Exclusive creates are not supported.

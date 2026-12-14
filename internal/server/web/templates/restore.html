@@ -135,7 +135,7 @@
     {{with .SSHKey}}<dt>SSH key</dt><dd>from <code>{{.}}</code></dd>{{end}}
     {{else}}
     <dt>Target</dt><dd>{{.Source}}: <code>{{.Owner}}{{with .Name}}/{{.}}{{end}}</code>{{with .Visibility}} ({{.}}){{end}}</dd>
-    <dt>Repository</dt><dd>{{if .Create}}created if missing{{else}}must exist{{end}}{{if .AllowExisting}}; may already hold a restore bilge made{{end}}</dd>
+    <dt>Repository</dt><dd>{{if .Create}}created if missing{{else}}must exist{{end}}{{if .AllowExisting}}; may already hold a restore bilge-pump made{{end}}</dd>
     {{end}}
     {{if or .Force .IncludePullRefs .AllowCommitReferences}}<dt>Push</dt><dd>{{if .Force}}force-push; {{end}}{{if .IncludePullRefs}}pull-request refs included; {{end}}{{if .AllowCommitReferences}}commit references to other repositories allowed{{end}}</dd>{{end}}
     {{end}}

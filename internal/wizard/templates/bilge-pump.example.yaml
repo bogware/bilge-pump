@@ -1,14 +1,14 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge-pump.schema.json
 #
-# bilge configuration example — written by `bilge init --non-interactive`.
+# bilge-pump configuration example — written by `bilge-pump init --non-interactive`.
 #
 # Secrets are NEVER written here. Fields such as `token` or `passphrase` take
-# references that bilge resolves at runtime:
+# references that bilge-pump resolves at runtime:
 #   env:NAME  file:/path  keyring:service/account  vault:mount/path#field
 #   aws-sm:secret-id#field  aws-ssm:/param  azure-kv:vault/secret  gcp-sm:projects/p/secrets/s
 #
-# Edit the placeholders, then run `bilge config validate` and `bilge doctor`.
-# `bilge config show` prints the effective configuration with all defaults.
+# Edit the placeholders, then run `bilge-pump config validate` and `bilge-pump doctor`.
+# `bilge-pump config show` prints the effective configuration with all defaults.
 version: 1
 
 sources:
@@ -52,7 +52,7 @@ destinations:
     format: kopia
     storage:
       type: s3
-      prefix: bilge
+      prefix: bilge-pump
       s3:
         bucket: example-backup-bucket
         region: us-east-1
@@ -61,7 +61,7 @@ destinations:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
         # Add a KMS wrapper so automation never needs the passphrase:
         # - type: aws-kms
         #   keyId: arn:aws:kms:us-east-1:111122223333:key/EXAMPLE
@@ -76,12 +76,12 @@ destinations:
     storage:
       type: filesystem
       filesystem:
-        path: /mnt/backups/bilge
+        path: /mnt/backups/bilge-pump
     encryption:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 
 policies:
   - name: nightly

@@ -46,7 +46,7 @@ func TestLoggerRedactsAndFormats(t *testing.T) {
 
 func TestSetupOverridesAndFile(t *testing.T) {
 	dir := t.TempDir()
-	p := filepath.Join(dir, "logs", "bilge.log")
+	p := filepath.Join(dir, "logs", "bilge-pump.log")
 	tel, err := Setup(context.Background(), config.Telemetry{Log: config.Log{Level: "error", Format: "json", File: p}},
 		Options{LevelOverride: "debug", FormatOverride: "text"})
 	if err != nil {
@@ -126,7 +126,7 @@ func TestHandlerAndTextfile(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	for _, want := range []string{`bilge_runs_total{policy="p",status="failed"} 1`, "bilge_build_info{", "go_goroutines"} {
+	for _, want := range []string{`bilge_pump_runs_total{policy="p",status="failed"} 1`, "bilge_pump_build_info{", "go_goroutines"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("exposition missing %q", want)
 		}
@@ -135,8 +135,8 @@ func TestHandlerAndTextfile(t *testing.T) {
 	if err := tel.WriteTextfile(); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(filepath.Join(tel.Config().Metrics.TextfileDir, "bilge.prom"))
-	if err != nil || !strings.Contains(string(b), "bilge_runs_total") {
+	b, err := os.ReadFile(filepath.Join(tel.Config().Metrics.TextfileDir, "bilge-pump.prom"))
+	if err != nil || !strings.Contains(string(b), "bilge_pump_runs_total") {
 		t.Fatalf("textfile: %v %q", err, b)
 	}
 }
@@ -157,7 +157,7 @@ func TestPushMetrics(t *testing.T) {
 	if err := tel.PushMetrics(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if hits.Load() != 1 || !strings.HasPrefix(path.Load().(string), "/metrics/job/bilge") {
+	if hits.Load() != 1 || !strings.HasPrefix(path.Load().(string), "/metrics/job/bilge-pump") {
 		t.Fatalf("push hits=%d path=%v", hits.Load(), path.Load())
 	}
 	none, _ := Setup(context.Background(), config.Telemetry{}, Options{Stderr: io.Discard})

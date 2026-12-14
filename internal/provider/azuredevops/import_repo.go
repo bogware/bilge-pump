@@ -35,7 +35,7 @@ func (im *importer) importRepo(ctx context.Context, target model.Unit) error {
 	}
 	// Branch policies and build definitions are project resources (a
 	// policy is scoped to a repository by its settings, not stored with
-	// it), so they need a project bilge owns.
+	// it), so they need a project bilge-pump owns.
 	var projectLevel []model.ArtifactKind
 	if im.kinds.Has(model.ArtifactBranchPolicies) && im.r.Has("branch_policies") {
 		if im.repoOnly {
@@ -316,7 +316,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 			im.rep.Skipped[model.ArtifactPullRequests]++
 			if !im.prItemsWarned {
 				im.prItemsWarned = true
-				im.warn("completed, abandoned and unmergeable pull requests are preserved as work items, which needs a project created by bilge; they were skipped (restore into a project bilge created to include them)")
+				im.warn("completed, abandoned and unmergeable pull requests are preserved as work items, which needs a project created by bilge-pump; they were skipped (restore into a project bilge-pump created to include them)")
 			}
 			return nil
 		}
@@ -346,7 +346,7 @@ func (im *importer) importPullRequests(ctx context.Context, repoID string) error
 			}
 		}
 		title := truncate(fmt.Sprintf("[PR !%d] %s", h.ID, h.Title), 255)
-		fields := map[string]any{"System.Title": title, "System.Description": b.String(), "System.Tags": "bilge-restored-pull-request"}
+		fields := map[string]any{"System.Title": title, "System.Description": b.String(), "System.Tags": "bilge-pump-restored-pull-request"}
 		if err := im.createHistoryItem(ctx, fields); err != nil {
 			im.rep.Skipped[model.ArtifactPullRequests]++
 			im.warn("pull request !%d (as work item): %v", h.ID, err)

@@ -112,7 +112,7 @@ func RestoreWarnings(a RestoreAnswers, now time.Time) []string {
 	}
 	if a.TargetType == engine.TargetProvider {
 		if kinds.Has(model.ArtifactSecrets) {
-			w = append(w, "secrets cannot be read from the source platform; they will be created with placeholder values (BILGE_PLACEHOLDER_<NAME>) that you must replace")
+			w = append(w, "secrets cannot be read from the source platform; they will be created with placeholder values (BILGE_PUMP_PLACEHOLDER_<NAME>) that you must replace")
 		}
 		if kinds.Has(model.ArtifactIssues) || kinds.Has(model.ArtifactPullRequests) || kinds.Has(model.ArtifactWorkItems) {
 			w = append(w, "issues, pull requests and work items are recreated by the restoring identity; original authors and dates are kept as attribution notes")
@@ -122,7 +122,7 @@ func RestoreWarnings(a RestoreAnswers, now time.Time) []string {
 		}
 	}
 	if a.TargetType == engine.TargetGit && a.IncludePullRefs {
-		w = append(w, "pull request refs will be pushed as refs/bilge/pull/*")
+		w = append(w, "pull request refs will be pushed as refs/bilge-pump/pull/*")
 	}
 	if age := now.Sub(a.Snapshot.Time); age > 7*24*time.Hour {
 		w = append(w, fmt.Sprintf("the selected snapshot is %d days old", int(age.Hours()/24)))

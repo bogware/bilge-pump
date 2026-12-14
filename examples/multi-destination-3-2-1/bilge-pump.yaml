@@ -29,15 +29,15 @@ destinations:
     storage:
       type: s3
       s3:
-        bucket: example-bilge-offsite
+        bucket: example-bilge-pump-offsite
         region: eu-west-1
     encryption:
       wrappers:
         - type: aws-kms
-          keyId: alias/bilge-keyring
+          keyId: alias/bilge-pump-keyring
           region: eu-west-1
         - type: passphrase
-          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+          passphrase: env:BILGE_PUMP_RECOVERY_PASSPHRASE
     immutability:
       mode: compliance
       period: 90d
@@ -48,8 +48,8 @@ destinations:
     storage:
       type: azure
       azure:
-        accountName: examplebilgecopy
-        container: bilge
+        accountName: examplebilgepumpcopy
+        container: bilge-pump
         auth:
           method: service-principal
           tenantId: 00000000-0000-0000-0000-000000000000
@@ -58,18 +58,18 @@ destinations:
     encryption:
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+          passphrase: env:BILGE_PUMP_RECOVERY_PASSPHRASE
 
   - name: nas-bundles
     format: bundle
     storage:
       type: filesystem
       filesystem:
-        path: //nas.example.com/backups/bilge
+        path: //nas.example.com/backups/bilge-pump
     encryption:
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_RECOVERY_PASSPHRASE
+          passphrase: env:BILGE_PUMP_RECOVERY_PASSPHRASE
     bundle:
       fullEvery: 14
       fullInterval: 14d
@@ -91,5 +91,5 @@ policies:
       enabled: true
       schedule: "0 7 * * *"
       samplePercent: 2
-      reportDir: /var/lib/bilge/drills
+      reportDir: /var/lib/bilge-pump/drills
     concurrency: 12

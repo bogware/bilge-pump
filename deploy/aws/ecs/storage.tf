@@ -24,7 +24,7 @@ resource "aws_efs_access_point" "cache" {
   }
 
   root_directory {
-    path = "/bilge"
+    path = "/bilge-pump"
     creation_info {
       owner_uid   = 65532
       owner_gid   = 65532
@@ -38,7 +38,7 @@ resource "aws_efs_access_point" "cache" {
 resource "aws_security_group" "efs" {
   count       = var.cache_storage == "efs" ? 1 : 0
   name        = "${var.name}-efs"
-  description = "bilge cache file system"
+  description = "bilge-pump cache file system"
   vpc_id      = var.vpc_id
   tags        = local.tags
 }
@@ -46,7 +46,7 @@ resource "aws_security_group" "efs" {
 resource "aws_vpc_security_group_ingress_rule" "efs_from_task" {
   count                        = var.cache_storage == "efs" ? 1 : 0
   security_group_id            = aws_security_group.efs[0].id
-  description                  = "NFS from bilge tasks"
+  description                  = "NFS from bilge-pump tasks"
   referenced_security_group_id = aws_security_group.task.id
   from_port                    = 2049
   to_port                      = 2049

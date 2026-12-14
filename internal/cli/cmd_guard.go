@@ -9,9 +9,9 @@ import (
 	"github.com/bogware/bilge-pump/internal/guard"
 )
 
-const guardLong = `bilge never changes what it backs up. Every unit a backup reads is recorded
+const guardLong = `bilge-pump never changes what it backs up. Every unit a backup reads is recorded
 as protected, and restores, drills and replicas may only write to resources
-bilge created itself (or that you adopt here). Protection always wins.
+bilge-pump created itself (or that you adopt here). Protection always wins.
 
 Resource references:
   github:OWNER                 organization or user account
@@ -25,7 +25,7 @@ Resource references:
 func (a *app) guardCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "guard",
-		Short: "Inspect and manage the write guard (what bilge may and may never change)",
+		Short: "Inspect and manage the write guard (what bilge-pump may and may never change)",
 		Long:  guardLong,
 	}
 	list := &cobra.Command{
@@ -53,18 +53,18 @@ func (a *app) guardCmd() *cobra.Command {
 	var note string
 	adopt := &cobra.Command{
 		Use:   "adopt RESOURCE",
-		Short: "Hand an existing resource to bilge as a dedicated restore target",
+		Short: "Hand an existing resource to bilge-pump as a dedicated restore target",
 		Long: `Adopt an existing resource (for example an empty sandbox organization or
 project) so restores and drills may write to it. Refused for anything a
 configured source covers or that was ever backed up. Adopted resources are
-never deleted by bilge.`,
+never deleted by bilge-pump.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			r, err := guard.ParseSpec(args[0])
 			if err != nil {
 				return &usageError{err}
 			}
-			fmt.Fprintf(a.io.Err, "bilge will be allowed to create and change content in %s.\n", describeResource(r))
+			fmt.Fprintf(a.io.Err, "bilge-pump will be allowed to create and change content in %s.\n", describeResource(r))
 			if err := a.confirm("Adopt " + describeResource(r)); err != nil {
 				return err
 			}
@@ -79,10 +79,10 @@ never deleted by bilge.`,
 			return nil
 		},
 	}
-	adopt.Flags().StringVar(&note, "note", "", "why this resource is dedicated to bilge (recorded in the ledger)")
+	adopt.Flags().StringVar(&note, "note", "", "why this resource is dedicated to bilge-pump (recorded in the ledger)")
 	forget := &cobra.Command{
 		Use:   "forget RESOURCE",
-		Short: "Stop treating a resource as owned by bilge (protection is never removed)",
+		Short: "Stop treating a resource as owned by bilge-pump (protection is never removed)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := guard.ParseSpec(args[0]); err != nil {
@@ -96,7 +96,7 @@ never deleted by bilge.`,
 			if err != nil {
 				return err
 			}
-			a.p.Printf("bilge no longer owns %s\n", describeResource(r))
+			a.p.Printf("bilge-pump no longer owns %s\n", describeResource(r))
 			return nil
 		},
 	}

@@ -404,7 +404,7 @@ func TestRestoreIntoForeignRepoRefused(t *testing.T) {
 			tgt.AllowExisting = allow
 			_, err := p.EnsureRepo(ctx, tgt, nil)
 			mustDeny(t, err)
-			if !strings.Contains(err.Error(), "bilge guard adopt") {
+			if !strings.Contains(err.Error(), "bilge-pump guard adopt") {
 				t.Errorf("refusal should explain how to proceed: %v", err)
 			}
 		}
@@ -528,7 +528,7 @@ func TestTransportRefusesWritesOutsideOwnedTargets(t *testing.T) {
 }
 
 func TestDeleteRepoGuard(t *testing.T) {
-	const drill = "widgets-bilge-drill-1"
+	const drill = "widgets-bilge-pump-drill-1"
 	liveID := strconv.Itoa(1000 + len(drill))
 	setup := func(t *testing.T) (*Provider, *fakeGitHub, *guard.Ledger, context.Context) {
 		f := newFakeGitHub(t)

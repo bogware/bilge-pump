@@ -2,12 +2,12 @@
 
 ## What to watch
 
-1. **Freshness.** `time() - bilge_last_success_timestamp_seconds` per policy.
+1. **Freshness.** `time() - bilge_pump_last_success_timestamp_seconds` per policy.
    This is the single most important signal.
-2. **Failures.** `bilge_runs_total{status=~"failed|partial"}`.
-3. **Recoverability.** `bilge_last_drill_success_timestamp_seconds` and
-   `bilge_drill_checks_total{status="failed"}`.
-4. **Integrity.** `bilge_verify_errors_total`.
+2. **Failures.** `bilge_pump_runs_total{status=~"failed|partial"}`.
+3. **Recoverability.** `bilge_pump_last_drill_success_timestamp_seconds` and
+   `bilge_pump_drill_checks_total{status="failed"}`.
+4. **Integrity.** `bilge_pump_verify_errors_total`.
 5. **Capacity.** Cache volume free space (node or EFS metrics), and storage
    bucket size.
 

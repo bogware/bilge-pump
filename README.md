@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/wordmark.svg" alt="bilge" width="280">
+  <img src="docs/assets/wordmark.svg" alt="bilge-pump" width="380">
 </p>
 
 <h3 align="center">Backup and disaster recovery for GitHub, Azure DevOps and any git server</h3>
@@ -27,16 +27,16 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.svg" alt="bilge running a nightly backup, verifying it, running a restore drill, restoring a repository, and refusing to restore over the source it backed up" width="100%">
+  <img src="docs/assets/demo.svg" alt="bilge-pump running a nightly backup, verifying it, running a restore drill, restoring a repository, and refusing to restore over the source it backed up" width="100%">
 </p>
 
-## Why bilge
+## Why bilge-pump
 
 A `git clone` saves your code. It doesn't save the issues, pull request
 reviews, wikis, work items, pipelines, permissions and settings that took
 years to build, and those are what you lose in a platform outage, a
 deleted organization, a compromised account or a migration gone wrong.
-bilge backs up all of it, and makes restoring it a routine you have already
+bilge-pump backs up all of it, and makes restoring it a routine you have already
 practiced.
 
 <table>
@@ -53,7 +53,7 @@ protection, teams and permissions.
 
 **Never touches what it backs up**<br>
 A write guard refuses, before a request leaves the process, any change to a
-source or to anything bilge didn't create. No flag turns it off.
+source or to anything bilge-pump didn't create. No flag turns it off.
 [How it works →](docs/guides/safety.md)
 
 </td>
@@ -83,7 +83,7 @@ publish JUnit, JSON and Markdown reports.
 **No lock-in**<br>
 Restore to a directory, to any git server, or into a new organization or
 project, including across platforms (Azure DevOps ⇄ GitHub). Every format
-can be read without bilge, using `git`, `age`, `tar`, `zstd` or `kopia`.
+can be read without bilge-pump, using `git`, `age`, `tar`, `zstd` or `kopia`.
 
 </td>
 <td valign="top">
@@ -104,7 +104,7 @@ signed container image, a Helm chart and a Terraform module for AWS ECS.
 | **Azure DevOps**<br><sub>Services and Server</sub> | All refs, LFS, wiki | Pull requests and threads, work items with history and attachments, boards, test plans | YAML and classic pipelines, variable groups, service connections, branch policies, teams, permissions, service hooks |
 | **Any git server**<br><sub>HTTPS or SSH</sub> | All refs, LFS | — | — |
 
-No platform lets anyone read secret values, so bilge records secret
+No platform lets anyone read secret values, so bilge-pump records secret
 *names*; a restore creates clearly marked placeholders and lists each one
 for you. Package feeds are opt-in. GitLab and Bitbucket are on the
 [roadmap](#project-status).
@@ -114,31 +114,31 @@ for you. Package feeds are opt-in. GitLab and Bitbucket are on the
 **Linux and macOS**
 
 ```sh
-VERSION=0.1.0
+VERSION=0.5.0
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-curl -fsSLO "https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge_${VERSION}_${OS}_${ARCH}.tar.gz"
-tar -xzf "bilge_${VERSION}_${OS}_${ARCH}.tar.gz" bilge
-sudo install -m 0755 bilge /usr/local/bin/bilge
+curl -fsSLO "https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge-pump_${VERSION}_${OS}_${ARCH}.tar.gz"
+tar -xzf "bilge-pump_${VERSION}_${OS}_${ARCH}.tar.gz" bilge-pump
+sudo install -m 0755 bilge-pump /usr/local/bin/bilge-pump
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-$v = "0.1.0"
-Invoke-WebRequest "https://github.com/bogware/bilge-pump/releases/download/v$v/bilge_${v}_windows_amd64.zip" -OutFile bilge.zip
-Expand-Archive bilge.zip -DestinationPath "$env:LOCALAPPDATA\Programs\bilge"
-# then add $env:LOCALAPPDATA\Programs\bilge to your PATH
+$v = "0.5.0"
+Invoke-WebRequest "https://github.com/bogware/bilge-pump/releases/download/v$v/bilge-pump_${v}_windows_amd64.zip" -OutFile bilge-pump.zip
+Expand-Archive bilge-pump.zip -DestinationPath "$env:LOCALAPPDATA\Programs\bilge-pump"
+# then add $env:LOCALAPPDATA\Programs\bilge-pump to your PATH
 ```
 
 **Container and Kubernetes**
 
 ```sh
-docker run -d -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:latest
-helm install bilge oci://ghcr.io/bogware/charts/bilge --version 0.1.0 -n bilge --create-namespace
+docker run -d -p 8080:8080 -v bilge-pump-data:/data ghcr.io/bogware/bilge-pump:latest
+helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.5.0 -n bilge-pump --create-namespace
 ```
 
-**From source** (Go 1.26+): `go install github.com/bogware/bilge-pump/cmd/bilge@latest`
+**From source** (Go 1.26+): `go install github.com/bogware/bilge-pump/cmd/bilge-pump@latest`
 
 Every archive, image and chart is signed. See
 [verifying a release](#security-and-supply-chain) and the
@@ -147,27 +147,27 @@ Every archive, image and chart is signed. See
 ## Quick start
 
 ```sh
-export GITHUB_TOKEN=github_pat_...   # a read-only token is enough
-bilge init                           # guided setup: writes bilge.yaml, then runs bilge doctor
-bilge backup                         # back up everything the policy covers
-bilge drill                          # restore a sample and prove it's intact
+export GITHUB_TOKEN=github_pat_...  # a read-only token is enough
+bilge-pump init                     # guided setup: writes bilge-pump.yaml, runs doctor
+bilge-pump backup                   # back up everything the policy covers
+bilge-pump drill                    # restore a sample and prove it's intact
 ```
 
 Restore a repository as it was on a given day, with its issues, pull
 requests, releases and settings, into a new organization:
 
 ```sh
-bilge restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01 \
+bilge-pump restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01 \
   --to provider:github/example-org-restore/widgets --create
 ```
 
-`bilge.yaml` holds only secret *references* (`env:`, `file:`, cloud secret
+`bilge-pump.yaml` holds only secret *references* (`env:`, `file:`, cloud secret
 managers), never secret values. The [quickstart](docs/quickstart.md) walks
 through a first backup end to end.
 
 ## Web console and API
 
-For teams, `bilge server` adds a web console, a REST API, a scheduler and
+For teams, `bilge-pump server` adds a web console, a REST API, a scheduler and
 job workers, with OIDC single sign-on (Microsoft Entra ID, Okta, Amazon
 Cognito, Google, Keycloak), role-based access and an audit log. It runs
 from a single container with SQLite, or highly available on PostgreSQL.
@@ -175,7 +175,7 @@ from a single container with SQLite, or highly available on PostgreSQL.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-dashboard-dark.png">
-    <img src="docs/assets/console-dashboard-light.png" alt="The bilge web console dashboard: policy health, storage per destination, recent jobs and upcoming schedules" width="100%">
+    <img src="docs/assets/console-dashboard-light.png" alt="The bilge-pump web console dashboard: policy health, storage per destination, recent jobs and upcoming schedules" width="100%">
   </picture>
 </p>
 
@@ -191,8 +191,8 @@ from a single container with SQLite, or highly available on PostgreSQL.
 </details>
 
 ```sh
-docker run -d --name bilge -p 8080:8080 -v bilge-data:/data ghcr.io/bogware/bilge:latest
-docker logs bilge   # prints a one-time admin password
+docker run -d --name bilge-pump -p 8080:8080 -v bilge-pump-data:/data ghcr.io/bogware/bilge-pump:latest
+docker logs bilge-pump   # prints a one-time admin password
 ```
 
 See the [server guide](docs/guides/server.md) and the deployment guides for
@@ -208,7 +208,7 @@ flowchart LR
         ADO[Azure DevOps]
         GIT[Any git server]
     end
-    subgraph bilge
+    subgraph BP["bilge-pump"]
         direction TB
         M[Mirror cache<br/>incremental fetch]
         X[Metadata export]
@@ -221,7 +221,7 @@ flowchart LR
     end
     GH & ADO & GIT --> M & X
     M & X --> V --> E --> S3 & FS
-    S3 & FS -. restore and drills .-> WG{{"Write guard:<br/>new or bilge-owned<br/>targets only"}}
+    S3 & FS -. restore and drills .-> WG{{"Write guard:<br/>new or bilge-pump-owned<br/>targets only"}}
     WG -.-> T[New repos, any platform,<br/>or a local directory]
 ```
 
@@ -268,7 +268,7 @@ the [design decisions](docs/architecture/decisions/).
 
 ## Security and supply chain
 
-- **Least privilege.** Backups need read access only, and `bilge doctor`
+- **Least privilege.** Backups need read access only, and `bilge-pump doctor`
   warns when a source credential could write. Tokens are redacted from
   logs, errors and reports.
 - **Signed releases.** Releases are built in GitHub Actions and ship with
@@ -291,10 +291,10 @@ the [design decisions](docs/architecture/decisions/).
 
 ## Project status
 
-bilge is in its **0.x** series. The CLI, configuration schema and API may
+bilge-pump is in its **0.x** series. The CLI, configuration schema and API may
 still change between minor versions, and every change is listed in the
 [changelog](CHANGELOG.md). Backup formats are versioned: every release can
-restore backups written by any earlier release from v0.1.0 on.
+restore backups written by any earlier release from v0.5.0 on.
 
 Next up: GitLab and Bitbucket sources, and Homebrew, Scoop and winget
 packages.

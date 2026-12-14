@@ -360,13 +360,13 @@ func (e *Engine) notifyRun(ctx context.Context, pol *config.Policy, res *RunResu
 	switch res.Status {
 	case StatusSuccess:
 		ev.Type, ev.Severity = notify.EventSuccess, "info"
-		ev.Title = fmt.Sprintf("bilge: backup %s succeeded", pol.Name)
+		ev.Title = fmt.Sprintf("bilge-pump: backup %s succeeded", pol.Name)
 	case StatusPartial:
 		ev.Type, ev.Severity = notify.EventPartial, "warning"
-		ev.Title = fmt.Sprintf("bilge: backup %s partially failed", pol.Name)
+		ev.Title = fmt.Sprintf("bilge-pump: backup %s partially failed", pol.Name)
 	default:
 		ev.Type, ev.Severity = notify.EventFailure, "error"
-		ev.Title = fmt.Sprintf("bilge: backup %s %s", pol.Name, res.Status)
+		ev.Title = fmt.Sprintf("bilge-pump: backup %s %s", pol.Name, res.Status)
 	}
 	ev.Summary = fmt.Sprintf("Run %s finished with status %s.", res.RunID, res.Status)
 	for _, u := range res.Units {
@@ -381,7 +381,7 @@ func (e *Engine) notifyRun(ctx context.Context, pol *config.Policy, res *RunResu
 	if res.Stats.Warnings > 0 && res.Status == StatusSuccess {
 		w := ev
 		w.Type, w.Severity = notify.EventWarning, "warning"
-		w.Title = fmt.Sprintf("bilge: backup %s succeeded with %d warnings", pol.Name, res.Stats.Warnings)
+		w.Title = fmt.Sprintf("bilge-pump: backup %s succeeded with %d warnings", pol.Name, res.Stats.Warnings)
 		e.dispatch(ctx, pol.Notifications, w)
 	}
 	e.dispatch(ctx, pol.Notifications, ev)

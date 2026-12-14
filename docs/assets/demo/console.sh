@@ -1,13 +1,13 @@
 #!/bin/sh
 # Runs the web console on demo data for the README screenshots.
 #
-#   docker run --rm -d --name bilge-console --user 0 -p 127.0.0.1:8088:8080 \
-#     -v "$PWD/docs/assets/demo:/demo" --entrypoint sh bilge:demo /demo/console.sh
+#   docker run --rm -d --name bilge-pump-console --user 0 -p 127.0.0.1:8088:8080 \
+#     -v "$PWD/docs/assets/demo:/demo" --entrypoint sh bilge-pump:demo /demo/console.sh
 #   node docs/assets/demo/screenshots.mjs
 set -eu
-export HOME=/root BILGE_PASSPHRASE=demo-passphrase-not-secret
+export HOME=/root BILGE_PUMP_PASSPHRASE=demo-passphrase-not-secret
 # Demo-only credential for a throwaway local container.
-export BILGE_DEMO_ADMIN_PASSWORD=demo-admin-password-not-secret
+export BILGE_PUMP_DEMO_ADMIN_PASSWORD=demo-admin-password-not-secret
 export REPOS="payments-api web-portal infra mobile-app data-pipeline auth-service docs-site terraform-modules"
 . /demo/setup.sh
 cd /root/dr
@@ -34,7 +34,7 @@ destinations:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
   - name: offsite
     format: archive
     storage:
@@ -45,7 +45,7 @@ destinations:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 policies:
   - name: nightly
     sources: [acme]
@@ -64,7 +64,7 @@ server:
   listen: ":8080"
   auth:
     local:
-      bootstrapAdminPassword: env:BILGE_DEMO_ADMIN_PASSWORD
+      bootstrapAdminPassword: env:BILGE_PUMP_DEMO_ADMIN_PASSWORD
 YAML
-} >bilge.yaml
-exec bilge server -c bilge.yaml
+} >bilge-pump.yaml
+exec bilge-pump server -c bilge-pump.yaml

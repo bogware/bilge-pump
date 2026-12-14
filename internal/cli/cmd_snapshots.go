@@ -32,9 +32,9 @@ func (a *app) snapshotsListCmd() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List snapshots",
-		Example: `  bilge snapshots list
-  bilge snapshots list --destination s3-primary --unit github/github.com/example-org/
-  bilge snapshots list --after "7d ago" --tag trigger=manual`,
+		Example: `  bilge-pump snapshots list
+  bilge-pump snapshots list --destination s3-primary --unit github/github.com/example-org/
+  bilge-pump snapshots list --after "7d ago" --tag trigger=manual`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()

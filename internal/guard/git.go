@@ -83,9 +83,9 @@ func (g *guardedLister) LsRemote(ctx context.Context, url string, creds gitx.Cre
 	return g.lister.LsRemote(ctx, url, creds)
 }
 
-// ClaimRemote makes sure the guard on ctx lets bilge push to a git remote:
-// the remote must already be owned (created or claimed by bilge earlier), or
-// be empty, in which case it is claimed. A non-empty remote bilge did not
+// ClaimRemote makes sure the guard on ctx lets bilge-pump push to a git remote:
+// the remote must already be owned (created or claimed by bilge-pump earlier), or
+// be empty, in which case it is claimed. A non-empty remote bilge-pump did not
 // populate is refused. lister may be nil if the engine cannot list remotes.
 func ClaimRemote(ctx context.Context, lister gitx.RemoteLister, url string, creds gitx.Credentials) error {
 	g := FromContext(ctx)
@@ -103,7 +103,7 @@ func ClaimRemote(ctx context.Context, lister gitx.RemoteLister, url string, cred
 		return fmt.Errorf("checking %s before writing to it: %w", RedactURL(url), err)
 	}
 	if len(refs) > 0 {
-		return denied("%s already has %d refs and bilge did not create it; use a new, empty repository (or `bilge guard adopt` it if it is dedicated to bilge)", RedactURL(url), len(refs))
+		return denied("%s already has %d refs and bilge-pump did not create it; use a new, empty repository (or `bilge-pump guard adopt` it if it is dedicated to bilge-pump)", RedactURL(url), len(refs))
 	}
 	return g.ClaimEmptyRemote(url)
 }

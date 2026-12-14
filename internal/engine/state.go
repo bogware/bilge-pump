@@ -208,7 +208,7 @@ func (e *Engine) ensureReplicaRepo(ctx context.Context, dest config.Destination,
 		// the source repository itself.
 		return false, fmt.Errorf("destination %s: gitRemote.targetOwner is required with createWith", dest.Name)
 	}
-	// AllowExisting only matters for repositories bilge created on an
+	// AllowExisting only matters for repositories bilge-pump created on an
 	// earlier run; the write guard refuses anything else.
 	u, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: owner, Name: unit.Name, Create: true, AllowExisting: true, Visibility: "private"}, nil)
 	if err != nil {
@@ -261,7 +261,7 @@ func (e *Engine) openKeyring(ctx context.Context, b storage.Backend, wrappers []
 	owner := e.hostname + "/" + strconv.Itoa(os.Getpid())
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		lease, err := lock.AcquireLease(ctx, b, "bilge/locks/keyring-init.json", owner, 5*time.Minute)
+		lease, err := lock.AcquireLease(ctx, b, "bilge-pump/locks/keyring-init.json", owner, 5*time.Minute)
 		if err == nil {
 			defer func() { _ = lease.Release(context.WithoutCancel(ctx)) }()
 			return keyring.OpenOrCreate(ctx, b, wrappers)

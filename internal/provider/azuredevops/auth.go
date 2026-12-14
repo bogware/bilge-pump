@@ -46,7 +46,7 @@ func (p *patSource) authorize(_ context.Context, req *http.Request) error {
 
 func (p *patSource) git(context.Context) (gitx.Credentials, error) {
 	// Any non-empty user name works with a PAT.
-	return gitx.Credentials{Username: "bilge", Password: p.token}, nil
+	return gitx.Credentials{Username: "bilge-pump", Password: p.token}, nil
 }
 
 func (p *patSource) describe() string { return "personal access token" }

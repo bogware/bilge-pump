@@ -27,7 +27,7 @@ func parseGCPKeyName(name string) (string, error) {
 }
 
 // gcpWrapper wraps with Cloud KMS symmetric Encrypt/Decrypt using
-// additional authenticated data "bilge". Credentials come from the
+// additional authenticated data "bilge-pump". Credentials come from the
 // configured JSON (service account / external account) or ADC.
 type gcpWrapper struct {
 	keyName   string

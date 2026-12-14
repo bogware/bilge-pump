@@ -3,7 +3,7 @@ data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
 locals {
-  tags = merge({ "app.kubernetes.io/name" = "bilge", "managed-by" = "terraform" }, var.tags)
+  tags = merge({ "app.kubernetes.io/name" = "bilge-pump", "managed-by" = "terraform" }, var.tags)
 
   use_postgres  = var.create_rds || var.external_database_url_secret_arn != ""
   db_secret_arn = var.create_rds ? aws_secretsmanager_secret.database_url[0].arn : var.external_database_url_secret_arn
@@ -18,7 +18,7 @@ locals {
       configMode = "database"
       store = local.use_postgres ? {
         driver = "postgres"
-        dsn    = "env:BILGE_DATABASE_URL"
+        dsn    = "env:BILGE_PUMP_DATABASE_URL"
         } : {
         driver = "sqlite"
         dsn    = null
@@ -31,17 +31,17 @@ locals {
     }
   })
 
-  config_yaml = var.bilge_config_yaml != "" ? var.bilge_config_yaml : local.default_config
+  config_yaml = var.bilge_pump_config_yaml != "" ? var.bilge_pump_config_yaml : local.default_config
 
   environment = merge({
-    BILGE_CACHE_DIR   = "/data"
+    BILGE_PUMP_CACHE_DIR   = "/data"
     TMPDIR            = "/tmp"
     AWS_REGION        = data.aws_region.current.region
-    BILGE_CONFIG_YAML = local.config_yaml
+    BILGE_PUMP_CONFIG_YAML = local.config_yaml
   }, var.environment)
 
   secrets = merge(
-    local.use_postgres ? { BILGE_DATABASE_URL = local.db_secret_arn } : {},
+    local.use_postgres ? { BILGE_PUMP_DATABASE_URL = local.db_secret_arn } : {},
     var.secrets,
   )
 }
@@ -110,13 +110,13 @@ resource "aws_ecs_task_definition" "this" {
 
   container_definitions = jsonencode([
     {
-      name      = "bilge"
+      name      = "bilge-pump"
       image     = var.image
       essential = true
       # The image is CLI-first; write the bootstrap config from the
       # environment, then exec the server.
       entryPoint = ["/bin/sh", "-c"]
-      command    = ["printf '%s' \"$BILGE_CONFIG_YAML\" > /tmp/bilge.yaml && exec bilge server --config /tmp/bilge.yaml"]
+      command    = ["printf '%s' \"$BILGE_PUMP_CONFIG_YAML\" > /tmp/bilge-pump.yaml && exec bilge-pump server --config /tmp/bilge-pump.yaml"]
       user       = "65532:65532"
       portMappings = [{
         containerPort = 8080
@@ -147,7 +147,7 @@ resource "aws_ecs_task_definition" "this" {
         options = {
           awslogs-group         = aws_cloudwatch_log_group.this.name
           awslogs-region        = data.aws_region.current.region
-          awslogs-stream-prefix = "bilge"
+          awslogs-stream-prefix = "bilge-pump"
         }
       }
     }
@@ -190,7 +190,7 @@ resource "aws_ecs_service" "this" {
 
   load_balancer {
     target_group_arn = aws_lb_target_group.this.arn
-    container_name   = "bilge"
+    container_name   = "bilge-pump"
     container_port   = 8080
   }
 

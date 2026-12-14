@@ -4,16 +4,16 @@
 
 | Threat | Mitigations |
 |--------|-------------|
-| A bilge bug, misconfiguration or wrong restore target damages the source it protects | [Write guard](../guides/safety.md): sources are read-only by construction; writes only to resources bilge created or you adopted; protection wins over ownership; refusals happen before requests leave the process |
+| A bilge-pump bug, misconfiguration or wrong restore target damages the source it protects | [Write guard](../guides/safety.md): sources are read-only by construction; writes only to resources bilge-pump created or you adopted; protection wins over ownership; refusals happen before requests leave the process |
 | Compromised VCS admin deletes repositories or rewrites history | Backups live outside the platform; immutable destinations; point-in-time restore |
-| Ransomware or an attacker with storage credentials deletes backups | Compliance-mode Object Lock / immutability; bilge principal lacks bypass permissions; legal holds |
+| Ransomware or an attacker with storage credentials deletes backups | Compliance-mode Object Lock / immutability; bilge-pump principal lacks bypass permissions; legal holds |
 | Storage provider or bucket exposure | Client-side encryption; storage sees only ciphertext |
-| Theft of bilge credentials | Read-only, least-privilege source credentials; short-lived tokens (GitHub App, workload identity); secrets in managers, never in config |
+| Theft of bilge-pump credentials | Read-only, least-privilege source credentials; short-lived tokens (GitHub App, workload identity); secrets in managers, never in config |
 | Loss of encryption keys | Multiple key wrappers, including an offline age break-glass key |
 | Secret leakage through logs | All output redacted (registered secret values plus token patterns); git credentials via askpass, never in process arguments |
 | Console account takeover | OIDC SSO with MFA from your IdP; role-based access; hashed API tokens; audit log |
 | Tampering with audit records | Hash-chained audit log; export to an external SIEM |
-| Supply-chain compromise of bilge | Signed releases (cosign), SBOMs, SLSA provenance, pinned CI actions, manual dependency review |
+| Supply-chain compromise of bilge-pump | Signed releases (cosign), SBOMs, SLSA provenance, pinned CI actions, manual dependency review |
 
 ## Checklist
 
@@ -34,7 +34,7 @@
       age recipient.
 - [ ] At least one destination with compliance-mode immutability, in a
       separate account or subscription from the VCS admins.
-- [ ] The bilge principal can't bypass governance retention, delete object
+- [ ] The bilge-pump principal can't bypass governance retention, delete object
       versions or change bucket policy.
 - [ ] Storage is TLS-only, private (public access blocked) and logged
       (S3 server access logs or CloudTrail data events, Azure diagnostic

@@ -129,8 +129,8 @@ func (d *Dispatcher) Test(ctx context.Context, name string) error {
 	}
 	ev := Event{
 		Type: EventSuccess, Time: time.Now().UTC(), Severity: "info",
-		Title:   "bilge test notification",
-		Summary: "If you can read this, notifications from bilge are working.",
+		Title:   "bilge-pump test notification",
+		Summary: "If you can read this, notifications from bilge-pump are working.",
 		Facts:   []Fact{{Name: "Notifier", Value: name}},
 	}
 	ctx, cancel := context.WithTimeout(ctx, overallTimeout)

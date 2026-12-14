@@ -18,9 +18,9 @@ import (
 
 func itBackend(t *testing.T) storage.Backend {
 	t.Helper()
-	addr := os.Getenv("BILGE_IT_SFTP_ADDR")
+	addr := os.Getenv("BILGE_PUMP_IT_SFTP_ADDR")
 	if addr == "" {
-		t.Skip("BILGE_IT_SFTP_ADDR not set")
+		t.Skip("BILGE_PUMP_IT_SFTP_ADDR not set")
 	}
 	host, portS, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -29,7 +29,7 @@ func itBackend(t *testing.T) storage.Backend {
 	port, _ := strconv.Atoi(portS)
 	// Throwaway credentials of the emulator in deploy/docker/compose.test.yaml.
 	b, err := storage.Open(context.Background(), "sftp-it", config.Storage{Type: "sftp", Prefix: "it", SFTP: &config.SFTPStorage{
-		Host: host, Port: port, Username: "bilgetest", Password: "plain:bilge-test-only",
+		Host: host, Port: port, Username: "bilgepumptest", Password: "plain:bilge-pump-test-only",
 		Path: "/upload", InsecureIgnoreHostKey: true,
 	}}, lookup)
 	if err != nil {

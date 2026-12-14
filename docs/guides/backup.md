@@ -3,16 +3,16 @@
 ## Running a backup
 
 ```sh
-bilge backup --policy nightly                      # everything in the policy
-bilge backup --policy nightly --source github      # one source only
-bilge backup --policy nightly --destination s3     # one destination only
-bilge backup --policy nightly --unit 'example-org/api-*'   # matching repositories
-bilge backup --policy nightly --dry-run            # discover and plan only
-bilge backup --policy nightly --tag reason=pre-migration   # add snapshot tags
+bilge-pump backup --policy nightly                      # everything in the policy
+bilge-pump backup --policy nightly --source github      # one source only
+bilge-pump backup --policy nightly --destination s3     # one destination only
+bilge-pump backup --policy nightly --unit 'example-org/api-*'   # matching repositories
+bilge-pump backup --policy nightly --dry-run            # discover and plan only
+bilge-pump backup --policy nightly --tag reason=pre-migration   # add snapshot tags
 ```
 
 If the configuration has only one policy, `--policy` can be omitted.
-`bilge discover --policy nightly` lists the units in scope without backing
+`bilge-pump discover --policy nightly` lists the units in scope without backing
 anything up, and explains why any units were filtered out.
 
 ## What happens in a run
@@ -62,8 +62,8 @@ Dependent kinds are removed automatically. For example, `lfs` and
 
 ## Scheduling
 
-Policies with `schedule.cron` run automatically under `bilge daemon` or
-`bilge server`:
+Policies with `schedule.cron` run automatically under `bilge-pump daemon` or
+`bilge-pump server`:
 
 ```yaml
 schedule:
@@ -77,7 +77,7 @@ A policy never overlaps with itself: if the previous run is still going,
 the next one is skipped and a warning is logged.
 
 You can also use an external scheduler (cron, systemd timers, Windows Task
-Scheduler, Kubernetes CronJob, CI pipelines) to run `bilge backup`. Exit
+Scheduler, Kubernetes CronJob, CI pipelines) to run `bilge-pump backup`. Exit
 codes make failures visible to the scheduler.
 
 ## Performance tuning

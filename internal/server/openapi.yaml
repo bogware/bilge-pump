@@ -4,15 +4,15 @@ info:
   version: "1"
   summary: Backup, verification and recovery for git hosting platforms.
   description: |
-    REST API of the bilge server. All endpoints live under `/api/v1`.
+    REST API of the bilge-pump server. All endpoints live under `/api/v1`.
 
-    Authentication: send an API token as `Authorization: Bearer bilge_<prefix>_<secret>`,
+    Authentication: send an API token as `Authorization: Bearer bilge_pump_<prefix>_<secret>`,
     or use the console session cookie. Browser (cookie) clients must send the
     session CSRF token in the `X-CSRF-Token` header on unsafe methods; token
     clients do not need it. Cross-origin browser requests are rejected.
 
     Roles are ordered viewer < operator < admin; each operation lists the minimum
-    role in `x-bilge-role`.
+    role in `x-bilge-pump-role`.
 
     Errors use a common envelope: `{"error": {"code": "...", "message": "...", "requestId": "..."}}`.
     Lists return `{"items": [...]}` and, when more results exist, a cursor field
@@ -73,14 +73,14 @@ paths:
     post:
       tags: [auth]
       summary: End the current session
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "204": {description: Signed out}
   /api/v1/auth/me:
     get:
       tags: [auth]
       summary: Current principal
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Principal, content: {application/json: {schema: {$ref: "#/components/schemas/Me"}}}}
         "401": {$ref: "#/components/responses/Error"}
@@ -88,7 +88,7 @@ paths:
     post:
       tags: [auth]
       summary: Change your own password (local accounts)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       requestBody:
         required: true
         content:
@@ -127,7 +127,7 @@ paths:
     get:
       tags: [system]
       summary: Build information
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Version, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
 
@@ -135,7 +135,7 @@ paths:
     get:
       tags: [config]
       summary: Current configuration, with inline secrets masked
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - {name: format, in: query, schema: {type: string, enum: [json, yaml]}}
       responses:
@@ -143,7 +143,7 @@ paths:
     put:
       tags: [config]
       summary: Save and activate a new configuration version (database mode)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       requestBody:
         required: true
         content:
@@ -163,7 +163,7 @@ paths:
       tags: [config]
       summary: Validate a configuration document without saving it
       description: The document is checked as written; ${VAR} references are not expanded.
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         required: true
         content:
@@ -179,7 +179,7 @@ paths:
     get:
       tags: [config]
       summary: Configuration version history (database mode)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -188,7 +188,7 @@ paths:
     get:
       tags: [config]
       summary: One configuration version
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/IntID"}]
       responses:
         "200": {description: Version, content: {application/json: {schema: {$ref: "#/components/schemas/ConfigVersion"}}}}
@@ -197,7 +197,7 @@ paths:
     post:
       tags: [config]
       summary: Activate (roll back to) a stored version
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/IntID"}]
       responses:
         "200": {$ref: "#/components/responses/OK"}
@@ -207,7 +207,7 @@ paths:
     get:
       tags: [config]
       summary: Line diff between two versions (`active` names the active one)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - {name: from, in: query, required: true, schema: {type: string}}
         - {name: to, in: query, schema: {type: string, default: active}}
@@ -227,7 +227,7 @@ paths:
     get:
       tags: [jobs]
       summary: List jobs, newest first
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - {name: type, in: query, schema: {$ref: "#/components/schemas/JobType"}}
         - {name: policy, in: query, schema: {type: string}}
@@ -248,7 +248,7 @@ paths:
     get:
       tags: [jobs]
       summary: One job, with its request and result
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/ID"}]
       responses:
         "200": {description: Job, content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}}
@@ -257,7 +257,7 @@ paths:
     get:
       tags: [jobs]
       summary: Job log events after a sequence number
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - $ref: "#/components/parameters/ID"
         - {name: after, in: query, schema: {type: integer, format: int64}}
@@ -273,7 +273,7 @@ paths:
       tags: [jobs]
       summary: Live job events (Server-Sent Events)
       description: Emits `job` events whose data is a JobEvent and whose id is the sequence number, then a final `done` event. Supports `Last-Event-ID`.
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - $ref: "#/components/parameters/ID"
         - {name: after, in: query, schema: {type: integer, format: int64}}
@@ -283,7 +283,7 @@ paths:
     post:
       tags: [jobs]
       summary: Cancel a queued or running job
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       parameters: [{$ref: "#/components/parameters/ID"}]
       responses:
         "200": {description: Job, content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}}
@@ -292,7 +292,7 @@ paths:
     post:
       tags: [jobs]
       summary: Queue a backup
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         required: true
         content:
@@ -315,7 +315,7 @@ paths:
       tags: [jobs]
       summary: Queue a restore
       description: Operators may restore only to local directories below the server restore directory, or to a policy's drill sandbox. Other targets require admin.
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         required: true
         content:
@@ -329,7 +329,7 @@ paths:
     post:
       tags: [jobs]
       summary: Queue a verification
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         content:
           application/json:
@@ -346,7 +346,7 @@ paths:
     post:
       tags: [jobs]
       summary: Queue a restore drill
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         required: true
         content:
@@ -358,7 +358,7 @@ paths:
     post:
       tags: [jobs]
       summary: Queue retention (non-dry-run requires admin)
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         required: true
         content:
@@ -372,7 +372,7 @@ paths:
     get:
       tags: [snapshots]
       summary: List snapshots (served from the cache; `refresh=true` re-reads storage)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - $ref: "#/components/parameters/Name"
         - {name: unit, in: query, schema: {type: string}}
@@ -388,7 +388,7 @@ paths:
     post:
       tags: [snapshots]
       summary: Re-read the snapshot list from storage
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Count, content: {application/json: {schema: {type: object, properties: {snapshots: {type: integer}}}}}}
@@ -396,7 +396,7 @@ paths:
     get:
       tags: [snapshots]
       summary: One snapshot
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
       responses:
         "200": {description: Snapshot, content: {application/json: {schema: {$ref: "#/components/schemas/Snapshot"}}}}
@@ -404,7 +404,7 @@ paths:
     delete:
       tags: [snapshots]
       summary: Delete a snapshot (refused while locked or on legal hold)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
       responses:
         "204": {description: Deleted}
@@ -413,7 +413,7 @@ paths:
     put:
       tags: [snapshots]
       summary: Place or release a legal hold
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}, {$ref: "#/components/parameters/ID"}]
       requestBody:
         required: true
@@ -426,7 +426,7 @@ paths:
     get:
       tags: [snapshots]
       summary: Download one file from a snapshot (audited)
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       parameters:
         - $ref: "#/components/parameters/Name"
         - $ref: "#/components/parameters/ID"
@@ -439,7 +439,7 @@ paths:
     get:
       tags: [keys]
       summary: Keyring status
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Status, content: {application/json: {schema: {$ref: "#/components/schemas/KeyringStatus"}}}}
@@ -447,7 +447,7 @@ paths:
     post:
       tags: [keys]
       summary: Add a new data key (existing snapshots stay readable)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Status, content: {application/json: {schema: {$ref: "#/components/schemas/KeyringStatus"}}}}
@@ -455,7 +455,7 @@ paths:
     post:
       tags: [keys]
       summary: Export age identities for offline escrow (re-authentication required, audited)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       requestBody:
         content:
@@ -468,14 +468,14 @@ paths:
     get:
       tags: [snapshots]
       summary: Per-destination storage summary (from the snapshot cache)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Summary, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/DestinationSummary"}}}}}}}
   /api/v1/discover:
     post:
       tags: [system]
       summary: Discover the repositories a policy or source would back up
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       requestBody:
         content:
           application/json:
@@ -486,14 +486,14 @@ paths:
     get:
       tags: [system]
       summary: Run diagnostics
-      x-bilge-role: operator
+      x-bilge-pump-role: operator
       responses:
         "200": {description: Report, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
   /api/v1/schedules:
     get:
       tags: [system]
       summary: Scheduled entries with next run times
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Schedules, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
 
@@ -501,13 +501,13 @@ paths:
     get:
       tags: [users]
       summary: List users
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       responses:
         "200": {description: Users, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/User"}}}}}}}
     post:
       tags: [users]
       summary: Create a local user (must change password at first sign-in)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       requestBody:
         required: true
         content:
@@ -528,7 +528,7 @@ paths:
     patch:
       tags: [users]
       summary: Update role, status, password or lockout
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/ID"}]
       requestBody:
         required: true
@@ -549,7 +549,7 @@ paths:
     delete:
       tags: [users]
       summary: Delete a user
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/ID"}]
       responses:
         "204": {description: Deleted}
@@ -558,7 +558,7 @@ paths:
     get:
       tags: [users]
       summary: List your API tokens (admins may pass all=true)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters:
         - {name: all, in: query, schema: {type: boolean}}
       responses:
@@ -566,7 +566,7 @@ paths:
     post:
       tags: [users]
       summary: Create an API token (the plaintext is returned once)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       requestBody:
         required: true
         content:
@@ -592,7 +592,7 @@ paths:
     delete:
       tags: [users]
       summary: Revoke a token (owner or admin)
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/ID"}]
       responses:
         "204": {description: Revoked}
@@ -602,7 +602,7 @@ paths:
     get:
       tags: [audit]
       summary: Audit log, newest first
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters:
         - {name: before, in: query, schema: {type: integer, format: int64}}
         - $ref: "#/components/parameters/Limit"
@@ -620,7 +620,7 @@ paths:
     get:
       tags: [audit]
       summary: Verify the audit hash chain
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       responses:
         "200":
           description: Result
@@ -631,21 +631,21 @@ paths:
     get:
       tags: [audit]
       summary: Export the full audit log as JSON Lines
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       responses:
         "200": {description: JSONL, content: {application/x-ndjson: {}}}
   /api/v1/sources:
     get:
       tags: [config]
       summary: List configured sources
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
   /api/v1/sources/{name}:
     get:
       tags: [config]
       summary: One configured source
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -653,7 +653,7 @@ paths:
     put:
       tags: [config]
       summary: Create or replace a source (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       requestBody:
         required: true
@@ -667,7 +667,7 @@ paths:
     delete:
       tags: [config]
       summary: Remove a source (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {$ref: "#/components/responses/SavedVersion"}
@@ -677,14 +677,14 @@ paths:
     get:
       tags: [config]
       summary: List configured destinations
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
   /api/v1/destinations/{name}:
     get:
       tags: [config]
       summary: One configured destination
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -692,7 +692,7 @@ paths:
     put:
       tags: [config]
       summary: Create or replace a destination (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       requestBody:
         required: true
@@ -706,7 +706,7 @@ paths:
     delete:
       tags: [config]
       summary: Remove a destination (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {$ref: "#/components/responses/SavedVersion"}
@@ -716,14 +716,14 @@ paths:
     get:
       tags: [config]
       summary: List configured policies
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
   /api/v1/policies/{name}:
     get:
       tags: [config]
       summary: One configured policy
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -731,7 +731,7 @@ paths:
     put:
       tags: [config]
       summary: Create or replace a policy (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       requestBody:
         required: true
@@ -745,7 +745,7 @@ paths:
     delete:
       tags: [config]
       summary: Remove a policy (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {$ref: "#/components/responses/SavedVersion"}
@@ -755,14 +755,14 @@ paths:
     get:
       tags: [config]
       summary: List configured notifications
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       responses:
         "200": {description: Items, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}}}}
   /api/v1/notifications/{name}:
     get:
       tags: [config]
       summary: One configured notification
-      x-bilge-role: viewer
+      x-bilge-pump-role: viewer
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {description: Item, content: {application/json: {schema: {type: object, additionalProperties: true}}}}
@@ -770,7 +770,7 @@ paths:
     put:
       tags: [config]
       summary: Create or replace a notification (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       requestBody:
         required: true
@@ -784,7 +784,7 @@ paths:
     delete:
       tags: [config]
       summary: Remove a notification (database mode; saves a new version)
-      x-bilge-role: admin
+      x-bilge-pump-role: admin
       parameters: [{$ref: "#/components/parameters/Name"}]
       responses:
         "200": {$ref: "#/components/responses/SavedVersion"}
@@ -795,12 +795,12 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: "API token: bilge_<prefix>_<secret>"
+      description: "API token: bilge_pump_<prefix>_<secret>"
     sessionCookie:
       type: apiKey
       in: cookie
-      name: __Host-bilge_session
-      description: Console session (named bilge_session when served without TLS). Unsafe methods also need X-CSRF-Token.
+      name: __Host-bilge_pump_session
+      description: Console session (named bilge_pump_session when served without TLS). Unsafe methods also need X-CSRF-Token.
   parameters:
     ID: {name: id, in: path, required: true, schema: {type: string}}
     IntID: {name: id, in: path, required: true, schema: {type: integer, format: int64}}

@@ -53,7 +53,7 @@ type scene struct {
 func main() {
 	in := flag.String("in", "docs/assets/demo/cast.txt", "recorded session")
 	out := flag.String("out", "docs/assets/demo.svg", "SVG to write")
-	title := flag.String("title", "bilge", "window title")
+	title := flag.String("title", "bilge-pump", "window title")
 	flag.Parse()
 
 	scenes, err := parse(*in)
@@ -278,8 +278,8 @@ func render(scenes []*scene, total float64, title string) string {
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" role="img" aria-label="bilge terminal demo: backup, verify, restore drill, restore, and the write guard refusing to restore over a source">`+"\n", w, h, w, h)
-	fmt.Fprintf(&b, "<title>bilge demo</title>\n<style>\n")
+	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" role="img" aria-label="bilge-pump terminal demo: backup, verify, restore drill, restore, and the write guard refusing to restore over a source">`+"\n", w, h, w, h)
+	fmt.Fprintf(&b, "<title>bilge-pump demo</title>\n<style>\n")
 	fmt.Fprintf(&b, `text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:%.0fpx;fill:#c9d1d9;white-space:pre}`+"\n", fontSize)
 	b.WriteString(`g,text,rect{animation-duration:` + fmt.Sprintf("%.3fs", total) + `;animation-iteration-count:infinite;animation-timing-function:linear}` + "\n")
 	b.WriteString(`.h{fill:#8b949e;font-weight:600}.d{fill:#8b949e}.u{fill:#79c0ff}.g{fill:#3fb950}.r{fill:#ff7b72}.y{fill:#e3b341}.p{fill:#3fb950;font-weight:700}.c{fill:#f0f6fc;font-weight:600}.bg{fill:#0d1117}.cur{fill:#58a6ff;opacity:0}` + "\n")

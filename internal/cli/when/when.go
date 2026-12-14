@@ -1,5 +1,5 @@
 // Package when parses the human friendly time expressions accepted by the
-// bilge CLI and wizards (--at, --before, --after):
+// bilge-pump CLI and wizards (--at, --before, --after):
 //
 //	2026-03-01T14:00:00Z     RFC 3339
 //	2026-03-01 14:00         local date and time

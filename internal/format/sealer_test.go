@@ -28,7 +28,7 @@ func testKeyring(t *testing.T) *keyring.Keyring {
 
 func TestSealerCombinations(t *testing.T) {
 	k := testKeyring(t)
-	payload := []byte(strings.Repeat("bilge pump sealer payload ", 5000))
+	payload := []byte(strings.Repeat("bilge-pump pump sealer payload ", 5000))
 	for _, alg := range []string{"zstd", "gzip", "s2", "none", ""} {
 		for _, enc := range []bool{false, true} {
 			var kr *keyring.Keyring
@@ -54,7 +54,7 @@ func TestSealerCombinations(t *testing.T) {
 			if enc != CodecEncrypted(codec) {
 				t.Fatalf("codec %q encryption flag mismatch", codec)
 			}
-			if enc && bytes.Contains(buf.Bytes(), []byte("bilge pump")) {
+			if enc && bytes.Contains(buf.Bytes(), []byte("bilge-pump pump")) {
 				t.Fatalf("%s: plaintext visible", codec)
 			}
 			r, err := s.Open(bytes.NewReader(buf.Bytes()), codec)

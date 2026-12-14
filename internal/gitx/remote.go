@@ -87,7 +87,7 @@ func redactedRemote(remote string) string {
 // lfsEndpointConfig pins git-lfs to the endpoint it would derive from the
 // remote URL itself. Without it, a .lfsconfig committed to the repository
 // (lfs.url, lfs.pushurl) would send LFS traffic and credentials to any
-// server; configuration passed by bilge takes precedence over .lfsconfig.
+// server; configuration passed by bilge-pump takes precedence over .lfsconfig.
 func lfsEndpointConfig(remote string) [][2]string {
 	ep := lfsEndpoint(remote)
 	return [][2]string{{"lfs.url", ep}, {"lfs.pushurl", ep}}

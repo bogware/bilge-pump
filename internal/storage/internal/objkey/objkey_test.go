@@ -25,20 +25,20 @@ func TestValidate(t *testing.T) {
 
 func TestEncodeRoundTrip(t *testing.T) {
 	cases := map[string]string{
-		"plain":         "plain",
-		"a:b":           "a%3Ab",
-		"100%":          "100%25",
-		"CON":           "%43ON",
-		"nul.txt":       "%6Eul.txt",
-		"console":       "console",
-		"trail.":        "trail%2E",
-		"space ":        "space%20",
-		".bilge-meta":   "%2Ebilge-meta",
-		".hidden":       ".hidden",
-		"q?*\"<>|\\":    "q%3F%2A%22%3C%3E%7C%5C",
-		"ünï":           "ünï",
-		"tab\there":     "tab%09here",
-		"COM1.backup.x": "%43OM1.backup.x",
+		"plain":            "plain",
+		"a:b":              "a%3Ab",
+		"100%":             "100%25",
+		"CON":              "%43ON",
+		"nul.txt":          "%6Eul.txt",
+		"console":          "console",
+		"trail.":           "trail%2E",
+		"space ":           "space%20",
+		".bilge-pump-meta": "%2Ebilge-pump-meta",
+		".hidden":          ".hidden",
+		"q?*\"<>|\\":       "q%3F%2A%22%3C%3E%7C%5C",
+		"ünï":              "ünï",
+		"tab\there":        "tab%09here",
+		"COM1.backup.x":    "%43OM1.backup.x",
 	}
 	for in, want := range cases {
 		got := EncodeSegment(in)

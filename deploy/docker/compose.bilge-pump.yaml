@@ -6,29 +6,29 @@ destinations:
     storage:
       type: s3
       s3:
-        bucket: bilge-backups
+        bucket: bilge-pump-backups
         endpoint: http://minio:9000
         region: us-east-1
         usePathStyle: true
         insecure: true
-        accessKeyId: env:BILGE_S3_ACCESS_KEY
-        secretAccessKey: env:BILGE_S3_SECRET_KEY
+        accessKeyId: env:BILGE_PUMP_S3_ACCESS_KEY
+        secretAccessKey: env:BILGE_PUMP_S3_SECRET_KEY
     encryption:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 server:
   listen: ":8080"
   publicUrl: http://localhost:8080
   configMode: database
   store:
     driver: postgres
-    dsn: env:BILGE_DATABASE_URL
+    dsn: env:BILGE_PUMP_DATABASE_URL
   auth:
     local:
       bootstrapAdmin: admin
-      bootstrapAdminPassword: env:BILGE_ADMIN_PASSWORD
+      bootstrapAdminPassword: env:BILGE_PUMP_ADMIN_PASSWORD
 telemetry:
   log:
     format: json

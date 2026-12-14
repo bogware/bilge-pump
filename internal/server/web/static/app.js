@@ -1,4 +1,4 @@
-// bilge console progressive enhancement. Everything works without JS;
+// bilge-pump console progressive enhancement. Everything works without JS;
 // this adds confirmations, copy buttons, local times, conditional form
 // sections and live job logs over Server-Sent Events.
 (function () {

@@ -1,6 +1,6 @@
 # Azure DevOps
 
-bilge supports **Azure DevOps Services** (`dev.azure.com`, including legacy
+bilge-pump supports **Azure DevOps Services** (`dev.azure.com`, including legacy
 `*.visualstudio.com` organizations) and **Azure DevOps Server** (on-premises
 collections).
 

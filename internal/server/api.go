@@ -1458,7 +1458,7 @@ func (s *Server) apiAuditVerify(w http.ResponseWriter, r *http.Request, _ *princ
 func (s *Server) apiAuditExport(w http.ResponseWriter, r *http.Request, p *principal) error {
 	s.audit(r.Context(), p.Name(), "audit.export", "", nil, s.clientIP(r))
 	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Content-Disposition", `attachment; filename="bilge-audit.jsonl"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="bilge-pump-audit.jsonl"`)
 	enc := json.NewEncoder(w)
 	err := s.store.IterateAudit(r.Context(), func(e store.AuditEntry) error { return enc.Encode(e) })
 	if err != nil {

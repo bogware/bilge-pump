@@ -1,6 +1,6 @@
 # REST API
 
-`bilge server` exposes a versioned JSON API under `/api/v1`. The web console
+`bilge-pump server` exposes a versioned JSON API under `/api/v1`. The web console
 is built on the same API, so anything you can do in the console you can
 automate.
 
@@ -18,8 +18,8 @@ automate.
 Example: download the API description and list the endpoints.
 
 ```sh
-curl -sS https://bilge.example.com/api/v1/openapi.json \
-  -H "Authorization: Bearer $BILGE_TOKEN" | jq -r '.paths | keys[]'
+curl -sS https://bilge-pump.example.com/api/v1/openapi.json \
+  -H "Authorization: Bearer $BILGE_PUMP_TOKEN" | jq -r '.paths | keys[]'
 ```
 
 See the OpenAPI document for the authoritative list of endpoints and

@@ -1,4 +1,4 @@
-// Package store persists bilge server state (users, sessions, API tokens,
+// Package store persists bilge-pump server state (users, sessions, API tokens,
 // configuration versions, jobs and their events, a snapshot cache and the
 // hash-chained audit log) in SQLite or PostgreSQL.
 //

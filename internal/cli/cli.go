@@ -1,4 +1,4 @@
-// Package cli implements the `bilge` command line interface. Commands are
+// Package cli implements the `bilge-pump` command line interface. Commands are
 // thin: they translate flags into engine requests and render results as text
 // or JSON. Interactive flows live in internal/wizard.
 package cli
@@ -122,7 +122,7 @@ func (a *app) exitCode(err error) int {
 	var ue *usageError
 	if errors.As(err, &ue) || isCobraUsageError(err) {
 		fmt.Fprintln(a.io.Err, "Error: "+redact.Error(err))
-		fmt.Fprintln(a.io.Err, "Run 'bilge --help' or 'bilge <command> --help' for usage.")
+		fmt.Fprintln(a.io.Err, "Run 'bilge-pump --help' or 'bilge-pump <command> --help' for usage.")
 		return ExitUsage
 	}
 	if errors.Is(err, context.Canceled) {
@@ -147,13 +147,13 @@ func isCobraUsageError(err error) bool {
 
 func (a *app) rootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "bilge",
+		Use:   "bilge-pump",
 		Short: "Back up and restore your VCS platforms (GitHub, Azure DevOps, ...)",
-		Long: `bilge takes complete, encrypted, verifiable backups of GitHub and Azure DevOps
+		Long: `bilge-pump takes complete, encrypted, verifiable backups of GitHub and Azure DevOps
 (git data, LFS, wikis, issues, pull requests, work items, pipelines, settings
 and more) to the storage of your choice, and restores them anywhere.
 
-Get started with 'bilge init', then 'bilge backup'.`,
+Get started with 'bilge-pump init', then 'bilge-pump backup'.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Version:       version.Get().Version,
@@ -165,7 +165,7 @@ Get started with 'bilge init', then 'bilge backup'.`,
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &usageError{err} })
 
 	pf := root.PersistentFlags()
-	pf.StringVarP(&a.cfgPath, "config", "c", "", "config file (default: $BILGE_CONFIG, ./bilge.yaml|toml|json, user config dir)")
+	pf.StringVarP(&a.cfgPath, "config", "c", "", "config file (default: $BILGE_PUMP_CONFIG, ./bilge-pump.yaml|toml|json, user config dir)")
 	pf.StringVar(&a.logLevel, "log-level", "", "log level: debug, info, warn, error (overrides config)")
 	pf.StringVar(&a.logFormat, "log-format", "", "log format: text or json (overrides config)")
 	pf.StringVarP(&a.output, "output", "o", "text", "output format: text or json")
@@ -194,7 +194,7 @@ Get started with 'bilge init', then 'bilge backup'.`,
 
 // annOutputFile marks commands where --output may name a file instead of a
 // format (config schema / config export).
-const annOutputFile = "bilge/output-file"
+const annOutputFile = "bilge-pump/output-file"
 
 // setup validates global flags and prepares the printer.
 func (a *app) setup(cmd *cobra.Command) error {
@@ -253,7 +253,7 @@ func (a *app) runtime(ctx context.Context) error {
 	}
 	a.secrets = secret.NewResolver()
 	tel, err := a.hooks.SetupTelemetry(ctx, cfg.Telemetry, TelemetryOptions{
-		Service: "bilge", Stderr: a.io.Err, LevelOverride: a.logLevel, FormatOverride: a.logFormat, Secrets: a.secrets,
+		Service: "bilge-pump", Stderr: a.io.Err, LevelOverride: a.logLevel, FormatOverride: a.logFormat, Secrets: a.secrets,
 	})
 	if err != nil {
 		return fmt.Errorf("setting up telemetry: %w", err)

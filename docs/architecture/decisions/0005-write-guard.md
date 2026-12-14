@@ -1,4 +1,4 @@
-# ADR 0005: bilge never writes to what it backs up
+# ADR 0005: bilge-pump never writes to what it backs up
 
 - Status: accepted
 - Date: 2026-12-11
@@ -14,7 +14,7 @@ so "read-only everywhere" is not an option.
 
 ## Decision
 
-bilge may only write to resources it created itself, or that an operator
+bilge-pump may only write to resources it created itself, or that an operator
 explicitly adopted, and never to a backup source. Protection always wins
 over ownership. This is enforced in independent layers that each fail
 closed (`internal/guard`):
@@ -32,32 +32,32 @@ closed (`internal/guard`):
    protected. Restores, drills and replicas run under a *write* guard.
    Restores also protect, for the run, every unit on the destination and the
    snapshot's own source, so a fresh disaster-recovery host with no ledger
-   history is just as safe. A restore target must be new (bilge creates it),
+   history is just as safe. A restore target must be new (bilge-pump creates it),
    empty (plain git remotes, then claimed), or owned from an earlier run with
    the same immutable ID. Drills may delete only repositories the ledger
-   shows bilge created, re-checking the live ID. `--force` and
+   shows bilge-pump created, re-checking the live ID. `--force` and
    `--allow-existing` never override the guard.
 4. **Credentials.** `doctor` warns when a source credential can write.
    Read-only credentials for backups are recommended.
 
 The ledger lives at `<cacheDir>/guard/ledger.json` (file-locked, atomically
-replaced). `bilge guard adopt` is the only way to hand bilge an existing
+replaced). `bilge-pump guard adopt` is the only way to hand bilge-pump an existing
 resource, e.g. an empty sandbox organization; it refuses anything a
 configured source covers or that was ever backed up, and adopted resources
 are never deleted.
 
 ## Consequences
 
-- bilge cannot roll a damaged repository back in place, or restore over an
+- bilge-pump cannot roll a damaged repository back in place, or restore over an
   existing one. Disaster recovery restores into new repositories (or a new
   project/organization) which operators verify and then rename or swap.
   Repositories deleted from a protected organization are restored under a
   new name.
 - Organization-level metadata (teams, settings, org secrets) can only be
-  restored into an organization bilge owns (adopted); restoring it into a
+  restored into an organization bilge-pump owns (adopted); restoring it into a
   backed-up organization is a manual step.
 - Azure DevOps restores create the target project when it is missing, so
-  project-level artifacts (work items, pipelines…) land in a project bilge
+  project-level artifacts (work items, pipelines…) land in a project bilge-pump
   owns; restoring a repository into an existing project restores the
   repository and its pull requests only.
 - Every new provider must classify its mutating requests; anything it does

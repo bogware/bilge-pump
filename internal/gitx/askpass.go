@@ -12,10 +12,10 @@ import (
 //
 //nolint:gosec // environment variable names, not credentials
 const (
-	envAskpass         = "BILGE_ASKPASS"
-	envAskpassUsername = "BILGE_ASKPASS_USERNAME"
-	envAskpassPassword = "BILGE_ASKPASS_PASSWORD"
-	envAskpassHost     = "BILGE_ASKPASS_HOST"
+	envAskpass         = "BILGE_PUMP_ASKPASS"
+	envAskpassUsername = "BILGE_PUMP_ASKPASS_USERNAME"
+	envAskpassPassword = "BILGE_PUMP_ASKPASS_PASSWORD"
+	envAskpassHost     = "BILGE_PUMP_ASKPASS_HOST"
 )
 
 // AskpassMain must be called first thing in main(). When the process was

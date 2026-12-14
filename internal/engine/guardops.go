@@ -11,14 +11,14 @@ import (
 	"github.com/bogware/bilge-pump/internal/model"
 )
 
-// GuardEntries lists the write-guard ledger: resources bilge owns and
+// GuardEntries lists the write-guard ledger: resources bilge-pump owns and
 // protected backup sources.
 func (e *Engine) GuardEntries() []guard.Entry { return e.ledger.Entries() }
 
-// GuardAdopt hands an existing resource to bilge as a dedicated restore
+// GuardAdopt hands an existing resource to bilge-pump as a dedicated restore
 // target (e.g. an empty sandbox organization). It is refused for anything a
 // configured source covers or that was ever backed up. Adopted resources can
-// be written to but are never deleted by bilge.
+// be written to but are never deleted by bilge-pump.
 func (e *Engine) GuardAdopt(spec, note string) (guard.Resource, error) {
 	r, err := guard.ParseSpec(spec)
 	if err != nil {

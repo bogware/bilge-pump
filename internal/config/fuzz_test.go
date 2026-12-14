@@ -28,7 +28,7 @@ func maskSensitiveEnv(f *testing.F) {
 }
 
 func addExampleSeeds(f *testing.F) {
-	paths, _ := filepath.Glob(filepath.Join("..", "..", "examples", "*", "bilge.*"))
+	paths, _ := filepath.Glob(filepath.Join("..", "..", "examples", "*", "bilge-pump.*"))
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {

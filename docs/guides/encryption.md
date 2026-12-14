@@ -1,11 +1,11 @@
 # Encryption
 
-bilge encrypts on the client, **before** anything reaches storage. Storage
+bilge-pump encrypts on the client, **before** anything reaches storage. Storage
 providers and anyone with bucket access see only ciphertext.
 
 ## Design
 
-Each encrypted destination has a **keyring** at `<prefix>/bilge/keyring.json`:
+Each encrypted destination has a **keyring** at `<prefix>/bilge-pump/keyring.json`:
 
 ```mermaid
 flowchart TB
@@ -27,21 +27,21 @@ flowchart TB
   derived from the genesis identity (see the
   [restore runbook](restore.md#kopia-format)).
 - The keyring contains no plaintext keys. Every change also writes a copy
-  to `bilge/keyring-history/`.
+  to `bilge-pump/keyring-history/`.
 
 ## Integrity and authenticity
 
 age encryption keeps data confidential, but it does not prove who wrote it:
 the keyring's recipients are public, so anyone who can write to the
-storage could encrypt data of their own. bilge therefore also
+storage could encrypt data of their own. bilge-pump therefore also
 authenticates what it reads back, so that someone with write access to the
 storage but without a key wrapper cannot alter backups unnoticed or steer
-bilge into encrypting to their key:
+bilge-pump into encrypting to their key:
 
 - **Keyring endorsements.** Every identity after the first (genesis)
-  carries an endorsement: an HMAC by the previous identity. bilge refuses
+  carries an endorsement: an HMAC by the previous identity. bilge-pump refuses
   a keyring with an identity that was added, replaced or reordered without
-  one. Rotation therefore needs the newest identity unlocked, and bilge
+  one. Rotation therefore needs the newest identity unlocked, and bilge-pump
   refuses to encrypt while the newest identity is locked or unverified.
 - **Keyring pinning.** Each host records the identities it has trusted in
   `<workspace.cacheDir>/destinations/<destination>/keyring-trust.json` and logs a warning
@@ -52,21 +52,21 @@ bilge into encrypting to their key:
 - **Authenticated snapshots.** On encrypted destinations `snapshot.json`
   records the identity that wrote it (`keyId`) and an HMAC (`mac`) keyed
   from that identity. It lists every object with the SHA-256 of its stored
-  bytes, so the MAC covers the whole snapshot. bilge checks it on every
+  bytes, so the MAC covers the whole snapshot. bilge-pump checks it on every
   list, restore and verify, checks each object's hash before decrypting
   it, and refuses plaintext objects or an embedded plaintext manifest on an
   encrypted destination. `state.json` (legal hold and extended retention)
-  is not authenticated: it only decides what bilge deletes, and
+  is not authenticated: it only decides what bilge-pump deletes, and
   storage-level locks still apply.
 - MAC keys are derived with HKDF-SHA256 from an identity
-  (`salt = "bilge-mac-v1"`, `info = "bilge:<purpose>"`), so anyone who can
+  (`salt = "bilge-pump-mac-v1"`, `info = "bilge-pump:<purpose>"`), so anyone who can
   unwrap that identity, including after a rotation, can verify.
 
 On destinations with `encryption: none` nothing is authenticated: anyone
 with write access to the storage can change what a restore produces.
 
 Whatever the destination, a restore never takes a repository's
-configuration or hooks from storage: bilge writes a fresh `config`, drops
+configuration or hooks from storage: bilge-pump writes a fresh `config`, drops
 `hooks/` and links to other repositories (`objects/info/alternates`,
 `commondir`), and refuses archives that contain symlinks or entries outside
 their directory.
@@ -78,21 +78,21 @@ encryption:
   mode: age            # default; "none" disables encryption (warned and recorded)
   wrappers:
     - type: passphrase
-      passphrase: keyring:bilge/s3-primary      # 12+ characters
+      passphrase: keyring:bilge-pump/s3-primary      # 12+ characters
     - type: age                                 # escrow / break-glass (age1pq1... or age1... recipients)
       recipients: [age1...]
       # identity: file:/secure/break-glass.txt  # only needed to unlock with this wrapper
     - type: aws-kms
       keyId: arn:aws:kms:us-east-1:111111111111:key/...
     - type: azure-keyvault
-      keyId: https://example-kv.vault.azure.net/keys/bilge
+      keyId: https://example-kv.vault.azure.net/keys/bilge-pump
       azure: {method: managed-identity}
     - type: gcp-kms
-      keyId: projects/example/locations/global/keyRings/bilge/cryptoKeys/keyring
+      keyId: projects/example/locations/global/keyRings/bilge-pump/cryptoKeys/keyring
     - type: vault-transit
       vaultAddress: https://vault.example.com
       vaultToken: env:VAULT_TOKEN
-      keyId: bilge-keyring
+      keyId: bilge-pump-keyring
 ```
 
 For `aws-kms`, `region` defaults to the region in a key or alias ARN, then
@@ -110,29 +110,29 @@ automatically on the next run.
 ## Operations
 
 ```sh
-bilge keys status --destination s3-primary
-bilge keys rotate --destination s3-primary                  # new identity for new data
-bilge keys export-identities --destination s3-primary -O ids.txt   # break-glass; mode 0600; audit-logged
+bilge-pump keys status --destination s3-primary
+bilge-pump keys rotate --destination s3-primary                  # new identity for new data
+bilge-pump keys export-identities --destination s3-primary -O ids.txt   # break-glass; mode 0600; audit-logged
 ```
 
 - **Rotation** adds a new identity, endorsed by the previous one, and new
   snapshots use it. Old snapshots stay readable with the old identities,
   which remain in the keyring. Re-encrypting old data isn't necessary. It
   ages out through retention. Rotation needs a wrapper that unlocks every
-  identity (bilge wraps every identity with every configured wrapper).
+  identity (bilge-pump wraps every identity with every configured wrapper).
 - **Removing a wrapper**: remove it from the configuration and rotate. The
   keyring refuses to remove the last wrapper of any identity.
 - **Compromised wrapper**: rotate immediately, revoke the wrapper (disable
   the KMS key grant, change the passphrase), and consider writing a fresh
   full copy to a new destination.
 
-## Decrypting without bilge
+## Decrypting without bilge-pump
 
 ```sh
 age -d -i ids.txt object.age | zstd -d > object
 ```
 
-See [Restoring without bilge](restore.md#restoring-without-bilge).
+See [Restoring without bilge-pump](restore.md#restoring-without-bilge-pump).
 
 ## Transport and at rest
 

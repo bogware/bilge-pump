@@ -13,7 +13,7 @@
 // there is a brief window in which a new blob is not yet protected.
 //
 // Azure metadata names must be C# identifiers, so metadata keys are encoded
-// reversibly (bilge-codec -> bm_bilge_2dcodec); values outside printable
+// reversibly (bilge-pump-codec -> bm_bilge_2dpump_2dcodec); values outside printable
 // ASCII are percent-encoded.
 package azure
 

@@ -1,6 +1,6 @@
 # GitHub
 
-bilge supports **github.com**, **GitHub Enterprise Cloud** (including
+bilge-pump supports **github.com**, **GitHub Enterprise Cloud** (including
 Enterprise Managed Users and **ghe.com** data residency) and **GitHub
 Enterprise Server**.
 
@@ -22,7 +22,7 @@ sources:
       auth:
         method: app                       # app | token | device
         appId: 123456
-        privateKey: aws-sm:bilge/github-app#privateKey
+        privateKey: aws-sm:bilge-pump/github-app#privateKey
     scope:
       exclude: ["example-org/tmp-*"]
       includeForks: false
@@ -34,7 +34,7 @@ sources:
 |--------|------------|-------|
 | `app` (**recommended for organizations**) | Production | Each installation gets its own, larger rate limit and uses no user seat. Tokens are short-lived. Installations are discovered per organization unless `installationId` is set. |
 | `token` | Personal accounts, small setups | Fine-grained PAT (preferred) or classic PAT. |
-| `device` | Interactive wizard | `bilge auth github-device --source github` signs in with the browser device flow and stores the token in the OS keychain. Needs an OAuth app `clientId`. |
+| `device` | Interactive wizard | `bilge-pump auth github-device --source github` signs in with the browser device flow and stores the token in the OS keychain. Needs an OAuth app `clientId`. |
 
 ## Permissions
 
@@ -70,11 +70,11 @@ GitHub would refuse with GH007; see
 Without the permission the check is skipped.
 
 When a permission is missing, the artifact is recorded as **skipped** with
-the reason in the manifest, and `bilge sources check` warns about it ahead
+the reason in the manifest, and `bilge-pump sources check` warns about it ahead
 of time:
 
 ```sh
-bilge sources check github
+bilge-pump sources check github
 ```
 
 ## Enterprise Managed Users (EMU)
@@ -100,6 +100,6 @@ API responses.
 
 ## Rate limits
 
-bilge honours `Retry-After` and secondary rate limits with exponential
-backoff (`http.maxRetries`, default 8). `bilge sources check` reports the
+bilge-pump honours `Retry-After` and secondary rate limits with exponential
+backoff (`http.maxRetries`, default 8). `bilge-pump sources check` reports the
 remaining budget.

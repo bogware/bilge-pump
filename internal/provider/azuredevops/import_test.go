@@ -198,7 +198,7 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 			Key   string
 			Value bool
 		}
-		if json.Unmarshal(b, &req) != nil || json.Unmarshal([]byte(req.Option), &opt) != nil || r.URL.Query().Get("repositoryId") != "id-widgets-bilge-drill-1" {
+		if json.Unmarshal(b, &req) != nil || json.Unmarshal([]byte(req.Option), &opt) != nil || r.URL.Query().Get("repositoryId") != "id-widgets-bilge-pump-drill-1" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -223,11 +223,11 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 	if _, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets"}, nil); err == nil {
 		t.Fatal("expected error when creation is not allowed")
 	}
-	u, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets-bilge-drill-1", Create: true}, nil)
+	u, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: "widgets-bilge-pump-drill-1", Create: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Repo.CloneURL != "https://example.com/widgets-bilge-drill-1" || u.Repo.Extra[extraRepoID] != "id-widgets-bilge-drill-1" {
+	if u.Repo.CloneURL != "https://example.com/widgets-bilge-pump-drill-1" || u.Repo.Extra[extraRepoID] != "id-widgets-bilge-pump-drill-1" {
 		t.Fatalf("unit = %+v", u.Repo)
 	}
 	// Commit mention linking is turned off before restored history is
@@ -247,7 +247,7 @@ func TestEnsureRepoAndDeleteRepo(t *testing.T) {
 	if err := p.DeleteRepo(ctx, u); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("DELETE /contoso/Fabrikam/_apis/git/repositories/id-widgets-bilge-drill-1") != 1 {
+	if f.count("DELETE /contoso/Fabrikam/_apis/git/repositories/id-widgets-bilge-pump-drill-1") != 1 {
 		t.Fatalf("calls = %v", f.mutations())
 	}
 }

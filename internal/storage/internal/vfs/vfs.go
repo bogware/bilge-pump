@@ -1,7 +1,7 @@
 // Package vfs implements storage.Backend on top of a minimal remote
 // filesystem driver (SFTP, WebDAV, rclone). It provides key validation and
 // portable encoding, sidecar metadata (ContentType / Metadata are stored as
-// JSON under .bilge-meta/), hidden temp/meta directories and lexically
+// JSON under .bilge-pump-meta/), hidden temp/meta directories and lexically
 // sorted listing, so drivers only implement plain file operations.
 //
 // These backends do not support WORM retention or legal holds.

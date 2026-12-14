@@ -28,7 +28,7 @@ import (
 )
 
 // SubPrefix is the folder (below the destination prefix) holding kopia's
-// blobs. The destination prefix itself also holds bilge/keyring.json, so the
+// blobs. The destination prefix itself also holds bilge-pump/keyring.json, so the
 // two never collide.
 const SubPrefix = "kopia"
 
@@ -69,7 +69,7 @@ func limits(d config.Destination) throttling.Limits {
 	return l
 }
 
-// openStorage maps a bilge destination storage config onto a kopia blob
+// openStorage maps a bilge-pump destination storage config onto a kopia blob
 // storage driver. isCreate allows drivers to create missing directories.
 func openStorage(ctx context.Context, d config.Destination, secrets secretFunc, isCreate bool) (*storageResult, error) {
 	res := &storageResult{}

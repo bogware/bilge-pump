@@ -40,7 +40,7 @@ the two most recent minor releases are supported.
 
 ## Scope
 
-In scope: the `bilge` CLI, the server/web console, container images, Helm
+In scope: the `bilge-pump` CLI, the server/web console, container images, Helm
 chart and deployment templates published from this repository, and the backup
 data formats (confidentiality and integrity of encrypted backups).
 

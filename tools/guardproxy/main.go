@@ -1,6 +1,6 @@
 // Command guardproxy is an intercepting HTTPS proxy used for live tests of
-// bilge against real GitHub and Azure DevOps accounts. It is an independent
-// safety layer that shares no code with bilge's own write guard: it decrypts
+// bilge-pump against real GitHub and Azure DevOps accounts. It is an independent
+// safety layer that shares no code with bilge-pump's own write guard: it decrypts
 // traffic with a throwaway CA and refuses any request that could change
 // something outside the sandbox.
 //
@@ -402,7 +402,7 @@ func (p *proxy) classify(req *http.Request) (bool, string, error) {
 				return true, "graphql query", nil
 			}
 			if p.pol.restore {
-				return true, "graphql mutation (restore mode; scoped by bilge)", nil
+				return true, "graphql mutation (restore mode; scoped by bilge-pump)", nil
 			}
 			return false, "graphql mutation in readonly mode", nil
 		case seg(0) == "repos" || seg(0) == "orgs" || seg(0) == "users":
@@ -551,7 +551,7 @@ func loadOrCreateCA(dir string) (*tls.Certificate, error) {
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(time.Now().UnixNano()),
-		Subject:               pkix.Name{CommonName: "bilge guardproxy test CA (throwaway)"},
+		Subject:               pkix.Name{CommonName: "bilge-pump guardproxy test CA (throwaway)"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(7 * 24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,

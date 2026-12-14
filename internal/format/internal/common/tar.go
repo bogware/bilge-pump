@@ -155,7 +155,7 @@ func noSymlinkOnPath(root, rel string) error {
 // cleaned slash path; entries it rejects are skipped.
 //
 // Archives are untrusted input. Entries must be relative paths inside dst;
-// symbolic and hard links are refused (bilge never archives them, and a
+// symbolic and hard links are refused (bilge-pump never archives them, and a
 // chain of individually harmless links can point outside dst); nothing is
 // ever written through an existing symlink; and every write goes through
 // an os.Root at dst, which cannot reach outside it.

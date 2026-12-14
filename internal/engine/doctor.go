@@ -111,7 +111,7 @@ func (e *Engine) doctor(ctx context.Context) *DoctorReport {
 			protected++
 		}
 	}
-	add("safety", "write guard", CheckOK, fmt.Sprintf("backup sources are read-only; restores write only to resources bilge created (%d owned, %d protected; ledger %s)", owned, protected, e.ledger.Path()))
+	add("safety", "write guard", CheckOK, fmt.Sprintf("backup sources are read-only; restores write only to resources bilge-pump created (%d owned, %d protected; ledger %s)", owned, protected, e.ledger.Path()))
 	for _, w := range e.guardHostWarnings() {
 		add("safety", "write guard hosts", CheckWarn, w)
 	}
@@ -186,10 +186,10 @@ func (e *Engine) checkDestination(ctx context.Context, name string) error {
 	return probeStorage(ctx, d.storage)
 }
 
-// errNotInitialized: storage works but holds no bilge data yet.
-var errNotInitialized = errors.New("storage is reachable and writable but holds no bilge data yet; the first backup (or `bilge destinations init`) creates the keyring and repository")
+// errNotInitialized: storage works but holds no bilge-pump data yet.
+var errNotInitialized = errors.New("storage is reachable and writable but holds no bilge-pump data yet; the first backup (or `bilge-pump destinations init`) creates the keyring and repository")
 
-// destinationInitialized reports whether a destination already holds bilge
+// destinationInitialized reports whether a destination already holds bilge-pump
 // data: its keyring when encrypted, otherwise any object.
 func destinationInitialized(ctx context.Context, b storage.Backend, cfg *config.Destination) (bool, error) {
 	if cfg.Encrypted() {
@@ -218,8 +218,8 @@ func probeStorage(ctx context.Context, b storage.Backend) error {
 	// One fixed key: on a bucket with a default retention rule the probe
 	// cannot be deleted, and a fixed key keeps that to one object (whose
 	// versions expire) instead of a new locked object per run.
-	key := "bilge/doctor/probe"
-	payload := []byte("bilge doctor probe")
+	key := "bilge-pump/doctor/probe"
+	payload := []byte("bilge-pump doctor probe")
 	if err := b.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)), storage.PutOptions{ContentType: "text/plain"}); err != nil {
 		return fmt.Errorf("write probe failed: %w", err)
 	}
@@ -245,9 +245,9 @@ func probeStorage(ctx context.Context, b storage.Backend) error {
 }
 
 // errProbeRetained: the destination works, but the bucket retains every
-// object (a default retention rule), which bilge does not need and which
+// object (a default retention rule), which bilge-pump does not need and which
 // keeps temporary objects such as leases and probes for the whole period.
-var errProbeRetained = errors.New("the storage retains every object it writes (a bucket default retention rule?); bilge sets retention per object itself, so a default rule only keeps temporary objects such as leases and probes locked — see the storage guide")
+var errProbeRetained = errors.New("the storage retains every object it writes (a bucket default retention rule?); bilge-pump sets retention per object itself, so a default rule only keeps temporary objects such as leases and probes locked — see the storage guide")
 
 func (e *Engine) keyringStatus(ctx context.Context, name string) (*KeyringStatus, error) {
 	cfg, ok := e.cfg.Destination(name)
@@ -318,7 +318,7 @@ func (e *Engine) exportIdentities(ctx context.Context, name string) (string, err
 }
 
 // checkSourceWriteAccess warns when a source credential could change the
-// source. bilge never needs that: the write guard refuses such writes, but
+// source. bilge-pump never needs that: the write guard refuses such writes, but
 // a read-only credential is the strongest protection.
 func (e *Engine) checkSourceWriteAccess(ctx context.Context, name string, add func(cat, name, status, detail string)) {
 	p, err := e.provider(ctx, name)
@@ -336,7 +336,7 @@ func (e *Engine) checkSourceWriteAccess(ctx context.Context, name string, add fu
 	case !known:
 		add("safety", "source "+name+" credential", CheckOK, "permissions unknown ("+detail+"); a read-only credential is recommended for backups")
 	case canWrite:
-		add("safety", "source "+name+" credential", CheckWarn, "the credential can write to the source ("+detail+"); bilge's write guard refuses such writes, but use a read-only credential for backups and a separate one for restores")
+		add("safety", "source "+name+" credential", CheckWarn, "the credential can write to the source ("+detail+"); bilge-pump's write guard refuses such writes, but use a read-only credential for backups and a separate one for restores")
 	default:
 		add("safety", "source "+name+" credential", CheckOK, "read-only")
 	}

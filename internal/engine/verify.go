@@ -98,7 +98,7 @@ func (e *Engine) verify(ctx context.Context, req VerifyRequest) ([]VerifyResult,
 	if len(failures) > 0 && pol != nil {
 		e.dispatch(context.WithoutCancel(ctx), pol.Notifications, notify.Event{
 			Type: notify.EventVerifyFailure, Severity: "error", Time: nowUTC(), Policy: pol.Name, RunID: runID,
-			Title: "bilge: backup verification failed", Summary: fmt.Sprintf("%d problem(s) found while verifying backups.", len(failures)), Failures: failures,
+			Title: "bilge-pump: backup verification failed", Summary: fmt.Sprintf("%d problem(s) found while verifying backups.", len(failures)), Failures: failures,
 		})
 	}
 	return out, nil
@@ -274,9 +274,9 @@ func (e *Engine) drill(ctx context.Context, req DrillRequest) (*DrillResult, err
 	ev := notify.Event{Time: res.FinishedAt, Policy: pol.Name, RunID: runID,
 		Facts: []notify.Fact{{Name: "Checks", Value: fmt.Sprint(len(res.Checks))}, {Name: "Failed", Value: fmt.Sprint(failed)}}}
 	if res.Status == StatusSuccess {
-		ev.Type, ev.Severity, ev.Title = notify.EventDrillSuccess, "info", "bilge: restore drill passed for "+pol.Name
+		ev.Type, ev.Severity, ev.Title = notify.EventDrillSuccess, "info", "bilge-pump: restore drill passed for "+pol.Name
 	} else {
-		ev.Type, ev.Severity, ev.Title = notify.EventDrillFailure, "error", "bilge: restore drill failed for "+pol.Name
+		ev.Type, ev.Severity, ev.Title = notify.EventDrillFailure, "error", "bilge-pump: restore drill failed for "+pol.Name
 		for _, c := range res.Checks {
 			if !c.OK() {
 				ev.Failures = append(ev.Failures, c.UnitKey+": "+c.Error)
@@ -299,7 +299,7 @@ func (e *Engine) providerDrill(ctx context.Context, runID string, pol *config.Po
 	if s.Unit.Type != model.UnitRepo {
 		return true
 	}
-	name := fmt.Sprintf("%s-bilge-drill-%s", model.SanitizeKeySegment(s.Unit.Name), strings.ToLower(runID[len(runID)-8:]))
+	name := fmt.Sprintf("%s-bilge-pump-drill-%s", model.SanitizeKeySegment(s.Unit.Name), strings.ToLower(runID[len(runID)-8:]))
 	rr, err := e.restore(ctx, RestoreRequest{Destination: dest, SnapshotID: s.ID, Target: RestoreTarget{
 		Type: TargetProvider, Source: pol.Drill.TargetSource, Owner: pol.Drill.TargetOwner, Name: name, Visibility: "private", Create: true,
 	}, Kinds: []model.ArtifactKind{model.ArtifactGit, model.ArtifactLFS}})
@@ -375,7 +375,7 @@ func (e *Engine) writeDrillReports(pol *config.Policy, res *DrillResult) ([]stri
 	if err := write("drill.json", js); err != nil {
 		return files, err
 	}
-	suite := junitSuite{Name: "bilge drill " + pol.Name, Tests: len(res.Checks), Time: res.FinishedAt.Sub(res.StartedAt).Seconds()}
+	suite := junitSuite{Name: "bilge-pump drill " + pol.Name, Tests: len(res.Checks), Time: res.FinishedAt.Sub(res.StartedAt).Seconds()}
 	for _, c := range res.Checks {
 		jc := junitCase{Name: c.UnitKey, Classname: c.Destination, Time: c.DurationSec}
 		if !c.OK() {

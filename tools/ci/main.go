@@ -46,11 +46,13 @@ func init() {
 			return run("go", "run", "golang.org/x/vuln/cmd/govulncheck@"+govulncheckVersion, "./...")
 		}},
 		"secrets": {"gitleaks over working tree and git history", secrets},
-		"build":   {"build ./bin/bilge for the host platform", build},
+		"build":   {"build ./bin/bilge-pump for the host platform", build},
 		"cross":   {"cross-compile all release platforms into ./dist (smoke test)", cross},
-		"docker":  {"build the container image (bilge:dev)", func() error { return run("docker", "build", "-t", "bilge:dev", "-f", "deploy/docker/Dockerfile", ".") }},
+		"docker": {"build the container image (bilge-pump:dev)", func() error {
+			return run("docker", "build", "-t", "bilge-pump:dev", "-f", "deploy/docker/Dockerfile", ".")
+		}},
 		"schema": {"regenerate the config JSON Schema", func() error {
-			return run("go", "run", "./cmd/bilge", "config", "schema", "--output", "schema/bilge.schema.json")
+			return run("go", "run", "./cmd/bilge-pump", "config", "schema", "--output", "schema/bilge-pump.schema.json")
 		}},
 		"all": {"fmt tidy vet lint test vuln secrets build", all},
 	}
@@ -158,7 +160,7 @@ func lint() error {
 }
 
 func raceSupported() bool {
-	if os.Getenv("BILGE_CI_NO_RACE") != "" {
+	if os.Getenv("BILGE_PUMP_CI_NO_RACE") != "" {
 		return false
 	}
 	if runtime.GOOS == "windows" || os.Getenv("CGO_ENABLED") == "0" {
@@ -202,12 +204,12 @@ func integration() error {
 	}
 	defer func() { _ = run("docker", "compose", "-f", compose, "down", "-v") }()
 	env := map[string]string{
-		"BILGE_IT_S3_ENDPOINT":    "http://127.0.0.1:9000",
-		"BILGE_IT_AZURE_ENDPOINT": "http://127.0.0.1:10000/devstoreaccount1",
-		"BILGE_IT_GCS_ENDPOINT":   "http://127.0.0.1:4443/storage/v1/",
-		"BILGE_IT_SFTP_ADDR":      "127.0.0.1:2222",
-		"BILGE_IT_WEBDAV_URL":     "http://127.0.0.1:8081/",
-		"BILGE_IT_POSTGRES_DSN":   "postgres://bilge:bilge-test-only@127.0.0.1:5432/bilge?sslmode=disable",
+		"BILGE_PUMP_IT_S3_ENDPOINT":    "http://127.0.0.1:9000",
+		"BILGE_PUMP_IT_AZURE_ENDPOINT": "http://127.0.0.1:10000/devstoreaccount1",
+		"BILGE_PUMP_IT_GCS_ENDPOINT":   "http://127.0.0.1:4443/storage/v1/",
+		"BILGE_PUMP_IT_SFTP_ADDR":      "127.0.0.1:2222",
+		"BILGE_PUMP_IT_WEBDAV_URL":     "http://127.0.0.1:8081/",
+		"BILGE_PUMP_IT_POSTGRES_DSN":   "postgres://bilge-pump:bilge-pump-test-only@127.0.0.1:5432/bilge-pump?sslmode=disable",
 	}
 	for k, v := range env {
 		if os.Getenv(k) == "" {
@@ -243,7 +245,7 @@ func secrets() error {
 }
 
 func ldflags() string {
-	ver := os.Getenv("BILGE_VERSION")
+	ver := os.Getenv("BILGE_PUMP_VERSION")
 	if ver == "" {
 		if out, err := output("git", "describe", "--tags", "--always", "--dirty"); err == nil {
 			ver = strings.TrimSpace(out)
@@ -258,24 +260,24 @@ func ldflags() string {
 }
 
 func build() error {
-	out := filepath.Join("bin", "bilge")
+	out := filepath.Join("bin", "bilge-pump")
 	if runtime.GOOS == "windows" {
 		out += ".exe"
 	}
 	os.Setenv("CGO_ENABLED", "0")
-	return run("go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge")
+	return run("go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge-pump")
 }
 
 func cross() error {
 	platforms := []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"}
 	for _, p := range platforms {
 		goos, goarch, _ := strings.Cut(p, "/")
-		out := filepath.Join("dist", "bilge_"+goos+"_"+goarch, "bilge")
+		out := filepath.Join("dist", "bilge_pump_"+goos+"_"+goarch, "bilge-pump")
 		if goos == "windows" {
 			out += ".exe"
 		}
 		fmt.Printf("  building %s\n", p)
-		cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge")
+		cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-ldflags", ldflags(), "-o", out, "./cmd/bilge-pump")
 		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -311,7 +313,7 @@ func stageCommittable() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("git ls-files: %w: %s", err, out)
 	}
-	dir, err := os.MkdirTemp("", "bilge-secrets-")
+	dir, err := os.MkdirTemp("", "bilge-pump-secrets-")
 	if err != nil {
 		return "", err
 	}

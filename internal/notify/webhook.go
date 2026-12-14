@@ -25,9 +25,9 @@ type WebhookPayload struct {
 	Event   Event  `json:"event"`
 }
 
-// Signature computes the X-Bilge-Signature value for body: "sha256=" +
+// Signature computes the X-Bilge-Pump-Signature value for body: "sha256=" +
 // hex(HMAC-SHA256(secret, body)). Receivers should compare in constant time
-// and reject stale X-Bilge-Timestamp values (the body also carries the
+// and reject stale X-Bilge-Pump-Timestamp values (the body also carries the
 // event time).
 func Signature(secret string, body []byte) string {
 	m := hmac.New(sha256.New, []byte(secret))
@@ -47,13 +47,13 @@ type webhook struct {
 }
 
 func (w *webhook) Send(ctx context.Context, ev Event) error {
-	body, err := json.Marshal(WebhookPayload{Version: WebhookPayloadVersion, Source: "bilge", Tool: version.Version, Event: ev})
+	body, err := json.Marshal(WebhookPayload{Version: WebhookPayloadVersion, Source: "bilge-pump", Tool: version.Version, Event: ev})
 	if err != nil {
 		return &SendError{Notifier: w.name, Err: err}
 	}
 	headers := map[string]string{
-		"X-Bilge-Event":     ev.Type,
-		"X-Bilge-Timestamp": strconv.FormatInt(time.Now().Unix(), 10),
+		"X-Bilge-Pump-Event":     ev.Type,
+		"X-Bilge-Pump-Timestamp": strconv.FormatInt(time.Now().Unix(), 10),
 	}
 	for k, r := range w.cfg.Headers {
 		v, err := w.secret(ctx, r)
@@ -67,7 +67,7 @@ func (w *webhook) Send(ctx context.Context, ev Event) error {
 		if err != nil {
 			return &SendError{Notifier: w.name, Err: err}
 		}
-		headers["X-Bilge-Signature"] = Signature(s, body)
+		headers["X-Bilge-Pump-Signature"] = Signature(s, body)
 	}
 	return w.postBody(ctx, w.cfg.URL, body, headers)
 }

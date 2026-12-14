@@ -11,7 +11,7 @@ import (
 
 // OSKeyringService is the default service name used by the wizard when it
 // stores credentials in the OS keychain.
-const OSKeyringService = "bilge"
+const OSKeyringService = "bilge-pump"
 
 // parseKeyringRef splits "service/account". The account may contain '/'.
 func parseKeyringRef(v string) (service, account string, err error) {

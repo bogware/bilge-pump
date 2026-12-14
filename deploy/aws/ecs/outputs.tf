@@ -24,12 +24,12 @@ output "service_name" {
 }
 
 output "task_role_arn" {
-  description = "IAM role used by bilge (grant it access to extra KMS keys / secrets as needed)."
+  description = "IAM role used by bilge-pump (grant it access to extra KMS keys / secrets as needed)."
   value       = aws_iam_role.task.arn
 }
 
 output "task_security_group_id" {
-  description = "Security group of the bilge tasks."
+  description = "Security group of the bilge-pump tasks."
   value       = aws_security_group.task.id
 }
 

@@ -15,7 +15,7 @@ sources:
       auth:
         method: app
         appId: 42
-        privateKey: vault:secret/bilge/ghes#private_key
+        privateKey: vault:secret/bilge-pump/ghes#private_key
     http:
       caBundle: /etc/ssl/certs/example-internal-ca.pem
       requestsPerSecond: 10
@@ -30,20 +30,20 @@ destinations:
     storage:
       type: s3
       s3:
-        bucket: bilge
+        bucket: bilge-pump
         endpoint: https://minio.example.com
         usePathStyle: true
         region: us-east-1
-        accessKeyId: vault:secret/bilge/minio#access_key
-        secretAccessKey: vault:secret/bilge/minio#secret_key
+        accessKeyId: vault:secret/bilge-pump/minio#access_key
+        secretAccessKey: vault:secret/bilge-pump/minio#secret_key
     encryption:
       wrappers:
         - type: vault-transit
           vaultAddress: https://vault.example.com
           vaultToken: env:VAULT_TOKEN
-          keyId: bilge-keyring
+          keyId: bilge-pump-keyring
         - type: passphrase
-          passphrase: vault:secret/bilge/recovery#passphrase
+          passphrase: vault:secret/bilge-pump/recovery#passphrase
 
 policies:
   - name: ghes-nightly
@@ -63,7 +63,7 @@ notifications:
     email:
       host: smtp.example.com
       port: 587
-      username: bilge
-      password: vault:secret/bilge/smtp#password
-      from: bilge@example.com
+      username: bilge-pump
+      password: vault:secret/bilge-pump/smtp#password
+      from: bilge-pump@example.com
       to: [scm-admins@example.com]

@@ -3,16 +3,16 @@
 #   goreleaser release --snapshot --clean
 version: 2
 
-project_name: bilge
+project_name: bilge-pump
 
 before:
   hooks:
     - go mod download
 
 builds:
-  - id: bilge
-    main: ./cmd/bilge
-    binary: bilge
+  - id: bilge-pump
+    main: ./cmd/bilge-pump
+    binary: bilge-pump
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]
@@ -28,7 +28,7 @@ builds:
 
 archives:
   - id: default
-    ids: [bilge]
+    ids: [bilge-pump]
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -61,11 +61,11 @@ signs:
       - --yes
 
 dockers_v2:
-  - id: bilge
-    ids: [bilge]
+  - id: bilge-pump
+    ids: [bilge-pump]
     dockerfile: deploy/docker/Dockerfile.goreleaser
     images:
-      - ghcr.io/bogware/bilge
+      - ghcr.io/bogware/bilge-pump
     tags:
       - "{{ .Version }}"
       - "{{ if not .Prerelease }}{{ .Major }}.{{ .Minor }}{{ end }}"
@@ -75,7 +75,7 @@ dockers_v2:
       - linux/arm64
     sbom: true
     labels:
-      org.opencontainers.image.title: bilge
+      org.opencontainers.image.title: bilge-pump
       org.opencontainers.image.description: Backup and disaster recovery for VCS platforms
       org.opencontainers.image.source: https://github.com/bogware/bilge-pump
       org.opencontainers.image.licenses: Apache-2.0
@@ -97,7 +97,7 @@ docker_signs:
 # project is public. TODO(public-release): create the tap/bucket repos and
 # remove skip_upload.
 homebrew_casks:
-  - name: bilge
+  - name: bilge-pump
     ids: [default]
     repository:
       owner: bogware
@@ -108,7 +108,7 @@ homebrew_casks:
     skip_upload: true
 
 scoops:
-  - name: bilge
+  - name: bilge-pump
     ids: [default]
     repository:
       owner: bogware
@@ -119,7 +119,7 @@ scoops:
     skip_upload: true
 
 winget:
-  - name: bilge
+  - name: bilge-pump
     publisher: bogware
     ids: [default]
     short_description: Backup and disaster recovery for VCS platforms
@@ -170,9 +170,9 @@ release:
   prerelease: auto
   mode: replace
   header: |
-    ## bilge {{ .Tag }}
+    ## bilge-pump {{ .Tag }}
 
-    Container image: `ghcr.io/bogware/bilge:{{ .Version }}`
+    Container image: `ghcr.io/bogware/bilge-pump:{{ .Version }}`
   footer: |
     ## Verifying this release
 
@@ -190,7 +190,7 @@ release:
     Container images are signed too:
 
     ```sh
-    cosign verify ghcr.io/bogware/bilge:{{ .Version }} \
+    cosign verify ghcr.io/bogware/bilge-pump:{{ .Version }} \
       --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
     ```

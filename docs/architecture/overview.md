@@ -18,8 +18,8 @@ written for contributors; operators should start with the
 3. **Safe by default.** Client-side encryption, least-privilege credentials,
    immutable storage support, integrity checks on every run, and scheduled
    restore drills.
-4. **One engine, two front ends.** The `bilge` CLI (including the guided
-   wizard) and `bilge server` (REST API and web console) both use the same
+4. **One engine, two front ends.** The `bilge-pump` CLI (including the guided
+   wizard) and `bilge-pump server` (REST API and web console) both use the same
    engine packages.
 5. **Pluggable.** Providers, storage backends, formats, KMS providers, secret
    resolvers and notifiers are registered behind small interfaces.
@@ -28,7 +28,7 @@ written for contributors; operators should start with the
 
 ```
                         ┌──────────────────────────────────────────────┐
-  bilge CLI ───────────►│                  engine                      │◄──── bilge server
+  bilge-pump CLI ───────────►│                  engine                      │◄──── bilge-pump server
   (cobra + wizard)      │  backup · restore · verify/drill · prune     │      (API, web, scheduler,
                         └───┬───────────┬──────────────┬───────────────┘       job queue, auth, audit)
                             │           │              │
@@ -53,7 +53,7 @@ written for contributors; operators should start with the
 
 | Package | Responsibility |
 |---------|----------------|
-| `cmd/bilge` | Entry point. Also acts as the git askpass helper. |
+| `cmd/bilge-pump` | Entry point. Also acts as the git askpass helper. |
 | `internal/cli` | Cobra commands. Thin, delegates to `engine`. |
 | `internal/wizard` | Interactive TUI flows (init, restore, verify) built with `huh`. |
 | `internal/config` | Config model, YAML/TOML/JSON loading, defaults, validation, JSON Schema. |
@@ -130,9 +130,9 @@ Artifact kinds are enumerated in `internal/model/artifact.go`. Each provider
 declares which kinds it supports through `Capabilities()`. Policies select
 kinds with `artifacts:`. Defaults are everything except `packages`.
 
-**Secrets** are never readable through provider APIs. bilge records secret
+**Secrets** are never readable through provider APIs. bilge-pump records secret
 names, scopes and metadata. On restore it creates every secret with the
-placeholder value `BILGE_PLACEHOLDER_<NAME>` and lists them in the restore
+placeholder value `BILGE_PUMP_PLACEHOLDER_<NAME>` and lists them in the restore
 report so an operator can fill in the real values.
 
 ### Formats
@@ -169,7 +169,7 @@ configuration onto kopia's own blob storage drivers.
 
 ### Encryption
 
-Each encrypted destination stores a **keyring** at `bilge/keyring.json`:
+Each encrypted destination stores a **keyring** at `bilge-pump/keyring.json`:
 
 - One or more **identities** (age X25519). The newest identity encrypts new
   data; older ones are kept for reading old data.
@@ -178,10 +178,10 @@ Each encrypted destination stores a **keyring** at `bilge/keyring.json`:
   Key Vault, GCP KMS or Vault Transit. Any single wrapper can unlock it.
 - Payload objects in the bundle, archive and mirror formats are standard
   [age](https://age-encryption.org) files. With the unwrapped identity, the
-  `age` CLI can decrypt them without bilge.
+  `age` CLI can decrypt them without bilge-pump.
 - For the kopia format, the repository password comes from the unwrapped
   identity, so kopia's own encryption is keyed through the same keyring.
-- `encryption: none` is allowed. bilge warns about it and records it in
+- `encryption: none` is allowed. bilge-pump warns about it and records it in
   every manifest.
 
 ### Retention and immutability
@@ -247,7 +247,7 @@ artifact kind.
 
 ## Server
 
-`bilge server` runs the scheduler, the job workers, the REST API (`/api/v1`,
+`bilge-pump server` runs the scheduler, the job workers, the REST API (`/api/v1`,
 OpenAPI spec at `/api/v1/openapi.json`), the web console, `/metrics`,
 `/healthz` and `/readyz`.
 
@@ -272,7 +272,7 @@ OpenAPI spec at `/api/v1/openapi.json`), the web console, `/metrics`,
 
 - Secrets live only in secret stores or the OS keychain. The config file
   holds references, never values.
-- Git credentials reach `git` through an askpass helper (the `bilge` binary
+- Git credentials reach `git` through an askpass helper (the `bilge-pump` binary
   itself) using process environment variables, never command-line
   arguments.
 - All logs and errors pass through `internal/redact`.

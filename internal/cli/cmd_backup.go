@@ -41,9 +41,9 @@ func (a *app) backupCmd() *cobra.Command {
 		Short: "Run a backup of a policy now",
 		Long: `Back up every unit (repository, org metadata, gist) in scope of a policy to its
 destinations, then apply retention. Exit code 3 means some units failed.`,
-		Example: `  bilge backup
-  bilge backup --policy nightly --unit 'example-org/*' --dry-run
-  bilge backup --destination s3-primary --tag reason=pre-migration`,
+		Example: `  bilge-pump backup
+  bilge-pump backup --policy nightly --unit 'example-org/*' --dry-run
+  bilge-pump backup --destination s3-primary --tag reason=pre-migration`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -446,7 +446,7 @@ attach to issues.`,
 					return err
 				}
 			} else {
-				a.p.Heading("bilge doctor " + rep.Version)
+				a.p.Heading("bilge-pump doctor " + rep.Version)
 				t := newTable("CATEGORY", "CHECK", "STATUS", "DETAIL")
 				t.styleCol(2, a.p.status)
 				for _, c := range rep.Checks {

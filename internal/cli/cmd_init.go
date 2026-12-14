@@ -33,7 +33,7 @@ configuration is written instead.`,
 				return usagef("--format must be yaml or toml")
 			}
 			if output == "" {
-				output = "bilge." + string(enc)
+				output = "bilge-pump." + string(enc)
 			}
 			if nonInteractive || !a.interactive() {
 				b, err := wizard.ExampleConfig(enc)
@@ -47,7 +47,7 @@ configuration is written instead.`,
 				if err := wizard.WriteConfigFile(output, b, force); err != nil {
 					return err
 				}
-				fmt.Fprintf(a.io.Err, "Wrote example configuration to %s. Edit it, then run `bilge config validate` and `bilge doctor`.\n", output)
+				fmt.Fprintf(a.io.Err, "Wrote example configuration to %s. Edit it, then run `bilge-pump config validate` and `bilge-pump doctor`.\n", output)
 				return nil
 			}
 			path, err := wizard.RunInit(ctx, wizard.InitOptions{
@@ -72,7 +72,7 @@ configuration is written instead.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&output, "output-file", "", "configuration file to write (default bilge.yaml / bilge.toml; - for stdout)")
+	cmd.Flags().StringVar(&output, "output-file", "", "configuration file to write (default bilge-pump.yaml / bilge-pump.toml; - for stdout)")
 	cmd.Flags().StringVar(&format, "format", "yaml", "yaml or toml")
 	cmd.Flags().BoolVar(&nonInteractive, "non-interactive", false, "write a commented example configuration without prompting")
 	cmd.Flags().BoolVar(&force, "force", false, "overwrite an existing file")

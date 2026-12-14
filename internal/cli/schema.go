@@ -11,7 +11,7 @@ import (
 )
 
 // SchemaID is the canonical $id of the configuration schema.
-const SchemaID = "https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge.schema.json"
+const SchemaID = "https://raw.githubusercontent.com/bogware/bilge-pump/main/schema/bilge-pump.schema.json"
 
 var (
 	durationType  = reflect.TypeOf(config.Duration(0))
@@ -44,8 +44,8 @@ func GenerateSchema() ([]byte, error) {
 	}
 	s := r.Reflect(&config.Config{})
 	s.ID = jsonschema.ID(SchemaID)
-	s.Title = "bilge configuration"
-	s.Description = "Configuration file for bilge-pump (bilge.yaml / bilge.toml / bilge.json)."
+	s.Title = "bilge-pump configuration"
+	s.Description = "Configuration file for bilge-pump (bilge-pump.yaml / bilge-pump.toml / bilge-pump.json)."
 	applyRequired(s, reflect.TypeOf(config.Config{}), map[reflect.Type]bool{})
 	return json.MarshalIndent(s, "", "  ")
 }

@@ -1,4 +1,4 @@
-# bilge server with PostgreSQL state, Microsoft Entra ID single sign-on and
+# bilge-pump server with PostgreSQL state, Microsoft Entra ID single sign-on and
 # configuration managed in the web console (database mode). Only the server
 # section is needed; sources, destinations and policies are created in the
 # console or imported with the API.
@@ -6,25 +6,25 @@ version: 1
 
 server:
   listen: ":8080"
-  publicUrl: https://bilge.example.com
+  publicUrl: https://bilge-pump.example.com
   configMode: database
   workers: 4
   trustedProxies: ["10.0.0.0/8"]
   store:
     driver: postgres
-    dsn: env:BILGE_DATABASE_URL
+    dsn: env:BILGE_PUMP_DATABASE_URL
   auth:
-    sessionSecret: aws-sm:bilge/session-secret
+    sessionSecret: aws-sm:bilge-pump/session-secret
     sessionTtl: 8h
     local:
       # Break-glass local admin; disable once SSO works.
       enabled: true
       bootstrapAdmin: admin
-      bootstrapAdminPassword: aws-sm:bilge/admin-password
+      bootstrapAdminPassword: aws-sm:bilge-pump/admin-password
     oidc:
       issuer: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
       clientId: 00000000-0000-0000-0000-000000000000
-      clientSecret: aws-sm:bilge/oidc-client-secret
+      clientSecret: aws-sm:bilge-pump/oidc-client-secret
       scopes: [openid, profile, email]
       groupsClaim: groups
       adminGroups: [11111111-1111-1111-1111-111111111111]

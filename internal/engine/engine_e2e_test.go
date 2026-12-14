@@ -85,7 +85,7 @@ func runE2E(t *testing.T, formatName string) {
 	root := t.TempDir()
 	bareA, workA := newSourceRepo(t, root, "widgets")
 	bareB, _ := newSourceRepo(t, root, "gadgets")
-	t.Setenv("BILGE_E2E_PASSPHRASE", "correct horse battery staple example")
+	t.Setenv("BILGE_PUMP_E2E_PASSPHRASE", "correct horse battery staple example")
 
 	yaml := fmt.Sprintf(`
 version: 1
@@ -114,7 +114,7 @@ destinations:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_E2E_PASSPHRASE
+          passphrase: env:BILGE_PUMP_E2E_PASSPHRASE
 policies:
   - name: nightly
     sources: [local]

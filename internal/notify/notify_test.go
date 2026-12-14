@@ -48,7 +48,7 @@ func sampleEvent(t string) Event {
 		Title: "Backup nightly failed", Summary: "2 of 10 units failed",
 		Facts:    []Fact{{"Units", "10"}, {"Failed", "2"}},
 		Failures: []string{"example-org/a: timeout", "example-org/b: auth"},
-		URL:      "https://bilge.example.com/runs/run-1", Severity: "error",
+		URL:      "https://bilge-pump.example.com/runs/run-1", Severity: "error",
 	}
 }
 
@@ -171,13 +171,13 @@ func TestWebhookSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, h := c.bodies[0], c.headers[0]
-	if !VerifySignature("hmac-EXAMPLE-secret", body, h.Get("X-Bilge-Signature")) {
-		t.Fatalf("signature mismatch: %s", h.Get("X-Bilge-Signature"))
+	if !VerifySignature("hmac-EXAMPLE-secret", body, h.Get("X-Bilge-Pump-Signature")) {
+		t.Fatalf("signature mismatch: %s", h.Get("X-Bilge-Pump-Signature"))
 	}
-	if VerifySignature("wrong", body, h.Get("X-Bilge-Signature")) {
+	if VerifySignature("wrong", body, h.Get("X-Bilge-Pump-Signature")) {
 		t.Fatal("signature verified with wrong secret")
 	}
-	if h.Get("Authorization") != "Bearer EXAMPLE" || h.Get("X-Bilge-Timestamp") == "" || h.Get("X-Bilge-Event") != "success" {
+	if h.Get("Authorization") != "Bearer EXAMPLE" || h.Get("X-Bilge-Pump-Timestamp") == "" || h.Get("X-Bilge-Pump-Event") != "success" {
 		t.Fatalf("headers: %v", h)
 	}
 	var p WebhookPayload
@@ -216,13 +216,13 @@ func TestPagerDutyTriggerResolve(t *testing.T) {
 		}
 		got = append(got, p)
 	}
-	if got[0].EventAction != "trigger" || got[0].DedupKey != "bilge-nightly" || got[0].Payload["severity"] != "critical" || got[0].RoutingKey != "R0UTINGKEYEXAMPLE" {
+	if got[0].EventAction != "trigger" || got[0].DedupKey != "bilge-pump-nightly" || got[0].Payload["severity"] != "critical" || got[0].RoutingKey != "R0UTINGKEYEXAMPLE" {
 		t.Fatalf("trigger: %+v", got[0])
 	}
-	if got[1].EventAction != "resolve" || got[1].DedupKey != "bilge-nightly" || got[1].Payload != nil {
+	if got[1].EventAction != "resolve" || got[1].DedupKey != "bilge-pump-nightly" || got[1].Payload != nil {
 		t.Fatalf("resolve: %+v", got[1])
 	}
-	if got[2].DedupKey != "bilge-nightly-drill" {
+	if got[2].DedupKey != "bilge-pump-nightly-drill" {
 		t.Fatalf("drill dedup key: %+v", got[2])
 	}
 }
@@ -282,7 +282,7 @@ func TestNewValidation(t *testing.T) {
 	bad := []config.Notifier{
 		{Name: "a", Type: "slack"},
 		{Name: "b", Type: "nope"},
-		{Name: "c", Type: "email", Email: &config.EmailNotifier{Host: "smtp.example.com", From: "bilge@example.com", To: []string{"ops@example.com"}, TLS: "none", Username: "u", Password: "env:P"}},
+		{Name: "c", Type: "email", Email: &config.EmailNotifier{Host: "smtp.example.com", From: "bilge-pump@example.com", To: []string{"ops@example.com"}, TLS: "none", Username: "u", Password: "env:P"}},
 		{Name: "d", Type: "email", Email: &config.EmailNotifier{Host: "smtp.example.com", From: "not an address", To: []string{"ops@example.com"}}},
 	}
 	for _, c := range bad {
@@ -423,8 +423,8 @@ func (f *fakeSMTP) records() []smtpRecord {
 func TestEmailStartTLSAuth(t *testing.T) {
 	f, pool := newFakeSMTP(t, true)
 	n, err := New(context.Background(), config.Notifier{Name: "mail", Type: "email", On: []string{"failure"}, Email: &config.EmailNotifier{
-		Host: "127.0.0.1", Port: f.port(), Username: "bilge", Password: "env:SMTP",
-		From: "Bilge <bilge@example.com>", To: []string{"ops@example.com", "Oncall <oncall@example.org>"}, TLS: "starttls",
+		Host: "127.0.0.1", Port: f.port(), Username: "bilge-pump", Password: "env:SMTP",
+		From: "bilge-pump <bilge-pump@example.com>", To: []string{"ops@example.com", "Oncall <oncall@example.org>"}, TLS: "starttls",
 	}}, secretsMap(map[string]string{"env:SMTP": "smtp-EXAMPLE-pw"}))
 	if err != nil {
 		t.Fatal(err)
@@ -438,7 +438,7 @@ func TestEmailStartTLSAuth(t *testing.T) {
 		t.Fatalf("records = %d", len(recs))
 	}
 	r := recs[0]
-	if !r.startTLS || r.auth != "\x00bilge\x00smtp-EXAMPLE-pw" || r.from != "<bilge@example.com>" || len(r.rcpt) != 2 {
+	if !r.startTLS || r.auth != "\x00bilge-pump\x00smtp-EXAMPLE-pw" || r.from != "<bilge-pump@example.com>" || len(r.rcpt) != 2 {
 		t.Fatalf("record: %+v", r)
 	}
 	tr := textproto.NewReader(bufio.NewReader(strings.NewReader(r.data)))
@@ -462,7 +462,7 @@ func TestEmailStartTLSAuth(t *testing.T) {
 func TestEmailRequiresStartTLS(t *testing.T) {
 	f, _ := newFakeSMTP(t, false)
 	n, err := New(context.Background(), config.Notifier{Name: "mail", Type: "email", On: []string{"failure"}, Email: &config.EmailNotifier{
-		Host: "127.0.0.1", Port: f.port(), From: "bilge@example.com", To: []string{"ops@example.com"}, TLS: "starttls",
+		Host: "127.0.0.1", Port: f.port(), From: "bilge-pump@example.com", To: []string{"ops@example.com"}, TLS: "starttls",
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestEmailRequiresStartTLS(t *testing.T) {
 func TestEmailPlainNoAuth(t *testing.T) {
 	f, _ := newFakeSMTP(t, false)
 	n, err := New(context.Background(), config.Notifier{Name: "mail", Type: "email", On: []string{"failure"}, Email: &config.EmailNotifier{
-		Host: "127.0.0.1", Port: f.port(), From: "bilge@example.com", To: []string{"ops@example.com"}, TLS: "none",
+		Host: "127.0.0.1", Port: f.port(), From: "bilge-pump@example.com", To: []string{"ops@example.com"}, TLS: "none",
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)

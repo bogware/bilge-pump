@@ -143,7 +143,7 @@ func (s ArtifactSet) Sorted() []ArtifactKind {
 // value cannot be read from the source platform.
 func SecretPlaceholder(name string) string {
 	var b strings.Builder
-	b.WriteString("BILGE_PLACEHOLDER_")
+	b.WriteString("BILGE_PUMP_PLACEHOLDER_")
 	for _, r := range strings.ToUpper(name) {
 		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
 			b.WriteRune(r)

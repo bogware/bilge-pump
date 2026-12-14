@@ -1,6 +1,6 @@
-// Package guard keeps bilge from changing what it backs up.
+// Package guard keeps bilge-pump from changing what it backs up.
 //
-// The rule it enforces: bilge never writes to a backup source, and it writes
+// The rule it enforces: bilge-pump never writes to a backup source, and it writes
 // only to resources it created itself (or that an operator explicitly
 // adopted). It is applied in independent layers, each failing closed:
 //
@@ -223,11 +223,11 @@ func (g *Guard) CheckCreate(r Resource) error {
 		return denied("creating %s refused: this operation is read-only", r)
 	}
 	if e, ok := g.protectedWithin(r); ok {
-		return denied("creating %s refused: it is inside backup source %s (bilge never adds to what it backs up; restore into a sandbox organization or project)", r, e.Resource)
+		return denied("creating %s refused: it is inside backup source %s (bilge-pump never adds to what it backs up; restore into a sandbox organization or project)", r, e.Resource)
 	}
 	for _, u := range r.URLs {
 		if e, ok := g.protectedRemote(u); ok {
-			return denied("creating %s refused: it is inside backup source %s (bilge never adds to what it backs up; restore into a sandbox organization or project)", RedactURL(u), e.Resource)
+			return denied("creating %s refused: it is inside backup source %s (bilge-pump never adds to what it backs up; restore into a sandbox organization or project)", RedactURL(u), e.Resource)
 		}
 	}
 	return nil
@@ -255,7 +255,7 @@ func (g *Guard) Created(r Resource) error {
 }
 
 // CheckWrite allows changing r if the guard is in write mode, r is not
-// protected and r is owned (created by bilge or adopted).
+// protected and r is owned (created by bilge-pump or adopted).
 func (g *Guard) CheckWrite(r Resource) error {
 	if g == nil || g.mode != Write {
 		return denied("changing %s refused: this operation is read-only", r)
@@ -264,7 +264,7 @@ func (g *Guard) CheckWrite(r Resource) error {
 		return denied("changing %s refused: it is (inside) backup source %s", r, e.Resource)
 	}
 	if !g.owns(r) {
-		return denied("changing %s refused: bilge did not create it (adopt it explicitly with `bilge guard adopt` if it is a dedicated restore target)", r)
+		return denied("changing %s refused: bilge-pump did not create it (adopt it explicitly with `bilge-pump guard adopt` if it is a dedicated restore target)", r)
 	}
 	return nil
 }
@@ -284,7 +284,7 @@ func (g *Guard) owns(r Resource) bool {
 
 // protectedWithin reports whether r or anything containing it is protected.
 // Everything inside a backed-up organization, user account or project is an
-// input: bilge neither changes it nor adds to it.
+// input: bilge-pump neither changes it nor adds to it.
 func (g *Guard) protectedWithin(r Resource) (Entry, bool) {
 	if e, ok := g.isProtected(r); ok {
 		return e, true
@@ -324,7 +324,7 @@ func Containers(r Resource) []Resource {
 	return out
 }
 
-// CheckDelete allows deleting r only if bilge created it (adopted resources
+// CheckDelete allows deleting r only if bilge-pump created it (adopted resources
 // are never deleted) and it is not protected.
 func (g *Guard) CheckDelete(r Resource) error {
 	if err := g.CheckWrite(r); err != nil {
@@ -332,16 +332,16 @@ func (g *Guard) CheckDelete(r Resource) error {
 	}
 	e, _ := g.ledger.ownedMatch(r)
 	if e.How != HowCreated {
-		return denied("deleting %s refused: bilge did not create it (%s)", r, e.How)
+		return denied("deleting %s refused: bilge-pump did not create it (%s)", r, e.How)
 	}
 	if r.ID == "" || e.ID == "" {
-		return denied("deleting %s refused: its immutable ID is unknown, so it cannot be confirmed as the resource bilge created", r)
+		return denied("deleting %s refused: its immutable ID is unknown, so it cannot be confirmed as the resource bilge-pump created", r)
 	}
 	return nil
 }
 
 // OwnContained records r as owned because a container of it is owned (e.g.
-// an Azure DevOps repository in a project bilge created), so later pushes to
+// an Azure DevOps repository in a project bilge-pump created), so later pushes to
 // its URLs are recognized. It cannot make r deletable.
 func (g *Guard) OwnContained(r Resource) error {
 	if err := g.CheckWrite(r); err != nil {
@@ -370,7 +370,7 @@ func (g *Guard) CheckPush(url string) error {
 		return denied("pushing to %s refused: it is (inside) backup source %s", RedactURL(url), e.Resource)
 	}
 	if _, ok := g.ledger.ownedMatch(r); !ok {
-		return denied("pushing to %s refused: bilge did not create that repository", RedactURL(url))
+		return denied("pushing to %s refused: bilge-pump did not create that repository", RedactURL(url))
 	}
 	return nil
 }
@@ -380,7 +380,7 @@ func (g *Guard) CheckPush(url string) error {
 func (g *Guard) OwnsURL(url string) bool { return g.CheckPush(url) == nil }
 
 // ClaimEmptyRemote records a plain git remote that the caller has verified
-// to be empty (no refs) as owned: bilge is about to populate it. Protected
+// to be empty (no refs) as owned: bilge-pump is about to populate it. Protected
 // remotes are refused.
 func (g *Guard) ClaimEmptyRemote(url string) error {
 	r := Resource{Provider: "git", Kind: KindRemote, URLs: []string{url}}

@@ -1,6 +1,6 @@
 # Verification and restore drills
 
-A backup you haven't restored is just a hope. bilge checks your backups at
+A backup you haven't restored is just a hope. bilge-pump checks your backups at
 three levels.
 
 ## 1. On every run
@@ -16,9 +16,9 @@ Each of these checks is on by default:
 ## 2. Verify
 
 ```sh
-bilge verify                                 # all destinations
-bilge verify --destination s3-primary --read-data 25
-bilge verify --deep                          # materialize + fsck the latest snapshot of every unit
+bilge-pump verify                                 # all destinations
+bilge-pump verify --destination s3-primary --read-data 25
+bilge-pump verify --deep                          # materialize + fsck the latest snapshot of every unit
 ```
 
 - **Structural verification**, per format: kopia checks its indexes and
@@ -40,7 +40,7 @@ verify:
 ```
 
 Failures emit the `verify-failure` notification event and increment
-`bilge_verify_errors_total`.
+`bilge_pump_verify_errors_total`.
 
 ## 3. Drills
 
@@ -56,12 +56,12 @@ drill:
   targetSource: github-sandbox
   targetOwner: example-org-drills
   cleanup: true
-  reportDir: /var/lib/bilge/drills
+  reportDir: /var/lib/bilge-pump/drills
 ```
 
 ```sh
-bilge drill --policy nightly
-bilge drill --policy nightly --sample 25
+bilge-pump drill --policy nightly
+bilge-pump drill --policy nightly --sample 25
 ```
 
 For each sampled unit, the drill:
@@ -83,7 +83,7 @@ The drill writes reports to `reportDir` in three formats:
 - `drill-<run>.md`: for humans, auditors and change tickets.
 
 Drills emit `drill-success` / `drill-failure` events and update
-`bilge_drill_checks_total` and `bilge_last_drill_success_timestamp_seconds`.
+`bilge_pump_drill_checks_total` and `bilge_pump_last_drill_success_timestamp_seconds`.
 Alert when the last success is older than your drill interval (see
 [Metrics](../reference/metrics.md)).
 

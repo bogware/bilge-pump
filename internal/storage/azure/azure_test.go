@@ -14,7 +14,7 @@ import (
 )
 
 func TestMetaKeyRoundTrip(t *testing.T) {
-	for _, k := range []string{"bilge-codec", "unit", "a_b", "x.y", "UPPER", "k9"} {
+	for _, k := range []string{"bilge-pump-codec", "unit", "a_b", "x.y", "UPPER", "k9"} {
 		enc := EncodeMetaKey(k)
 		for _, c := range enc {
 			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
@@ -33,8 +33,8 @@ func TestMetaKeyRoundTrip(t *testing.T) {
 	if _, ok := DecodeMetaKey("foreign"); ok {
 		t.Error("foreign key decoded")
 	}
-	if EncodeMetaKey("bilge-codec") != "bm_bilge_2dcodec" {
-		t.Errorf("unexpected encoding %q", EncodeMetaKey("bilge-codec"))
+	if EncodeMetaKey("bilge-pump-codec") != "bm_bilge_2dpump_2dcodec" {
+		t.Errorf("unexpected encoding %q", EncodeMetaKey("bilge-pump-codec"))
 	}
 }
 

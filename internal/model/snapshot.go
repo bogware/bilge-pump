@@ -20,7 +20,7 @@ const (
 
 // SnapshotInfo is the format-independent description of a stored snapshot.
 type SnapshotInfo struct {
-	// ID is unique within a destination. Formats choose the ID scheme; bilge
+	// ID is unique within a destination. Formats choose the ID scheme; bilge-pump
 	// generated IDs are sortable (time prefix + random suffix).
 	ID          string            `json:"id"`
 	Destination string            `json:"destination"`

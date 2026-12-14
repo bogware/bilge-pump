@@ -1,5 +1,5 @@
 // Package examples_test keeps the example configurations valid: every
-// bilge.yaml / bilge.toml under examples/ must load with the real config
+// bilge-pump.yaml / bilge-pump.toml under examples/ must load with the real config
 // loader.
 package examples_test
 
@@ -25,7 +25,7 @@ func TestExamplesLoad(t *testing.T) {
 		}
 		switch filepath.Ext(p) {
 		case ".yaml", ".yml", ".toml", ".json":
-			if strings.HasPrefix(filepath.Base(p), "bilge.") {
+			if strings.HasPrefix(filepath.Base(p), "bilge-pump.") {
 				files = append(files, p)
 			}
 		}
@@ -61,11 +61,11 @@ func TestExamplesLoad(t *testing.T) {
 }
 
 func TestTOMLMatchesYAML(t *testing.T) {
-	y, err := config.Load(filepath.Join("minimal-local", "bilge.yaml"))
+	y, err := config.Load(filepath.Join("minimal-local", "bilge-pump.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tm, err := config.Load(filepath.Join("minimal-local", "bilge.toml"))
+	tm, err := config.Load(filepath.Join("minimal-local", "bilge-pump.toml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestTOMLMatchesYAML(t *testing.T) {
 // TestExamplesUseSupportedKopiaAuth catches examples that load fine but
 // cannot run: the kopia format supports only some Azure auth methods.
 func TestExamplesUseSupportedKopiaAuth(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("*", "bilge.yaml"))
+	files, _ := filepath.Glob(filepath.Join("*", "bilge-pump.yaml"))
 	for _, f := range files {
 		cfg, err := config.Load(f)
 		if err != nil {

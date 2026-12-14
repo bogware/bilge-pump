@@ -2,8 +2,8 @@
 # encrypted with a passphrase.
 #
 #   export GITHUB_TOKEN=...            # fine-grained PAT, read-only
-#   export BILGE_PASSPHRASE=...        # 12+ characters; store it safely!
-#   bilge backup --policy daily
+#   export BILGE_PUMP_PASSPHRASE=...        # 12+ characters; store it safely!
+#   bilge-pump backup --policy daily
 version: 1
 
 sources:
@@ -21,12 +21,12 @@ destinations:
     storage:
       type: filesystem
       filesystem:
-        path: ${BILGE_BACKUP_DIR:-/srv/bilge-backups}
+        path: ${BILGE_PUMP_BACKUP_DIR:-/srv/bilge-pump-backups}
     encryption:
       mode: age
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 
 policies:
   - name: daily

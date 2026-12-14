@@ -79,7 +79,7 @@ func (s *Store) tempFile(pattern string) (*os.File, error) {
 // PutSealed seals the content produced by fill into a temporary file and
 // uploads it under key. The returned ref describes the stored bytes.
 func (s *Store) PutSealed(ctx context.Context, name, key string, r Retention, fill func(w io.Writer) error) (ObjectRef, error) {
-	f, err := s.tempFile("bilge-seal-*")
+	f, err := s.tempFile("bilge-pump-seal-*")
 	if err != nil {
 		return ObjectRef{}, err
 	}
@@ -246,7 +246,7 @@ func (s *Store) Spool(ctx context.Context, ref ObjectRef) (*os.File, error) {
 		return nil, err
 	}
 	defer raw.Close()
-	f, err := s.tempFile("bilge-get-*")
+	f, err := s.tempFile("bilge-pump-get-*")
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +353,7 @@ func (s *Store) LoadManifest(ctx context.Context, doc *SnapshotDoc) (*model.Unit
 		return nil, fmt.Errorf("decoding manifest of %s: %w", doc.ID, err)
 	}
 	if m.FormatVersion > model.ManifestFormatVersion {
-		return nil, fmt.Errorf("manifest format version %d is newer than supported; upgrade bilge", m.FormatVersion)
+		return nil, fmt.Errorf("manifest format version %d is newer than supported; upgrade bilge-pump", m.FormatVersion)
 	}
 	return &m, nil
 }
@@ -438,7 +438,7 @@ func (s *Store) ReadDoc(ctx context.Context, key string) (*SnapshotDoc, error) {
 		return nil, err
 	}
 	if d.FormatVersion > DocFormatVersion {
-		return nil, fmt.Errorf("snapshot document %s has format version %d, newer than supported %d; upgrade bilge", key, d.FormatVersion, DocFormatVersion)
+		return nil, fmt.Errorf("snapshot document %s has format version %d, newer than supported %d; upgrade bilge-pump", key, d.FormatVersion, DocFormatVersion)
 	}
 	// A document must describe the snapshot stored at its location;
 	// otherwise state, restore and prune would act on another snapshot.
@@ -614,7 +614,7 @@ func (s *Store) SetLegalHold(ctx context.Context, doc *SnapshotDoc, on bool, ext
 			}
 		}
 	}
-	// Without native support the hold is advisory: bilge refuses to delete
+	// Without native support the hold is advisory: bilge-pump refuses to delete
 	// held snapshots, but the storage itself does not enforce it.
 	doc.LegalHold = on
 	return s.SaveState(ctx, doc)

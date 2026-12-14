@@ -111,7 +111,7 @@ type ImportOptions struct {
 }
 
 // WriteAccessReporter is implemented by providers that can tell whether
-// their configured credential is able to change remote state. bilge only
+// their configured credential is able to change remote state. bilge-pump only
 // needs read access to back up; doctor warns about writable source
 // credentials.
 type WriteAccessReporter interface {

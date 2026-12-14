@@ -9,9 +9,9 @@ import (
 )
 
 func TestPostgresConformance(t *testing.T) {
-	dsn := os.Getenv("BILGE_IT_POSTGRES_DSN")
+	dsn := os.Getenv("BILGE_PUMP_IT_POSTGRES_DSN")
 	if dsn == "" {
-		t.Skip("BILGE_IT_POSTGRES_DSN not set")
+		t.Skip("BILGE_PUMP_IT_POSTGRES_DSN not set")
 	}
 	ctx := context.Background()
 	st, err := OpenPostgres(ctx, dsn)

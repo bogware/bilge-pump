@@ -20,7 +20,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// The test binary doubles as the askpass helper, like the real bilge binary.
+	// The test binary doubles as the askpass helper, like the real bilge-pump binary.
 	if AskpassMain() {
 		os.Exit(0)
 	}
@@ -304,12 +304,12 @@ func TestPushRenameUpdateRefsCatFile(t *testing.T) {
 	if err := s.Push(ctx, m, fileURL(target), PushOptions{RefPrefixes: []string{"refs/pull/"}}); err == nil {
 		t.Fatal("pushing refs/pull/ without rename must fail")
 	}
-	err := s.Push(ctx, m, fileURL(target), PushOptions{Rename: map[string]string{"refs/pull/": "refs/bilge/pull/"}, Prune: true})
+	err := s.Push(ctx, m, fileURL(target), PushOptions{Rename: map[string]string{"refs/pull/": "refs/bilge-pump/pull/"}, Prune: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := refMap(t, s, target)
-	if got["refs/heads/main"] != head || got["refs/tags/v1"] == "" || got["refs/bilge/pull/7/head"] != head {
+	if got["refs/heads/main"] != head || got["refs/tags/v1"] == "" || got["refs/bilge-pump/pull/7/head"] != head {
 		t.Fatalf("pushed refs: %v", got)
 	}
 	if _, ok := got["refs/pull/7/head"]; ok {
@@ -416,7 +416,7 @@ func TestAnswerAskpass(t *testing.T) {
 	}
 	t.Setenv(envAskpass, "")
 	if AskpassMain() {
-		t.Fatal("AskpassMain must be inert without BILGE_ASKPASS")
+		t.Fatal("AskpassMain must be inert without BILGE_PUMP_ASKPASS")
 	}
 }
 

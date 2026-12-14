@@ -120,11 +120,11 @@ func fakeVault(t *testing.T, token string) *httptest.Server {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/kv-transit/encrypt/bilge-key":
+		case "/v1/kv-transit/encrypt/bilge-pump-key":
 			pt, _ := base64.StdEncoding.DecodeString(body["plaintext"])
 			ct := "vault:v1:" + base64.StdEncoding.EncodeToString(reverse(pt))
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"ciphertext": ct}})
-		case "/v1/kv-transit/decrypt/bilge-key":
+		case "/v1/kv-transit/decrypt/bilge-pump-key":
 			raw, ok := strings.CutPrefix(body["ciphertext"], "vault:v1:")
 			if !ok {
 				http.Error(w, `{"errors":["invalid ciphertext"]}`, http.StatusBadRequest)
@@ -151,19 +151,19 @@ func TestVaultTransit(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("VAULT_TOKEN", "")
 	w, err := New(context.Background(), config.KeyWrapper{
-		Type: "vault-transit", KeyID: "bilge-key", VaultAddress: srv.URL, VaultMount: "kv-transit",
+		Type: "vault-transit", KeyID: "bilge-pump-key", VaultAddress: srv.URL, VaultMount: "kv-transit",
 		VaultToken: "env:VT", VaultNamespace: "team-a",
 	}, staticSecrets(map[string]string{"env:VT": "s.EXAMPLETOKEN"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(w.ID(), "vault-transit:"+srv.URL+"/kv-transit/bilge-key") {
+	if !strings.HasPrefix(w.ID(), "vault-transit:"+srv.URL+"/kv-transit/bilge-pump-key") {
 		t.Fatalf("unexpected ID %q", w.ID())
 	}
 	roundTrip(t, w)
 
 	bad, _ := New(context.Background(), config.KeyWrapper{
-		Type: "vault-transit", KeyID: "bilge-key", VaultAddress: srv.URL, VaultMount: "kv-transit",
+		Type: "vault-transit", KeyID: "bilge-pump-key", VaultAddress: srv.URL, VaultMount: "kv-transit",
 		VaultToken: "env:VT", VaultNamespace: "team-a",
 	}, staticSecrets(map[string]string{"env:VT": "s.WRONGEXAMPLE"}))
 	if _, err := bad.Wrap(context.Background(), []byte("x")); err == nil {
@@ -206,7 +206,7 @@ func TestAWSKMS(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
-		if req.EncryptionContext["app"] != "bilge" {
+		if req.EncryptionContext["app"] != "bilge-pump" {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"__type":"InvalidCiphertextException","message":"context mismatch"}`))
 			return
@@ -231,11 +231,11 @@ func TestAWSKMS(t *testing.T) {
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", "testdata-does-not-exist")
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 
-	w, err := New(context.Background(), config.KeyWrapper{Type: "aws-kms", KeyID: "alias/bilge", Region: "us-east-1"}, nil)
+	w, err := New(context.Background(), config.KeyWrapper{Type: "aws-kms", KeyID: "alias/bilge-pump", Region: "us-east-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w.ID() != "aws-kms:alias/bilge" {
+	if w.ID() != "aws-kms:alias/bilge-pump" {
 		t.Fatalf("ID = %q", w.ID())
 	}
 	roundTrip(t, w)
@@ -245,12 +245,12 @@ func TestAWSKMS(t *testing.T) {
 }
 
 func TestAzureKeyURLParsing(t *testing.T) {
-	r, err := parseAzureKeyURL("https://contoso.vault.azure.net/keys/bilge/0123abcd")
-	if err != nil || r.vaultURL != "https://contoso.vault.azure.net" || r.name != "bilge" || r.version != "0123abcd" {
+	r, err := parseAzureKeyURL("https://contoso.vault.azure.net/keys/bilge-pump/0123abcd")
+	if err != nil || r.vaultURL != "https://contoso.vault.azure.net" || r.name != "bilge-pump" || r.version != "0123abcd" {
 		t.Fatalf("parse with version: %+v %v", r, err)
 	}
-	r, err = parseAzureKeyURL("https://contoso.managedhsm.azure.net/keys/bilge")
-	if err != nil || r.version != "" || r.name != "bilge" {
+	r, err = parseAzureKeyURL("https://contoso.managedhsm.azure.net/keys/bilge-pump")
+	if err != nil || r.version != "" || r.name != "bilge-pump" {
 		t.Fatalf("parse without version: %+v %v", r, err)
 	}
 	for _, bad := range []string{"", "http://contoso.vault.azure.net/keys/x", "https://contoso.vault.azure.net/secrets/x", "https://contoso.vault.azure.net/keys/"} {
@@ -258,8 +258,8 @@ func TestAzureKeyURLParsing(t *testing.T) {
 			t.Errorf("expected error for %q", bad)
 		}
 	}
-	w, err := New(context.Background(), config.KeyWrapper{Type: "azure-keyvault", KeyID: "https://contoso.vault.azure.net/keys/bilge"}, nil)
-	if err != nil || w.ID() != "azure-keyvault:https://contoso.vault.azure.net/keys/bilge" {
+	w, err := New(context.Background(), config.KeyWrapper{Type: "azure-keyvault", KeyID: "https://contoso.vault.azure.net/keys/bilge-pump"}, nil)
+	if err != nil || w.ID() != "azure-keyvault:https://contoso.vault.azure.net/keys/bilge-pump" {
 		t.Fatalf("azure wrapper: %v %v", w, err)
 	}
 	if _, err := w.Unwrap(context.Background(), []byte("not json")); err == nil {
@@ -340,9 +340,9 @@ func TestDescribe(t *testing.T) {
 func TestAWSKMSRegionFromARN(t *testing.T) {
 	cases := []struct{ keyID, region, want string }{
 		{"arn:aws:kms:eu-central-1:111111111111:key/00000000-0000-0000-0000-000000000000", "", "eu-central-1"},
-		{"arn:aws-us-gov:kms:us-gov-west-1:111111111111:alias/bilge", "", "us-gov-west-1"},
+		{"arn:aws-us-gov:kms:us-gov-west-1:111111111111:alias/bilge-pump", "", "us-gov-west-1"},
 		{"arn:aws:kms:eu-central-1:111111111111:key/x", "us-east-1", "us-east-1"}, // explicit wins
-		{"alias/bilge", "", ""},
+		{"alias/bilge-pump", "", ""},
 		{"00000000-0000-0000-0000-000000000000", "", ""},
 		{"arn:aws:s3:::bucket", "", ""},
 	}

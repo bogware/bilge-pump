@@ -63,7 +63,7 @@ func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.Ar
 		im.rep.Warnings = append(im.rep.Warnings, "dry run: no changes were made; counts show what would be created")
 	}
 	// Every write of this import must go to the target, and the target must
-	// be bilge's: created by it or adopted, never a backup source.
+	// be bilge-pump's: created by it or adopted, never a backup source.
 	res, exists, err := p.liveResource(ctx, a, target)
 	if err != nil {
 		return nil, err
@@ -270,17 +270,17 @@ func (im *importer) header(login, created string) string {
 	if t := parseTime(created); !t.IsZero() {
 		ts = t.UTC().Format(time.RFC3339)
 	}
-	return fmt.Sprintf("> Originally created by `@%s` on %s — restored by bilge\n\n", login, ts)
+	return fmt.Sprintf("> Originally created by `@%s` on %s — restored by bilge-pump\n\n", login, ts)
 }
 
 func marker(src string) string {
 	if src == "" {
 		return ""
 	}
-	return "\n\n<!-- bilge:source=" + src + " -->"
+	return "\n\n<!-- bilge-pump:source=" + src + " -->"
 }
 
-var markerRE = regexp.MustCompile(`<!-- bilge:source=(\S+) -->`)
+var markerRE = regexp.MustCompile(`<!-- bilge-pump:source=(\S+) -->`)
 
 // ---------------------------------------------------------------------------
 // Repository restore
@@ -483,7 +483,7 @@ func (im *importer) issuesAndPulls(ctx context.Context) error {
 		var newNum int64
 		if th.isPR {
 			if !labelReady {
-				im.ensureLabel(ctx, "bilge:restored-pr", "c5def5", "Pull request restored as an issue by bilge")
+				im.ensureLabel(ctx, "bilge-pump:restored-pr", "c5def5", "Pull request restored as an issue by bilge-pump")
 				labelReady = true
 			}
 			newNum, err = im.restorePull(ctx, th.rec, branches)
@@ -618,7 +618,7 @@ func (im *importer) restoreIssue(ctx context.Context, o obj) (int64, error) {
 
 // restorePull recreates a pull request when its branches exist (or its head
 // was preserved as a pull ref), otherwise as an issue labelled
-// bilge:restored-pr carrying the PR's metadata.
+// bilge-pump:restored-pr carrying the PR's metadata.
 func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]bool) (int64, error) {
 	n := num(o, "number")
 	head, base := str(o, "head", "ref"), str(o, "base", "ref")
@@ -631,8 +631,8 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 		if sameRepo && head != base && branches[head] {
 			useHead = head
 		} else if sha := im.pullRefSHA(ctx, n); sha != "" {
-			// Head preserved as refs/bilge/pull/N/head: give it a branch.
-			br := fmt.Sprintf("bilge/restored-pr-%d", n)
+			// Head preserved as refs/bilge-pump/pull/N/head: give it a branch.
+			br := fmt.Sprintf("bilge-pump/restored-pr-%d", n)
 			if err := im.send(ctx, http.MethodPost, im.repoPath("git", "refs"), obj{"ref": "refs/heads/" + br, "sha": sha}, nil); err == nil || statusOf(err) == http.StatusUnprocessableEntity {
 				useHead = br
 			}
@@ -669,7 +669,7 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 		meta += fmt.Sprintf("| Merged | %s by `%s` as `%s` |\n", str(o, "merged_at"), str(o, "merged_by", "login"), shortSHA(str(o, "merge_commit_sha")))
 	}
 	fallback := im.header(str(o, "user", "login"), str(o, "created_at")) + "_Pull request restored as an issue._\n\n" + meta + "\n" + im.neutralize(str(o, "body")) + marker(str(o, "html_url"))
-	req := obj{"title": im.neutralizeRefs(str(o, "title")), "body": fallback, "labels": append(labelNames(o), "bilge:restored-pr")}
+	req := obj{"title": im.neutralizeRefs(str(o, "title")), "body": fallback, "labels": append(labelNames(o), "bilge-pump:restored-pr")}
 	if as := im.assignees(o); len(as) > 0 {
 		req["assignees"] = as
 	}
@@ -678,12 +678,12 @@ func (im *importer) restorePull(ctx context.Context, o obj, branches map[string]
 	}
 	num, err := im.createIssue(ctx, req)
 	if err == nil {
-		o["bilge_restored_as_issue"] = true
+		o["bilge_pump_restored_as_issue"] = true
 	}
 	return num, err
 }
 
-// pullRefSHA returns the commit of refs/bilge/pull/N/head in the target, if
+// pullRefSHA returns the commit of refs/bilge-pump/pull/N/head in the target, if
 // the engine pushed pull refs.
 func (im *importer) pullRefSHA(ctx context.Context, n int64) string {
 	var ref struct {
@@ -691,7 +691,7 @@ func (im *importer) pullRefSHA(ctx context.Context, n int64) string {
 			SHA string `json:"sha"`
 		} `json:"object"`
 	}
-	if ok, _ := im.a.exists(ctx, im.repoPath("git", "ref", "bilge", "pull", strconv.FormatInt(n, 10), "head"), &ref); ok {
+	if ok, _ := im.a.exists(ctx, im.repoPath("git", "ref", "bilge-pump", "pull", strconv.FormatInt(n, 10), "head"), &ref); ok {
 		return ref.Object.SHA
 	}
 	return ""
@@ -703,7 +703,7 @@ func (im *importer) finishThread(ctx context.Context, th thread, newNum int64) e
 		return nil
 	}
 	ns := strconv.FormatInt(newNum, 10)
-	asIssue := !th.isPR || boolean(th.rec, "bilge_restored_as_issue")
+	asIssue := !th.isPR || boolean(th.rec, "bilge_pump_restored_as_issue")
 	if th.isPR && !asIssue {
 		patch := obj{}
 		if l := labelNames(th.rec); len(l) > 0 {

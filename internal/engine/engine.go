@@ -44,7 +44,7 @@ type Options struct {
 	GuardLedger *guard.Ledger
 }
 
-// Engine runs bilge operations. It is safe for concurrent use; concurrent
+// Engine runs bilge-pump operations. It is safe for concurrent use; concurrent
 // operations on the same unit workspace are serialized with file locks.
 type Engine struct {
 	cfg      *config.Config

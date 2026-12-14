@@ -9,7 +9,7 @@
 //	units/<unitKey>/snapshots/<id>/manifest.json<ext>   manifest (encrypted destinations only)
 //	units/<unitKey>/snapshots/<id>/snapshot.json        snapshot document
 //
-// Restoring without bilge:
+// Restoring without bilge-pump:
 //
 //	age -d -i identity.txt archive.tar.zst.age | zstd -d | tar -x
 package archive

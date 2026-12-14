@@ -147,14 +147,14 @@ func TestExportRepository(t *testing.T) {
 	}
 	rels := readJSONL(t, dir, "releases")
 	asset := rels[0]["assets"].([]any)[0].(map[string]any)
-	p, _ := asset["bilge_attachment"].(string)
+	p, _ := asset["bilge_pump_attachment"].(string)
 	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
 	if err != nil || string(b) != "BINARY-CONTENT" {
 		t.Errorf("asset %q: %v %q", p, err, b)
 	}
 	hooks := readJSONL(t, dir, "webhooks")
 	cfg := hooks[0]["config"].(map[string]any)
-	if cfg["secret"] != nil || cfg["bilge_secret_redacted"] != true {
+	if cfg["secret"] != nil || cfg["bilge_pump_secret_redacted"] != true {
 		t.Errorf("webhook secret not removed: %v", cfg)
 	}
 	secrets := readJSONL(t, dir, "secrets")
@@ -282,7 +282,7 @@ func TestImportRoundTrip(t *testing.T) {
 		t.Errorf("comments on issue 2: %q", c)
 	}
 	body := tg.issues[0]["body"].(string)
-	if !strings.Contains(body, "Originally created by `@octo-user`") || !strings.Contains(body, "<!-- bilge:source=https://github.example/example-org/widgets/issues/1 -->") {
+	if !strings.Contains(body, "Originally created by `@octo-user`") || !strings.Contains(body, "<!-- bilge-pump:source=https://github.example/example-org/widgets/issues/1 -->") {
 		t.Errorf("issue body lacks attribution/marker: %q", body)
 	}
 	if strings.Contains(body, "cc @octo-user") {

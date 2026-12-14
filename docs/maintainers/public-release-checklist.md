@@ -14,10 +14,10 @@ repository becomes visible. Checked items are done.
       account IDs and personal data, including `examples/`, `docs/` and
       `testdata/`. The only GUIDs left are public Azure DevOps constants and
       placeholders.
-- [x] Dependency licenses. All 217 modules linked into `bilge` are
+- [x] Dependency licenses. All 217 modules linked into `bilge-pump` are
       Apache-2.0, MIT, BSD, ISC, CC0, public domain or MPL-2.0 (used
       unmodified; see `NOTICE`). To recheck, list them with
-      `go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}}{{end}}' ./cmd/bilge | sort -u`
+      `go list -deps -f '{{with .Module}}{{.Path}} {{.Dir}}{{end}}' ./cmd/bilge-pump | sort -u`
       and read each module's license files, or use a tool such as
       `go-licenses`. `dependency-review.yml` enforces the allow-list on pull
       requests.
@@ -38,16 +38,19 @@ repository becomes visible. Checked items are done.
 
 ## 2. Release rehearsal (private)
 
-- [x] `v0.1.0-rc.1` built by `release.yml` from the private repository: six
+- [x] `v0.1.0-rc.1` and `-rc.2` (pre-rename) built by `release.yml` from the private repository: six
       platform archives, SBOMs, a cosign-signed `checksums.txt`, SLSA
-      provenance, a signed multi-arch image (`ghcr.io/bogware/bilge`) and a
-      signed Helm chart (`ghcr.io/bogware/charts/bilge`).
+      provenance, a signed multi-arch image (`ghcr.io/bogware/bilge-pump`) and a
+      signed Helm chart (`ghcr.io/bogware/charts/bilge-pump`).
 - [x] Verified like a user would: checksums, `cosign verify-blob`, a
       tampered file is rejected, `cosign verify` of the image and chart, the
       binaries and the image run and report the right version.
 - [x] Release notes are the version's section of `CHANGELOG.md`.
 - GitHub artifact attestations need a public repository on the Free plan,
-  so the rehearsal skips them; `v0.1.0` gets them.
+  so the rehearsal skips them; `v0.5.0` gets them.
+- [ ] Rename rehearsal: `v0.5.0-rc.1` from the private repository, checked
+      the same way, now that the project, command, image, chart and archives
+      are all named `bilge-pump`.
 
 ## 3. README and presentation
 
@@ -83,7 +86,7 @@ repository becomes visible. Checked items are done.
 - [x] Merge settings: squash only, and auto-delete head branches.
 - [x] Require sign-off on web commits (DCO).
 - [ ] Optional: install a DCO check app, or add a DCO workflow.
-- [ ] Make the GHCR packages `bilge` and `charts/bilge` **public** (package
+- [ ] Make the GHCR packages `bilge-pump` and `charts/bilge-pump` **public** (package
       settings), and link them to the repository.
 
 ## 7. Branch and tag rules
@@ -106,8 +109,6 @@ repository becomes visible. Checked items are done.
       SHA.
 - [x] Actions settings: the default workflow token is read-only, and
       workflows can't approve pull requests.
-- [ ] Create the **`release`** environment, with the maintainer as required
-      reviewer and `v*` tags as the only deployment refs.
 - [ ] Optional: create `bogware/homebrew-tap` and `bogware/scoop-bucket`,
       then remove `skip_upload` in `.goreleaser.yaml`.
 
@@ -119,13 +120,16 @@ repository becomes visible. Checked items are done.
 
 ## 10. First release
 
-- [ ] In `CHANGELOG.md`, replace `## [0.1.0] - Unreleased` with the release
+- [ ] In `CHANGELOG.md`, replace `## [0.5.0] - Unreleased` with the release
       date.
-- [ ] Tag `v0.1.0` (`git tag -s v0.1.0 -m "bilge v0.1.0"`) and push it.
+- [ ] Tag `v0.5.0` (`git tag -s v0.5.0 -m "bilge-pump v0.5.0"`) and push it.
+      Only someone who can push `v*` tags can release (the tag ruleset in
+      section 7), so no deployment environment is needed.
       `release.yml` builds, signs and attests the release, and publishes it
       as a **draft** with the container image and Helm chart.
 - [ ] Verify the artifacts with the cosign and `gh attestation verify`
       commands in the release notes, pull and run the image, then publish
       the draft.
-- [ ] Delete the `v0.1.0-rc.1` draft release and tag.
+- [ ] Delete the `v0.5.0-rc.*` draft releases, their tags and their GHCR
+      versions.
 - [ ] Run the OpenSSF Scorecard workflow and address its findings.

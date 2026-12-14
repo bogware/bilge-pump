@@ -22,7 +22,7 @@ import (
 
 // Options tune Setup.
 type Options struct {
-	// Service name used for traces and the build-info metric (default "bilge").
+	// Service name used for traces and the build-info metric (default "bilge-pump").
 	Service string
 	// Stderr receives log output when no log file is configured (default os.Stderr).
 	Stderr io.Writer
@@ -48,7 +48,7 @@ type Telemetry struct {
 // Setup builds logging, metrics and (optionally) tracing from cfg.
 func Setup(ctx context.Context, cfg config.Telemetry, opts Options) (*Telemetry, error) {
 	if opts.Service == "" {
-		opts.Service = "bilge"
+		opts.Service = "bilge-pump"
 	}
 	if opts.Stderr == nil {
 		opts.Stderr = os.Stderr

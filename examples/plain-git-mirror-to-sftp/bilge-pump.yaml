@@ -9,11 +9,11 @@ sources:
       repositories:
         - name: platform/firmware
           url: ssh://git@git.example.com/platform/firmware.git
-          sshKey: file:/etc/bilge/keys/legacy-git
-          knownHosts: /etc/bilge/known_hosts
+          sshKey: file:/etc/bilge-pump/keys/legacy-git
+          knownHosts: /etc/bilge-pump/known_hosts
         - name: platform/tools
           url: https://git.example.com/platform/tools.git
-          username: bilge-backup
+          username: bilge-pump-backup
           password: env:LEGACY_GIT_TOKEN
 
 destinations:
@@ -24,16 +24,16 @@ destinations:
       sftp:
         host: backup.example.com
         port: 22
-        username: bilge
-        privateKey: file:/etc/bilge/keys/sftp
-        knownHosts: /etc/bilge/known_hosts
-        path: /srv/backups/bilge
+        username: bilge-pump
+        privateKey: file:/etc/bilge-pump/keys/sftp
+        knownHosts: /etc/bilge-pump/known_hosts
+        path: /srv/backups/bilge-pump
     encryption:
       wrappers:
         - type: age
           recipients:
             - age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
-          identity: file:/etc/bilge/keys/age-identity.txt
+          identity: file:/etc/bilge-pump/keys/age-identity.txt
     compression:
       algorithm: zstd
       level: 9

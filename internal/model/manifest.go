@@ -89,7 +89,7 @@ func ReadManifest(workspace string) (*UnitManifest, error) {
 		return nil, fmt.Errorf("parsing manifest: %w", err)
 	}
 	if m.FormatVersion > ManifestFormatVersion {
-		return nil, fmt.Errorf("manifest format version %d is newer than supported version %d; upgrade bilge", m.FormatVersion, ManifestFormatVersion)
+		return nil, fmt.Errorf("manifest format version %d is newer than supported version %d; upgrade bilge-pump", m.FormatVersion, ManifestFormatVersion)
 	}
 	return &m, nil
 }

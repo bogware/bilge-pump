@@ -7,7 +7,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/config"
 )
 
-//go:embed templates/bilge.example.yaml
+//go:embed templates/bilge-pump.example.yaml
 var exampleYAML []byte
 
 // ExampleConfig returns a commented example configuration in the requested

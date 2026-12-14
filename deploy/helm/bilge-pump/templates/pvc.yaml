@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "bilge.pvcName" . }}
+  name: {{ include "bilge-pump.pvcName" . }}
   labels:
-    {{- include "bilge.labels" . | nindent 4 }}
+    {{- include "bilge-pump.labels" . | nindent 4 }}
   annotations:
     helm.sh/resource-policy: keep
 spec:

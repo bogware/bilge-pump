@@ -4,7 +4,7 @@
 // HashiCorp Vault Transit.
 //
 // KMS wrappers only ever see the destination's age identity (74 bytes); bulk
-// data never leaves the host. Every wrapper binds its ciphertext to bilge
+// data never leaves the host. Every wrapper binds its ciphertext to bilge-pump
 // through an encryption context / additional authenticated data where the
 // service supports it.
 package kms
@@ -23,7 +23,7 @@ import (
 type SecretFunc func(context.Context, config.SecretRef) (string, error)
 
 // aad is bound to every KMS ciphertext (encryption context / AAD).
-const aad = "bilge"
+const aad = "bilge-pump"
 
 // Wrappers builds one keyring.Wrapper per configured key wrapper. It returns
 // nil when encryption is disabled.

@@ -38,9 +38,9 @@ func addInlineSecrets(t *testing.T, h *harness) *client {
 	doc["notifications"] = []any{map[string]any{
 		"name": "hook", "type": "webhook",
 		"webhook": map[string]any{
-			"url":     "https://hooks.example.com/bilge",
+			"url":     "https://hooks.example.com/bilge-pump",
 			"secret":  "plain:" + inlineHMAC,
-			"headers": map[string]any{"X-Ref": "env:BILGE_TEST_HEADER"},
+			"headers": map[string]any{"X-Ref": "env:BILGE_PUMP_TEST_HEADER"},
 		},
 	}}
 	srv, _ := doc["server"].(map[string]any)
@@ -92,7 +92,7 @@ func TestConfigMasksInlineSecretsForEveryRole(t *testing.T) {
 		assertNoInlineSecrets(t, path, rec.Body.String())
 	}
 	// References are not secrets and stay visible.
-	if body := viewer.do("GET", "/api/v1/notifications/hook", nil, "").Body.String(); !strings.Contains(body, "env:BILGE_TEST_HEADER") || !strings.Contains(body, "plain:[REDACTED]") {
+	if body := viewer.do("GET", "/api/v1/notifications/hook", nil, "").Body.String(); !strings.Contains(body, "env:BILGE_PUMP_TEST_HEADER") || !strings.Contains(body, "plain:[REDACTED]") {
 		t.Errorf("notification view: %s", body)
 	}
 
@@ -161,13 +161,13 @@ func TestConfigMaskedValuesRoundTrip(t *testing.T) {
 
 func TestConfigValidationNeverExpandsEnv(t *testing.T) {
 	const leaky = "leaky-env-value-4714"
-	t.Setenv("BILGE_TEST_LEAKY", leaky)
+	t.Setenv("BILGE_PUMP_TEST_LEAKY", leaky)
 	h := newHarness(t, "database")
 	operator := h.client()
 	operator.bearer = h.token(auth.RoleOperator)
 	admin := h.client()
 	admin.bearer = h.token(auth.RoleAdmin)
-	doc := "version: 1\nsources:\n  - name: x\n    type: \"${BILGE_TEST_LEAKY}\"\n"
+	doc := "version: 1\nsources:\n  - name: x\n    type: \"${BILGE_PUMP_TEST_LEAKY}\"\n"
 
 	rec := operator.do("POST", "/api/v1/config/validate", map[string]any{"yaml": doc}, "")
 	expect(t, rec, 200)
@@ -175,8 +175,8 @@ func TestConfigValidationNeverExpandsEnv(t *testing.T) {
 		t.Fatalf("validate: %s", rec.Body)
 	}
 	// Whether a variable is set is not revealed either.
-	rec = operator.do("POST", "/api/v1/config/validate", map[string]any{"yaml": "version: 1\nworkspace:\n  tempDir: ${BILGE_TEST_SURELY_UNSET}\n"}, "")
-	if strings.Contains(rec.Body.String(), "BILGE_TEST_SURELY_UNSET") {
+	rec = operator.do("POST", "/api/v1/config/validate", map[string]any{"yaml": "version: 1\nworkspace:\n  tempDir: ${BILGE_PUMP_TEST_SURELY_UNSET}\n"}, "")
+	if strings.Contains(rec.Body.String(), "BILGE_PUMP_TEST_SURELY_UNSET") {
 		t.Fatalf("validate reveals unset variables: %s", rec.Body)
 	}
 
@@ -187,8 +187,8 @@ func TestConfigValidationNeverExpandsEnv(t *testing.T) {
 		t.Fatalf("save echoes the environment: %s", rec.Body)
 	}
 	// A document that is only invalid once expanded gets a generic error.
-	t.Setenv("BILGE_TEST_LEAKY", leaky+"(")
-	rec = admin.do("PUT", "/api/v1/config", map[string]any{"yaml": "version: 1\nsources:\n  - name: x\n    type: github\n    github:\n      auth: {method: token, token: env:BILGE_TEST_UNSET_TOKEN}\n      organizations: [example-org]\n    scope:\n      includeRegex: [\"${BILGE_TEST_LEAKY}\"]\n"}, "")
+	t.Setenv("BILGE_PUMP_TEST_LEAKY", leaky+"(")
+	rec = admin.do("PUT", "/api/v1/config", map[string]any{"yaml": "version: 1\nsources:\n  - name: x\n    type: github\n    github:\n      auth: {method: token, token: env:BILGE_PUMP_TEST_UNSET_TOKEN}\n      organizations: [example-org]\n    scope:\n      includeRegex: [\"${BILGE_PUMP_TEST_LEAKY}\"]\n"}, "")
 	expect(t, rec, 422)
 	if strings.Contains(rec.Body.String(), leaky) || !strings.Contains(rec.Body.String(), "once environment variables are expanded") {
 		t.Fatalf("save: %s", rec.Body)

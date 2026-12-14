@@ -1,4 +1,4 @@
-# TOML equivalent of bilge.yaml in this directory.
+# TOML equivalent of bilge-pump.yaml in this directory.
 version = 1
 
 [[sources]]
@@ -20,14 +20,14 @@ format = "kopia"
   type = "filesystem"
 
     [destinations.storage.filesystem]
-    path = "${BILGE_BACKUP_DIR:-/srv/bilge-backups}"
+    path = "${BILGE_PUMP_BACKUP_DIR:-/srv/bilge-pump-backups}"
 
   [destinations.encryption]
   mode = "age"
 
     [[destinations.encryption.wrappers]]
     type = "passphrase"
-    passphrase = "env:BILGE_PASSPHRASE"
+    passphrase = "env:BILGE_PUMP_PASSPHRASE"
 
 [[policies]]
 name = "daily"

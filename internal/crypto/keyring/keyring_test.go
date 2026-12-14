@@ -420,7 +420,7 @@ func TestOpenOrCreate(t *testing.T) {
 		if err != nil || !created {
 			t.Fatalf("atomic=%v create: %v %v", atomic, created, err)
 		}
-		if b.count("bilge/keyring-history/") != 1 {
+		if b.count("bilge-pump/keyring-history/") != 1 {
 			t.Fatal("history copy not written")
 		}
 		k2, created, err := OpenOrCreate(ctx, b, []Wrapper{pw})

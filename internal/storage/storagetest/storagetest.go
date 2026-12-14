@@ -166,7 +166,7 @@ func RunWithOptions(t *testing.T, newBackend func(t *testing.T) storage.Backend,
 	t.Run("Stat", func(t *testing.T) {
 		k := p + "stat/obj.json"
 		before := time.Now().Add(-10 * time.Minute)
-		opts := storage.PutOptions{ContentType: "application/json", Metadata: map[string]string{"bilge-codec": "zstd+age", "unit": "abc123"}}
+		opts := storage.PutOptions{ContentType: "application/json", Metadata: map[string]string{"bilge-pump-codec": "zstd+age", "unit": "abc123"}}
 		put(t, b, k, []byte(`{"a":1}`), opts)
 		oi, err := b.Stat(ctxT(t), k)
 		if err != nil {
@@ -182,7 +182,7 @@ func RunWithOptions(t *testing.T, newBackend func(t *testing.T) storage.Backend,
 			if oi.ContentType != "application/json" {
 				t.Errorf("ContentType = %q", oi.ContentType)
 			}
-			if oi.Metadata["bilge-codec"] != "zstd+age" || oi.Metadata["unit"] != "abc123" {
+			if oi.Metadata["bilge-pump-codec"] != "zstd+age" || oi.Metadata["unit"] != "abc123" {
 				t.Errorf("Metadata = %v", oi.Metadata)
 			}
 		}
@@ -335,7 +335,7 @@ func RunWithOptions(t *testing.T, newBackend func(t *testing.T) storage.Backend,
 			"weird/CON/nul.txt",
 			"weird/back\\slash",
 			"weird/quote\"lt<gt>pipe|",
-			"weird/.bilge-meta/not-internal",
+			"weird/.bilge-pump-meta/not-internal",
 		}
 		for _, k := range keys {
 			put(t, b, p+k, []byte(k), storage.PutOptions{})

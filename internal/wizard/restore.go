@@ -254,7 +254,7 @@ func askTarget(u *ui, cfg *config.Config, unit UnitChoice, a *RestoreAnswers) er
 				return nil
 			}),
 			huh.NewInput().Title("Username (optional)").Value(&a.GitUsername),
-			huh.NewConfirm().Title("Also push pull request refs (as refs/bilge/pull/*)?").Value(&a.IncludePullRefs),
+			huh.NewConfirm().Title("Also push pull request refs (as refs/bilge-pump/pull/*)?").Value(&a.IncludePullRefs),
 			huh.NewConfirm().Title("Allow pushing into a non-empty repository?").Value(&a.AllowExisting),
 		)); err != nil {
 			return err
@@ -299,7 +299,7 @@ func askTarget(u *ui, cfg *config.Config, unit UnitChoice, a *RestoreAnswers) er
 			huh.NewConfirm().Title("Create the repository if it does not exist?").Value(&a.Create),
 			huh.NewSelect[string]().Title("Visibility for a new repository").Options(huh.NewOption("private", "private"), huh.NewOption("internal", "internal"), huh.NewOption("public", "public")).Value(&a.Visibility),
 			huh.NewConfirm().Title("Allow restoring into an existing, non-empty repository?").Value(&a.AllowExisting),
-			huh.NewConfirm().Title("Also push pull request refs (as refs/bilge/pull/*)?").Value(&a.IncludePullRefs),
+			huh.NewConfirm().Title("Also push pull request refs (as refs/bilge-pump/pull/*)?").Value(&a.IncludePullRefs),
 		))
 	}
 	return err

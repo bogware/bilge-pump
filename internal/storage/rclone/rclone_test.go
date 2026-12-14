@@ -19,10 +19,10 @@ import (
 	"github.com/bogware/bilge-pump/internal/storage/storagetest"
 )
 
-// The test binary doubles as a fake rclone: when BILGE_FAKE_RCLONE_ROOT is
+// The test binary doubles as a fake rclone: when BILGE_PUMP_FAKE_RCLONE_ROOT is
 // set (by the parent test process) it implements the subset of rclone used
 // by the driver against a local directory, including rclone's exit codes.
-const fakeEnv = "BILGE_FAKE_RCLONE_ROOT"
+const fakeEnv = "BILGE_PUMP_FAKE_RCLONE_ROOT"
 
 func TestMain(m *testing.M) {
 	if root := os.Getenv(fakeEnv); root != "" {

@@ -1,5 +1,5 @@
 // Package gitlab registers the GitLab provider. It is a stub: configurations
-// using `type: gitlab` validate and appear in `bilge doctor`, but every
+// using `type: gitlab` validate and appear in `bilge-pump doctor`, but every
 // operation returns provider.ErrNotImplemented.
 //
 // # Intended design (for contributors)

@@ -18,7 +18,7 @@ type Request struct {
 	// Target is the existing resource the request changes.
 	Target *Resource
 	// Delete marks a request that deletes Target itself; it must pass
-	// CheckDelete (only resources bilge created, with a matching ID).
+	// CheckDelete (only resources bilge-pump created, with a matching ID).
 	Delete bool
 	// UseScope means the target is the scope declared with WithScope (the
 	// URL alone does not identify it, e.g. GraphQL mutations).

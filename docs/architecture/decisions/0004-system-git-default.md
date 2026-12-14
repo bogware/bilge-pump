@@ -18,7 +18,7 @@ available. Otherwise it falls back to the built-in go-git engine. Operators
 can force either engine with `system` or `builtin`. Both implement the same
 `gitx.Engine` interface, and features the builtin engine lacks are reported
 as unsupported, not silently skipped. Credentials reach the system git
-through bilge's own binary acting as `GIT_ASKPASS`, with values passed in
+through bilge-pump's own binary acting as `GIT_ASKPASS`, with values passed in
 environment variables only.
 
 ## Consequences
@@ -26,4 +26,4 @@ environment variables only.
 - Maximum fidelity and performance in the common case. The container image
   includes git and git-lfs.
 - Hosts without git still get basic backups through the builtin engine.
-- `bilge doctor` reports the active engine and its capabilities.
+- `bilge-pump doctor` reports the active engine and its capabilities.

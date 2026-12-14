@@ -18,7 +18,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/version"
 )
 
-// Metrics holds bilge's Prometheus collectors on a private registry.
+// Metrics holds bilge-pump's Prometheus collectors on a private registry.
 type Metrics struct {
 	Registry *prometheus.Registry
 
@@ -45,43 +45,43 @@ func NewMetrics() *Metrics {
 	m := &Metrics{
 		Registry: reg,
 		RunsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_runs_total", Help: "Backup runs by policy and final status.",
+			Name: "bilge_pump_runs_total", Help: "Backup runs by policy and final status.",
 		}, []string{"policy", "status"}),
 		RunDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name: "bilge_run_duration_seconds", Help: "Duration of backup runs.", Buckets: durBuckets,
+			Name: "bilge_pump_run_duration_seconds", Help: "Duration of backup runs.", Buckets: durBuckets,
 		}, []string{"policy"}),
 		UnitsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_units_total", Help: "Units processed by policy and status.",
+			Name: "bilge_pump_units_total", Help: "Units processed by policy and status.",
 		}, []string{"policy", "status"}),
 		UnitDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name: "bilge_unit_duration_seconds", Help: "Duration of individual unit backups.", Buckets: durBuckets,
+			Name: "bilge_pump_unit_duration_seconds", Help: "Duration of individual unit backups.", Buckets: durBuckets,
 		}, []string{"policy"}),
 		BytesUploaded: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_bytes_uploaded_total", Help: "Bytes written to destinations.",
+			Name: "bilge_pump_bytes_uploaded_total", Help: "Bytes written to destinations.",
 		}, []string{"policy", "destination"}),
 		SnapshotsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_snapshots_total", Help: "Snapshots written per destination.",
+			Name: "bilge_pump_snapshots_total", Help: "Snapshots written per destination.",
 		}, []string{"destination"}),
 		LastSuccess: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "bilge_last_success_timestamp_seconds", Help: "Unix time of the last fully successful run per policy.",
+			Name: "bilge_pump_last_success_timestamp_seconds", Help: "Unix time of the last fully successful run per policy.",
 		}, []string{"policy"}),
 		LastRun: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "bilge_last_run_timestamp_seconds", Help: "Unix time of the last run per policy and status.",
+			Name: "bilge_pump_last_run_timestamp_seconds", Help: "Unix time of the last run per policy and status.",
 		}, []string{"policy", "status"}),
 		DrillChecksTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_drill_checks_total", Help: "Restore drill checks by policy and outcome.",
+			Name: "bilge_pump_drill_checks_total", Help: "Restore drill checks by policy and outcome.",
 		}, []string{"policy", "status"}),
 		LastDrillSuccess: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "bilge_last_drill_success_timestamp_seconds", Help: "Unix time of the last successful restore drill per policy.",
+			Name: "bilge_pump_last_drill_success_timestamp_seconds", Help: "Unix time of the last successful restore drill per policy.",
 		}, []string{"policy"}),
 		VerifyErrorsTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_verify_errors_total", Help: "Integrity errors found by verification per destination.",
+			Name: "bilge_pump_verify_errors_total", Help: "Integrity errors found by verification per destination.",
 		}, []string{"destination"}),
 		RestoresTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "bilge_restores_total", Help: "Restores by status.",
+			Name: "bilge_pump_restores_total", Help: "Restores by status.",
 		}, []string{"status"}),
 		BuildInfo: prometheus.NewGaugeVec(prometheus.GaugeOpts{
-			Name: "bilge_build_info", Help: "Build information (always 1).",
+			Name: "bilge_pump_build_info", Help: "Build information (always 1).",
 		}, []string{"version", "commit", "goversion"}),
 	}
 	reg.MustRegister(
@@ -111,7 +111,7 @@ func (t *Telemetry) PushMetrics(ctx context.Context) error {
 	if url == "" {
 		return nil
 	}
-	p := push.New(url, "bilge").Gatherer(t.Metrics.Registry)
+	p := push.New(url, "bilge-pump").Gatherer(t.Metrics.Registry)
 	if h, err := os.Hostname(); err == nil && h != "" {
 		p = p.Grouping("instance", h)
 	}
@@ -122,13 +122,13 @@ func (t *Telemetry) PushMetrics(ctx context.Context) error {
 }
 
 // WriteTextfile writes metrics for the node_exporter textfile collector to
-// <TextfileDir>/bilge.prom (atomically). No-op when not configured.
+// <TextfileDir>/bilge-pump.prom (atomically). No-op when not configured.
 func (t *Telemetry) WriteTextfile() error {
 	dir := t.cfg.Metrics.TextfileDir
 	if dir == "" {
 		return nil
 	}
-	return t.Metrics.WriteTextfile(filepath.Join(dir, "bilge.prom"))
+	return t.Metrics.WriteTextfile(filepath.Join(dir, "bilge-pump.prom"))
 }
 
 // WriteTextfile writes the exposition format to path via a temp file and

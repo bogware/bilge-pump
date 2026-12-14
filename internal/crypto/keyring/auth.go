@@ -25,8 +25,8 @@ var ErrTampered = errors.New("keyring failed verification (tampered?)")
 // Endorsement is the previous identity's HMAC over a new identity record.
 //
 //	key = HKDF-SHA256(ikm  = <AGE-SECRET-KEY-... of identity By>,
-//	                  salt = "bilge-mac-v1",
-//	                  info = "bilge:keyring-endorsement", len = 32)
+//	                  salt = "bilge-pump-mac-v1",
+//	                  info = "bilge-pump:keyring-endorsement", len = 32)
 //	mac = hex(HMAC-SHA256(key, EndorsementMessage(...)))
 type Endorsement struct {
 	// By is the ID of the endorsing identity (always the previous one).
@@ -42,11 +42,11 @@ const (
 )
 
 // macSalt separates MAC keys from DerivedSecret outputs (which use the salt
-// "bilge-keyring-v1").
-const macSalt = "bilge-mac-v1"
+// "bilge-pump-keyring-v1").
+const macSalt = "bilge-pump-mac-v1"
 
 func macKey(id *keyIdentity, purpose string) ([]byte, error) {
-	return hkdf.Key(sha256.New, []byte(id.secret), []byte(macSalt), "bilge:"+purpose, 32)
+	return hkdf.Key(sha256.New, []byte(id.secret), []byte(macSalt), "bilge-pump:"+purpose, 32)
 }
 
 // EndorsementMessage is the byte string an endorsement authenticates: the
@@ -54,7 +54,7 @@ func macKey(id *keyIdentity, purpose string) ([]byte, error) {
 // endorser, and the new identity's ID and recipient.
 func EndorsementMessage(genesis string, index int, by string, rec IdentityRecord) []byte {
 	var b strings.Builder
-	b.WriteString("bilge keyring endorsement v1\n")
+	b.WriteString("bilge-pump keyring endorsement v1\n")
 	b.WriteString("genesis " + genesis + "\n")
 	b.WriteString("index " + strconv.Itoa(index) + "\n")
 	b.WriteString("by " + by + "\n")
@@ -140,8 +140,8 @@ func verifyChain(recs []IdentityRecord, unlocked map[string]*keyIdentity) (map[s
 // MACKey derives a purpose-specific 32-byte MAC key from the trusted
 // identity with the given ID. Only holders of that identity can derive it:
 //
-//	key = HKDF-SHA256(ikm = <AGE-SECRET-KEY-...>, salt = "bilge-mac-v1",
-//	                  info = "bilge:" + purpose, len = 32)
+//	key = HKDF-SHA256(ikm = <AGE-SECRET-KEY-...>, salt = "bilge-pump-mac-v1",
+//	                  info = "bilge-pump:" + purpose, len = 32)
 func (k *Keyring) MACKey(identityID, purpose string) ([]byte, error) {
 	id, ok := k.identities[identityID]
 	if !ok {

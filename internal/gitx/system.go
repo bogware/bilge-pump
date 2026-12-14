@@ -121,7 +121,7 @@ func cleanEnv() []string {
 		uk := strings.ToUpper(k)
 		if strings.HasPrefix(uk, "GIT_CONFIG_") || uk == "GIT_ASKPASS" || uk == "SSH_ASKPASS" ||
 			uk == "GIT_SSH_COMMAND" || uk == "GIT_DIR" || uk == "GIT_WORK_TREE" || uk == "GIT_INDEX_FILE" ||
-			uk == "GIT_OBJECT_DIRECTORY" || uk == "GIT_TERMINAL_PROMPT" || strings.HasPrefix(uk, "BILGE_ASKPASS") ||
+			uk == "GIT_OBJECT_DIRECTORY" || uk == "GIT_TERMINAL_PROMPT" || strings.HasPrefix(uk, "BILGE_PUMP_ASKPASS") ||
 			uk == "LC_ALL" || uk == "GIT_LFS_SKIP_SMUDGE" {
 			continue
 		}
@@ -178,13 +178,13 @@ func (s *System) run(ctx context.Context, c gitCmd) error {
 		case cr.Username != "" || cr.Password != "":
 			user := cr.Username
 			if user == "" {
-				user = "bilge"
+				user = "bilge-pump"
 			}
 			env = append(env, "GIT_ASKPASS="+exe, envAskpass+"=1", envAskpassUsername+"="+user, envAskpassPassword+"="+cr.Password,
 				envAskpassHost+"="+remoteHost(c.remote))
 		}
 		if len(cr.SSHKey) > 0 {
-			f, err := os.CreateTemp("", "bilge-ssh-key-*")
+			f, err := os.CreateTemp("", "bilge-pump-ssh-key-*")
 			if err != nil {
 				return fmt.Errorf("writing ssh key: %w", err)
 			}
@@ -213,7 +213,7 @@ func (s *System) run(ctx context.Context, c gitCmd) error {
 				parts = append(parts, "-o", "StrictHostKeyChecking=accept-new")
 			}
 			if cr.SSHKeyPassphrase != "" {
-				env = append(env, "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=bilge:0",
+				env = append(env, "SSH_ASKPASS="+exe, "SSH_ASKPASS_REQUIRE=force", "DISPLAY=bilge-pump:0",
 					envAskpass+"=1", envAskpassPassword+"="+cr.SSHKeyPassphrase)
 			} else {
 				parts = append(parts, "-o", "BatchMode=yes")
@@ -312,10 +312,10 @@ func (s *System) hardeningConfig() []string {
 // noHooksDir returns an empty directory for core.hooksPath.
 func (s *System) noHooksDir() string {
 	s.hooksOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "bilge-no-hooks-")
+		dir, err := os.MkdirTemp("", "bilge-pump-no-hooks-")
 		if err != nil {
 			// A path that does not exist disables hooks just as well.
-			dir = filepath.Join(os.TempDir(), "bilge-no-hooks-missing")
+			dir = filepath.Join(os.TempDir(), "bilge-pump-no-hooks-missing")
 		}
 		s.hooksDir = filepath.ToSlash(dir)
 	})
@@ -701,7 +701,7 @@ func pushRefSpecs(opts PushOptions) ([]string, error) {
 			continue
 		}
 		if p == "refs/pull/" || strings.HasPrefix(p, "refs/pull/") {
-			return nil, errors.New("refusing to push refs/pull/*: hosting providers reject them; use Rename to map them (e.g. to refs/bilge/pull/)")
+			return nil, errors.New("refusing to push refs/pull/*: hosting providers reject them; use Rename to map them (e.g. to refs/bilge-pump/pull/)")
 		}
 		specs = append(specs, plus+p+"*:"+p+"*")
 	}
@@ -835,7 +835,7 @@ func (s *System) BundleCreate(ctx context.Context, dir string, basis []string, w
 	if err != nil {
 		return fmt.Errorf("checking bundle basis: %w", err)
 	}
-	tmpDir, err := os.MkdirTemp("", "bilge-bundle-*")
+	tmpDir, err := os.MkdirTemp("", "bilge-pump-bundle-*")
 	if err != nil {
 		return err
 	}
@@ -934,13 +934,13 @@ func (s *System) LFSFetchAll(ctx context.Context, dir, url, lfsDir string, creds
 	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
 		return LFSStats{}, err
 	}
-	cfg := append([][2]string{{"remote.bilgesrc.url", url}}, lfsEndpointConfig(url)...)
+	cfg := append([][2]string{{"remote.bilgepumpsrc.url", url}}, lfsEndpointConfig(url)...)
 	var files bytes.Buffer
 	if err := s.run(ctx, gitCmd{dir: dir, config: cfg, args: []string{"lfs", "ls-files", "--all", "--name-only"}, stdout: &files}); err != nil {
 		return LFSStats{}, fmt.Errorf("listing LFS files: %w", err)
 	}
 	if strings.TrimSpace(files.String()) != "" {
-		if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "fetch", "--all", "bilgesrc"}}); err != nil {
+		if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "fetch", "--all", "bilgepumpsrc"}}); err != nil {
 			return LFSStats{}, fmt.Errorf("fetching LFS objects from %s: %w", redact.URL(url), err)
 		}
 	}
@@ -966,8 +966,8 @@ func (s *System) LFSPushAll(ctx context.Context, dir, url, lfsDir string, creds 
 	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
 		return err
 	}
-	cfg := append([][2]string{{"remote.bilgetarget.url", url}}, lfsEndpointConfig(url)...)
-	if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "push", "--all", "bilgetarget"}}); err != nil {
+	cfg := append([][2]string{{"remote.bilgepumptarget.url", url}}, lfsEndpointConfig(url)...)
+	if err := s.run(ctx, gitCmd{dir: dir, creds: &creds, remote: url, config: cfg, args: []string{"lfs", "push", "--all", "bilgepumptarget"}}); err != nil {
 		return fmt.Errorf("pushing LFS objects to %s: %w", redact.URL(url), err)
 	}
 	return nil

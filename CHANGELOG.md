@@ -8,7 +8,7 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.5.0] - Unreleased
 
 The first public release.
 
@@ -52,7 +52,7 @@ The first public release.
 
 - Client-side age encryption. Keys can be wrapped by a passphrase, age
   escrow keys, AWS KMS, Azure Key Vault, Google Cloud KMS or Vault Transit.
-  `bilge keys` rotates and re-wraps them.
+  `bilge-pump keys` rotates and re-wraps them.
 - Encrypted destinations are authenticated:
   - Each snapshot document carries an HMAC that covers the hash of every
     object it references.
@@ -67,7 +67,7 @@ The first public release.
   take git config, hooks or links from storage. Every git command runs with
   hooks and command-running transports disabled, and LFS endpoints are
   pinned to the remote.
-- **Write guard:** bilge never writes to anything it backs up. It writes
+- **Write guard:** bilge-pump never writes to anything it backs up. It writes
   only to resources it created or that you explicitly adopt. Every API
   request and git push is checked against a ledger of owned and protected
   resources, and anything not allowed is refused before it leaves the
@@ -75,7 +75,7 @@ The first public release.
 
 ### Verification and restore
 
-- `git fsck` and checksums on every run, `bilge verify` for stored data, and
+- `git fsck` and checksums on every run, `bilge-pump verify` for stored data, and
   scheduled restore drills with JUnit, JSON and Markdown reports.
 - Point-in-time restore to a local directory, to any git URL, or to a
   provider: the same platform or across platforms. Issues, pull requests,
@@ -85,15 +85,15 @@ The first public release.
   created. Examples: commit messages that would link to or close issues on
   the target server, and GitHub's push protection for private email
   addresses.
-- Single-file restore (`bilge restore file`), and documented recovery
-  without bilge, using standard tools.
+- Single-file restore (`bilge-pump restore file`), and documented recovery
+  without bilge-pump, using standard tools.
 
 ### Operations
 
-- A guided setup wizard (`bilge init`), `bilge doctor` diagnostics, and a
+- A guided setup wizard (`bilge-pump init`), `bilge-pump doctor` diagnostics, and a
   terminal restore wizard.
-- `bilge daemon` for schedules on a single host.
-- `bilge server`: a web console, REST API with OpenAPI, scheduler and job
+- `bilge-pump daemon` for schedules on a single host.
+- `bilge-pump server`: a web console, REST API with OpenAPI, scheduler and job
   workers. It supports SQLite or PostgreSQL, OIDC single sign-on, local
   accounts, roles, API tokens and a hash-chained audit log. With no
   configuration file it starts in database mode.
@@ -120,5 +120,5 @@ The first public release.
 - On Windows hosts, repositories whose names are reserved device names
   (such as `con` or `aux`) can't be stored by the file-based formats.
 
-[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/bogware/bilge-pump/releases/tag/v0.1.0
+[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/bogware/bilge-pump/releases/tag/v0.5.0

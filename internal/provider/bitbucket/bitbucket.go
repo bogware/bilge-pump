@@ -1,5 +1,5 @@
 // Package bitbucket registers the Bitbucket provider. It is a stub: configurations
-// using `type: bitbucket` validate and appear in `bilge doctor`, but every
+// using `type: bitbucket` validate and appear in `bilge-pump doctor`, but every
 // operation returns provider.ErrNotImplemented.
 //
 // # Intended design (for contributors)

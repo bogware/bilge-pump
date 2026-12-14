@@ -2,9 +2,9 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "bilge.fullname" . }}
+  name: {{ include "bilge-pump.fullname" . }}
   labels:
-    {{- include "bilge.labels" . | nindent 4 }}
+    {{- include "bilge-pump.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -27,7 +27,7 @@ spec:
             pathType: {{ .pathType }}
             backend:
               service:
-                name: {{ include "bilge.fullname" $ }}
+                name: {{ include "bilge-pump.fullname" $ }}
                 port:
                   name: http
           {{- end }}

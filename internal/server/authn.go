@@ -44,9 +44,9 @@ func principalFrom(ctx context.Context) *principal {
 
 func (s *Server) sessionCookieName(r *http.Request) string {
 	if s.secureCookies(r) {
-		return "__Host-bilge_session"
+		return "__Host-bilge_pump_session"
 	}
-	return "bilge_session"
+	return "bilge_pump_session"
 }
 
 // authenticate resolves the caller from a bearer API token or a session
@@ -374,7 +374,7 @@ func isLocalPath(next string) bool {
 	return false
 }
 
-const oidcCookie = "bilge_oidc"
+const oidcCookie = "bilge_pump_oidc"
 
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 	o, err := s.oidcClient(r.Context())
@@ -448,7 +448,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			details["revoked"] = true
 		}
 		s.audit(ctx, claims.Username, "auth.login.denied", claims.Subject, details, ip)
-		s.renderAuthError(w, r, &apiError{Status: http.StatusForbidden, Code: "no_role", Message: "your account is not authorized for bilge (no matching group)"})
+		s.renderAuthError(w, r, &apiError{Status: http.StatusForbidden, Code: "no_role", Message: "your account is not authorized for bilge-pump (no matching group)"})
 		return
 	}
 	u, err := s.upsertOIDCUser(ctx, claims, role)

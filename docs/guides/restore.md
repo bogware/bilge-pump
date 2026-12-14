@@ -11,14 +11,14 @@ need it, and run [drills](verify-and-drills.md) so you know it works.
        the snapshots you need and stops corrupted state from being backed
        up again.
     3. Consider placing a **legal hold** on the last known-good snapshots:
-       `bilge snapshots hold <id> --destination <dest>`.
+       `bilge-pump snapshots hold <id> --destination <dest>`.
 
 ## Finding the right snapshot
 
 ```sh
-bilge snapshots list --unit github/github.com/example-org/repo/widgets
-bilge snapshots list --unit github/github.com/example-org/ --before 2026-12-01T00:00:00Z
-bilge snapshots show <snapshot-id> --destination s3-primary
+bilge-pump snapshots list --unit github/github.com/example-org/repo/widgets
+bilge-pump snapshots list --unit github/github.com/example-org/ --before 2026-12-01T00:00:00Z
+bilge-pump snapshots show <snapshot-id> --destination s3-primary
 ```
 
 `--unit` takes a full unit key, or a prefix ending in `/` to cover a whole
@@ -29,33 +29,33 @@ you can confirm that it predates the incident.
 
 ```sh
 # Working tree (default) or bare mirror
-bilge restore --snapshot <id> --to local:./widgets
-bilge restore --snapshot <id> --to local:./widgets.git --bare
+bilge-pump restore --snapshot <id> --to local:./widgets
+bilge-pump restore --snapshot <id> --to local:./widgets.git --bare
 
 # Any git server
-bilge restore --snapshot <id> --to git:https://git.example.com/team/widgets.git \
-  --git-username bilge --git-password env:TARGET_TOKEN
+bilge-pump restore --snapshot <id> --to git:https://git.example.com/team/widgets.git \
+  --git-username bilge-pump --git-password env:TARGET_TOKEN
 
 # A configured provider source: creates the repository, pushes git, LFS and
 # wiki, and imports metadata
-bilge restore --snapshot <id> --to provider:github/example-org/widgets --create
+bilge-pump restore --snapshot <id> --to provider:github/example-org/widgets --create
 
 # Point in time: newest snapshot at or before --at
-bilge restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01T09:00:00Z \
+bilge-pump restore --unit github/github.com/example-org/repo/widgets --at 2026-12-01T09:00:00Z \
   --to provider:github/example-org/widgets-restored --create
 
-# Only some artifacts, into a repository an earlier bilge restore created
-bilge restore --snapshot <id> --to provider:github/example-org/widgets-restored --kinds issues,labels --allow-existing
+# Only some artifacts, into a repository an earlier bilge-pump restore created
+bilge-pump restore --snapshot <id> --to provider:github/example-org/widgets-restored --kinds issues,labels --allow-existing
 
 # Rehearse without changing anything
-bilge restore --snapshot <id> --to provider:github/example-org/widgets --create --dry-run
+bilge-pump restore --snapshot <id> --to provider:github/example-org/widgets --create --dry-run
 ```
 
 Useful flags:
 
-- `--include-pull-refs` pushes `refs/pull/*` as `refs/bilge/pull/*`.
+- `--include-pull-refs` pushes `refs/pull/*` as `refs/bilge-pump/pull/*`.
   Platforms do not allow writing `refs/pull/*` directly.
-- `--force` allows non-fast-forward updates into a repository bilge created
+- `--force` allows non-fast-forward updates into a repository bilge-pump created
   earlier. It never overrides the [write guard](safety.md).
 - `--notify-users` lets a provider restore assign people and send
   notifications. By default restores are quiet.
@@ -79,7 +79,7 @@ such as re-adding webhook secrets or reinstalling apps.
 | Releases and assets | Recreated, with assets uploaded. |
 | Branch protection, rulesets, policies, settings | Re-applied. Review them afterwards. |
 | Actions/pipeline variables | Restored with their values. |
-| Secrets | Created with `BILGE_PLACEHOLDER_<NAME>`. **You must set the real values.** |
+| Secrets | Created with `BILGE_PUMP_PLACEHOLDER_<NAME>`. **You must set the real values.** |
 | Teams and permissions | Re-applied where the users exist in the target. Unmapped users are reported. |
 | Webhooks | Recreated without their secrets, and **inactive**, until you re-enter the secrets. |
 | Azure Boards work items | Recreated with fields, history (as comments), links and attachments. IDs change, and a mapping is written to the report. |
@@ -92,7 +92,7 @@ notes preserve them as text.
 A provider restore writes with the credentials of the source named in
 `--to provider:NAME/...`. To restore with different credentials, such as a
 GitHub App or a dedicated restore account, add a **restore-only source**.
-bilge never backs it up, and the [write guard](safety.md) still refuses
+bilge-pump never backs it up, and the [write guard](safety.md) still refuses
 writes to anything another source backs up:
 
 ```yaml
@@ -108,7 +108,7 @@ sources:
 ```
 
 ```sh
-bilge restore --unit github/github.com/example-org/repo/widgets \
+bilge-pump restore --unit github/github.com/example-org/repo/widgets \
   --to provider:gh-restore/example-sandbox/widgets --create
 ```
 
@@ -141,10 +141,10 @@ warning says the push *may* be refused.
 1. On GitHub, check whether the repository can still be restored natively:
    organization owners have 90 days, for most repositories. If not:
 2. Find the snapshot:
-   `bilge snapshots list --unit github/github.com/example-org/repo/widgets`
+   `bilge-pump snapshots list --unit github/github.com/example-org/repo/widgets`
 3. Restore it in place:
    ```sh
-   bilge restore --unit github/github.com/example-org/repo/widgets \
+   bilge-pump restore --unit github/github.com/example-org/repo/widgets \
      --to provider:github/example-org/widgets --create
    ```
 4. Work through the report: set the placeholder secrets, re-enter webhook
@@ -156,15 +156,15 @@ warning says the push *may* be refused.
    with the known-good commits.
 2. Restore to a **new** repository first, and check it:
    ```sh
-   bilge restore --snapshot <good-id> --to local:./widgets-good
+   bilge-pump restore --snapshot <good-id> --to local:./widgets-good
    ```
 3. Restore the good snapshot into a **new** repository, check it, then swap
    it in: rename the damaged repository (e.g. `widgets-damaged`) and rename
-   the restored one to `widgets`. bilge never writes over a repository it
+   the restored one to `widgets`. bilge-pump never writes over a repository it
    backs up (see [Safety](safety.md)), so the damaged one stays untouched as
    evidence.
    ```sh
-   bilge restore --snapshot <good-id> --to provider:github/example-org/widgets-restored --create
+   bilge-pump restore --snapshot <good-id> --to provider:github/example-org/widgets-restored --create
    ```
 4. Rotate any credentials that might have been involved, and review the
    audit logs.
@@ -178,20 +178,20 @@ with platform admin rights can't delete locked snapshots. See
 1. **Freeze.** Pause schedules, and place legal holds on the latest snapshots
    from before the compromise:
    ```sh
-   for id in $(bilge snapshots list --unit github/github.com/example-org/ --before 2026-12-01T00:00:00Z -o json | jq -r '.[].id'); do
-     bilge snapshots hold "$id" --destination s3-primary
+   for id in $(bilge-pump snapshots list --unit github/github.com/example-org/ --before 2026-12-01T00:00:00Z -o json | jq -r '.[].id'); do
+     bilge-pump snapshots hold "$id" --destination s3-primary
    done
    ```
 2. **Rebuild the organization shell.** Create the organization (or a fresh
    one), along with its teams and SSO, out of band.
 3. **Restore org-level metadata**: teams, permissions, rulesets, org
-   variables, and secret names as placeholders. bilge writes org-level
+   variables, and secret names as placeholders. bilge-pump writes org-level
    settings only into an organization it owns, so restore into the fresh
    organization after adopting it (a backed-up organization can't be
    adopted; there, apply the org settings from the restore report by hand):
    ```sh
-   bilge guard adopt github:example-org-restored
-   bilge restore --unit github/github.com/example-org/org --to provider:github/example-org-restored
+   bilge-pump guard adopt github:example-org-restored
+   bilge-pump restore --unit github/github.com/example-org/org --to provider:github/example-org-restored
    ```
 4. **Restore repositories** in priority order. Script it from
    `snapshots list -o json`, or use the server API, which queues restores as
@@ -213,7 +213,7 @@ Hot-standby options:
 ### 5. Migrating GitHub → Azure DevOps (or back)
 
 ```sh
-bilge restore --snapshot <id> --to provider:ado-target/contoso/Platform/widgets --create
+bilge-pump restore --snapshot <id> --to provider:ado-target/contoso/Platform/widgets --create
 ```
 
 Cross-provider restores map what each platform supports:
@@ -226,17 +226,17 @@ Cross-provider restores map what each platform supports:
 
 Run a `--dry-run` first.
 
-### 6. bilge itself is gone (lost server, lost config)
+### 6. bilge-pump itself is gone (lost server, lost config)
 
 Snapshots describe themselves. With access to the storage and a key
 wrapper:
 
 1. Recreate a minimal configuration with the destination (storage, format and
    encryption wrappers). Sources are not needed for local or git restores.
-2. Run `bilge snapshots list` to rediscover everything on the destination.
+2. Run `bilge-pump snapshots list` to rediscover everything on the destination.
 3. Restore as usual.
 
-## Restoring without bilge
+## Restoring without bilge-pump
 
 Every format can be read with standard tools: the `age` CLI (v1.3 or
 later), `zstd`, `tar`, `git` (plus `git-lfs` for LFS content), `jq` and,
@@ -244,11 +244,11 @@ for the kopia format, the `kopia` CLI and `openssl` 3. The steps below were
 written for a POSIX shell (Linux, macOS, Git Bash on Windows).
 
 !!! warning "Treat the storage as untrusted"
-    bilge authenticates encrypted snapshots (the `mac` in `snapshot.json`,
+    bilge-pump authenticates encrypted snapshots (the `mac` in `snapshot.json`,
     see [Encryption](encryption.md#integrity-and-authenticity)) and never
     takes a repository's configuration or hooks from storage. These manual
     steps do neither. If someone else could have written to the storage,
-    run `bilge verify` first where possible, and before running any `git`
+    run `bilge-pump verify` first where possible, and before running any `git`
     command in a restored repository, remove its hooks and replace its
     configuration as shown in
     [From a workspace to a repository](#from-a-workspace-to-a-repository).
@@ -268,15 +268,15 @@ written for a POSIX shell (Linux, macOS, Git Bash on Windows).
 You need the destination's data identities: age secret keys
 (`AGE-SECRET-KEY-...`). New keyrings use post-quantum hybrid identities
 (`AGE-SECRET-KEY-PQ-1…`, ML-KEM-768 + X25519), which need the `age` CLI
-v1.3 or later. With bilge available and a working wrapper:
+v1.3 or later. With bilge-pump available and a working wrapper:
 
 ```sh
-bilge keys export-identities --destination s3-primary -O identities.txt   # mode 0600; audit-logged
+bilge-pump keys export-identities --destination s3-primary -O identities.txt   # mode 0600; audit-logged
 ```
 
-Without bilge, unwrap the identities from the keyring with the `age` CLI.
-The keyring is stored at `<prefix>/bilge/keyring.json` (on a filesystem
-destination, `<path>/bilge/keyring.json`). It lists the identities oldest
+Without bilge-pump, unwrap the identities from the keyring with the `age` CLI.
+The keyring is stored at `<prefix>/bilge-pump/keyring.json` (on a filesystem
+destination, `<path>/bilge-pump/keyring.json`). It lists the identities oldest
 first; each has one wrapped copy per key wrapper, a base64-encoded age file
 in `.identities[].wraps[].ciphertext`. Unwrap **all** identities, not just
 the newest: snapshots taken before a key rotation are encrypted to older
@@ -304,7 +304,7 @@ jq -r '.identities[].wraps[] | select(.type=="passphrase") | .ciphertext' keyrin
 grep -c '^AGE-SECRET-KEY-' identities.txt   # one line per identity in the keyring
 ```
 
-KMS wrappers (AWS, Azure, GCP, Vault) need bilge or the provider's SDK;
+KMS wrappers (AWS, Azure, GCP, Vault) need bilge-pump or the provider's SDK;
 keep a passphrase or offline age wrapper as well if you want to recover
 with the `age` CLI alone.
 
@@ -312,24 +312,24 @@ with the `age` CLI alone.
 
 Kopia blobs live under `<prefix>/kopia/` (on a filesystem destination,
 `<path>/kopia/`). Each unit is a kopia snapshot source
-`bilge@bilge:/<unit key>`. The repository password is derived from the
+`bilge-pump@bilge-pump:/<unit key>`. The repository password is derived from the
 **oldest** identity in the keyring (`identities[0]`), so it survives key
 rotation:
 
 ```text
 password = hex( HKDF-SHA256( ikm  = "<AGE-SECRET-KEY-... of identities[0]>",
-                             salt = "bilge-keyring-v1",
-                             info = "bilge:kopia-repository",
+                             salt = "bilge-pump-keyring-v1",
+                             info = "bilge-pump:kopia-repository",
                              len  = 32 ) )
 ```
 
 ```sh
 IKM=$(grep -m1 '^AGE-SECRET-KEY-' identities.txt)   # identities[0] is listed first
 PASS=$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "key:$IKM" \
-  -kdfopt salt:bilge-keyring-v1 -kdfopt info:bilge:kopia-repository HKDF | tr -d ':' | tr 'A-F' 'a-f')
-kopia repository connect s3 --bucket example-bilge-backups --prefix github/kopia/ --password "$PASS"
+  -kdfopt salt:bilge-pump-keyring-v1 -kdfopt info:bilge-pump:kopia-repository HKDF | tr -d ':' | tr 'A-F' 'a-f')
+kopia repository connect s3 --bucket example-bilge-pump-backups --prefix github/kopia/ --password "$PASS"
 # or, for a filesystem destination:
-kopia repository connect filesystem --path /srv/bilge-backups/kopia --password "$PASS"
+kopia repository connect filesystem --path /srv/bilge-pump-backups/kopia --password "$PASS"
 kopia snapshot list --all
 kopia restore <kopia-snapshot-id> ./widgets-workspace
 ```
@@ -347,7 +347,7 @@ With `encryption: none`, the kopia password is the public constant
 These formats store plain objects under the destination prefix:
 
 ```text
-<prefix>/bilge/keyring.json                         keyring (wrapped identities)
+<prefix>/bilge-pump/keyring.json                         keyring (wrapped identities)
 <prefix>/index/<snapshot-id>.json                   snapshot index
 <prefix>/units/<unit key>/snapshots/<id>/snapshot.json   snapshot document (plain JSON)
 <prefix>/units/<unit key>/snapshots/<id>/<object><ext>   payload objects
@@ -358,7 +358,7 @@ example `github/github.com/example-org/repo/widgets`.
 `snapshot.json` lists every payload object with its key, size and SHA-256
 (of the stored bytes); check them with `sha256sum` before decoding. On
 encrypted destinations it also carries `keyId` (the identity that wrote
-it) and `mac`, which bilge checks; ignore both by hand. The snapshot's manifest (the exact refs, `headRef`
+it) and `mac`, which bilge-pump checks; ignore both by hand. The snapshot's manifest (the exact refs, `headRef`
 and LFS counts) is embedded in `snapshot.json` as `.manifest` on unencrypted
 destinations, and stored as the object `manifest.json<ext>`
 (`.manifestObject` in `snapshot.json`) on encrypted ones. The extension
@@ -374,7 +374,7 @@ age -d -i identities.txt manifest.json.zst.age | zstd -d > manifest.json
 
 !!! note "Filesystem destinations"
     The filesystem backend keeps each object's metadata in a sidecar tree
-    `<path>/.bilge-meta/…`; ignore it when recovering by hand.
+    `<path>/.bilge-pump-meta/…`; ignore it when recovering by hand.
 
 #### bundle
 
@@ -448,7 +448,7 @@ as-is (codec `none`). Ref files are not part of `files.json`; refs come from
 the manifest.
 
 ```sh
-P=/srv/bilge-backups                                    # destination prefix
+P=/srv/bilge-pump-backups                                    # destination prefix
 S=$P/units/<unit key>/snapshots/<id>
 age -d -i identities.txt $S/files.json.zst.age    | zstd -d > files.json
 age -d -i identities.txt $S/manifest.json.zst.age | zstd -d > manifest.json
@@ -489,7 +489,7 @@ manifest.json    refs, artifacts, counts, SHA-256 checksums
 First make the repository safe to run `git` in. A workspace from storage
 may carry hooks, a configuration that runs programs (`core.fsmonitor`,
 `core.sshCommand`, filter drivers, ...) and links to other repositories;
-bilge drops them on restore, so do the same, and check that the workspace
+bilge-pump drops them on restore, so do the same, and check that the workspace
 contains no symlinks:
 
 ```sh

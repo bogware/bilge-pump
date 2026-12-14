@@ -84,7 +84,7 @@ func HashPassword(pw string) (string, error) {
 
 // dummyHash is verified against for unknown users so login timing does not
 // reveal whether an account exists.
-var dummyHash, _ = HashPassword("bilge-dummy-password-for-timing")
+var dummyHash, _ = HashPassword("bilge-pump-dummy-password-for-timing")
 
 // VerifyPassword checks pw against an encoded hash in constant time. An
 // empty hash always fails (but still spends the hashing time).
@@ -161,9 +161,9 @@ func Hash(s string) string {
 }
 
 // TokenPrefix is the literal prefix of API tokens.
-const TokenPrefix = "bilge_"
+const TokenPrefix = "bilge_pump_"
 
-// NewAPIToken returns a plaintext token "bilge_<prefix>_<secret>", its
+// NewAPIToken returns a plaintext token "bilge_pump_<prefix>_<secret>", its
 // display prefix and storage hash.
 func NewAPIToken() (plaintext, prefix, hash string) {
 	prefix = strings.ToLower(hex.EncodeToString([]byte(RandomString(6)))[:8])

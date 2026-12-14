@@ -1,6 +1,6 @@
 # Hot-standby replica: mirror every GitHub repository into Azure DevOps with
 # the git-remote format, creating missing repositories through the Azure
-# DevOps API. Pull request refs are kept under refs/bilge/pull/*.
+# DevOps API. Pull request refs are kept under refs/bilge-pump/pull/*.
 #
 # git-remote keeps only the latest state; pair it with a snapshot
 # destination for point-in-time recovery.
@@ -30,7 +30,7 @@ destinations:
       mode: none
     gitRemote:
       urlTemplate: https://dev.azure.com/contoso/github-standby/_git/{owner_path}-{name}
-      username: bilge
+      username: bilge-pump
       password: env:ADO_PAT
       createWith: ado-standby
       targetOwner: contoso/github-standby
@@ -40,12 +40,12 @@ destinations:
     storage:
       type: s3
       s3:
-        bucket: example-bilge-backups
+        bucket: example-bilge-pump-backups
         region: us-east-1
     encryption:
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 
 policies:
   - name: replicate

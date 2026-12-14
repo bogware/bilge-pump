@@ -84,14 +84,14 @@ because of permissions or plan limits, it is recorded as *skipped* with a
 reason in the snapshot manifest rather than silently missing.
 
 !!! info "Secrets"
-    Platform APIs never reveal secret values. bilge records secret **names**
+    Platform APIs never reveal secret values. bilge-pump records secret **names**
     and their scopes. On restore it recreates each one with the value
-    `BILGE_PLACEHOLDER_<NAME>` and lists them in the restore report so you
+    `BILGE_PUMP_PLACEHOLDER_<NAME>` and lists them in the restore report so you
     can set the real values.
 
 ## Formats
 
-| Format | What is stored | Point in time | Restorable without bilge using |
+| Format | What is stored | Point in time | Restorable without bilge-pump using |
 |--------|----------------|---------------|--------------------------------|
 | `kopia` *(default)* | Deduplicated, compressed, encrypted kopia repository | ✅ | `kopia` CLI |
 | `bundle` | Full plus incremental `git bundle` chain per unit, and a `metadata.tar.zst` | ✅ | `age`, `zstd`, `git` |
@@ -101,7 +101,7 @@ reason in the snapshot manifest rather than silently missing.
 
 ## The workspace cache
 
-bilge keeps a persistent **workspace** per unit under the cache directory.
+bilge-pump keeps a persistent **workspace** per unit under the cache directory.
 It contains a bare git mirror, the wiki mirror, LFS objects, exported
 metadata and a `manifest.json`. Later runs only fetch what changed, and the
 formats read the workspace directly. The workspace is only a cache:

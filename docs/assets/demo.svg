@@ -1,173 +1,175 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="945" height="516" viewBox="0 0 945 516" role="img" aria-label="bilge terminal demo: backup, verify, restore drill, restore, and the write guard refusing to restore over a source">
-<title>bilge demo</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="945" height="516" viewBox="0 0 945 516" role="img" aria-label="bilge-pump terminal demo: backup, verify, restore drill, restore, and the write guard refusing to restore over a source">
+<title>bilge-pump demo</title>
 <style>
 text{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:13px;fill:#c9d1d9;white-space:pre}
-g,text,rect{animation-duration:40.620s;animation-iteration-count:infinite;animation-timing-function:linear}
+g,text,rect{animation-duration:41.350s;animation-iteration-count:infinite;animation-timing-function:linear}
 .h{fill:#8b949e;font-weight:600}.d{fill:#8b949e}.u{fill:#79c0ff}.g{fill:#3fb950}.r{fill:#ff7b72}.y{fill:#e3b341}.p{fill:#3fb950;font-weight:700}.c{fill:#f0f6fc;font-weight:600}.bg{fill:#0d1117}.cur{fill:#58a6ff;opacity:0}
-@keyframes v1{0%,0.9835%{opacity:0}0.9847%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v2{0%,2.2144%{opacity:0}2.2157%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes t3{0%,2.2157%{transform:translateX(0)}3.5451%,100%{transform:translateX(93.6px)}}
-.t3{animation:t3 40.620s infinite;animation-timing-function:steps(12,end)}
-@keyframes v4{0%,2.2144%{opacity:0}2.2157%,4.6283%{opacity:1}4.6295%,100%{opacity:0}}
+@keyframes v1{0%,0.9661%{opacity:0}0.9674%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v2{0%,2.1753%{opacity:0}2.1765%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes t3{0%,2.1765%{transform:translateX(0)}4.0266%,100%{transform:translateX(132.6px)}}
+.t3{animation:t3 41.350s infinite;animation-timing-function:steps(17,end)}
+@keyframes v4{0%,2.1753%{opacity:0}2.1765%,5.0907%{opacity:1}5.0919%,100%{opacity:0}}
 .t3 .cur{animation-name:v4}
-@keyframes v5{0%,4.6516%{opacity:0}4.6529%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v6{0%,4.7871%{opacity:0}4.7883%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v7{0%,6.1534%{opacity:0}6.1546%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v8{0%,7.5197%{opacity:0}7.5209%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v9{0%,8.8860%{opacity:0}8.8872%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v10{0%,10.2523%{opacity:0}10.2536%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v11{0%,10.3877%{opacity:0}10.3890%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v12{0%,10.5231%{opacity:0}10.5244%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v13{0%,10.6585%{opacity:0}10.6598%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v14{0%,10.7939%{opacity:0}10.7952%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v15{0%,10.9293%{opacity:0}10.9306%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v16{0%,11.0647%{opacity:0}11.0660%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v17{0%,11.2001%{opacity:0}11.2014%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v18{0%,11.3355%{opacity:0}11.3368%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v19{0%,11.4710%{opacity:0}11.4722%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v20{0%,11.6064%{opacity:0}11.6076%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v21{0%,11.7418%{opacity:0}11.7430%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v22{0%,11.8772%{opacity:0}11.8784%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v23{0%,12.0126%{opacity:0}12.0138%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v24{0%,12.1480%{opacity:0}12.1492%,21.1472%{opacity:1}21.1484%,100%{opacity:0}}
-@keyframes v25{0%,21.1460%{opacity:0}21.1472%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v26{0%,22.3769%{opacity:0}22.3781%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes t27{0%,22.3781%{transform:translateX(0)}23.7075%,100%{transform:translateX(93.6px)}}
-.t27{animation:t27 40.620s infinite;animation-timing-function:steps(12,end)}
-@keyframes v28{0%,22.3769%{opacity:0}22.3781%,24.7907%{opacity:1}24.7920%,100%{opacity:0}}
+@keyframes v5{0%,5.1137%{opacity:0}5.1149%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v6{0%,5.2467%{opacity:0}5.2479%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v7{0%,6.5889%{opacity:0}6.5901%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v8{0%,7.9311%{opacity:0}7.9323%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v9{0%,9.2733%{opacity:0}9.2745%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v10{0%,10.6155%{opacity:0}10.6167%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v11{0%,10.7485%{opacity:0}10.7497%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v12{0%,10.8815%{opacity:0}10.8827%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v13{0%,11.0145%{opacity:0}11.0157%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v14{0%,11.1475%{opacity:0}11.1487%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v15{0%,11.2805%{opacity:0}11.2817%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v16{0%,11.4135%{opacity:0}11.4148%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v17{0%,11.5466%{opacity:0}11.5478%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v18{0%,11.6796%{opacity:0}11.6808%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v19{0%,11.8126%{opacity:0}11.8138%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v20{0%,11.9456%{opacity:0}11.9468%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v21{0%,12.0786%{opacity:0}12.0798%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v22{0%,12.2116%{opacity:0}12.2128%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v23{0%,12.3446%{opacity:0}12.3458%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v24{0%,12.4776%{opacity:0}12.4788%,21.3180%{opacity:1}21.3192%,100%{opacity:0}}
+@keyframes v25{0%,21.3168%{opacity:0}21.3180%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v26{0%,22.5260%{opacity:0}22.5272%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes t27{0%,22.5272%{transform:translateX(0)}24.3773%,100%{transform:translateX(132.6px)}}
+.t27{animation:t27 41.350s infinite;animation-timing-function:steps(17,end)}
+@keyframes v28{0%,22.5260%{opacity:0}22.5272%,25.4414%{opacity:1}25.4426%,100%{opacity:0}}
 .t27 .cur{animation-name:v28}
-@keyframes v29{0%,24.8141%{opacity:0}24.8154%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v30{0%,24.9495%{opacity:0}24.9508%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v31{0%,25.0849%{opacity:0}25.0862%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v32{0%,25.2203%{opacity:0}25.2216%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v33{0%,29.7871%{opacity:0}29.7883%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes t34{0%,29.7883%{transform:translateX(0)}31.0069%,100%{transform:translateX(85.8px)}}
-.t34{animation:t34 40.620s infinite;animation-timing-function:steps(11,end)}
-@keyframes v35{0%,29.7871%{opacity:0}29.7883%,32.0901%{opacity:1}32.0913%,100%{opacity:0}}
+@keyframes v29{0%,25.4643%{opacity:0}25.4655%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v30{0%,25.5973%{opacity:0}25.5985%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v31{0%,25.7304%{opacity:0}25.7316%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v32{0%,25.8634%{opacity:0}25.8646%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v33{0%,30.3495%{opacity:0}30.3507%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes t34{0%,30.3507%{transform:translateX(0)}32.0919%,100%{transform:translateX(124.8px)}}
+.t34{animation:t34 41.350s infinite;animation-timing-function:steps(16,end)}
+@keyframes v35{0%,30.3495%{opacity:0}30.3507%,33.1560%{opacity:1}33.1572%,100%{opacity:0}}
 .t34 .cur{animation-name:v35}
-@keyframes v36{0%,32.1135%{opacity:0}32.1147%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v37{0%,32.2489%{opacity:0}32.2501%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v38{0%,32.3843%{opacity:0}32.3855%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v39{0%,33.7506%{opacity:0}33.7518%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v40{0%,35.1169%{opacity:0}35.1182%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v41{0%,36.4833%{opacity:0}36.4845%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v42{0%,36.6187%{opacity:0}36.6199%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v43{0%,36.7541%{opacity:0}36.7553%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v44{0%,36.8895%{opacity:0}36.8907%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v45{0%,37.0249%{opacity:0}37.0261%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v46{0%,37.1603%{opacity:0}37.1615%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v47{0%,37.2957%{opacity:0}37.2969%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v48{0%,37.4311%{opacity:0}37.4323%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v49{0%,37.5665%{opacity:0}37.5677%,46.5657%{opacity:1}46.5670%,100%{opacity:0}}
-@keyframes v50{0%,46.5645%{opacity:0}46.5657%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v51{0%,47.7954%{opacity:0}47.7967%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes t52{0%,47.7967%{transform:translateX(0)}53.7051%,100%{transform:translateX(499.2px)}}
-.t52{animation:t52 40.620s infinite;animation-timing-function:steps(64,end)}
-@keyframes v53{0%,47.7954%{opacity:0}47.7967%,54.7883%{opacity:1}54.7895%,100%{opacity:0}}
+@keyframes v36{0%,33.1790%{opacity:0}33.1802%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v37{0%,33.3120%{opacity:0}33.3132%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v38{0%,34.6542%{opacity:0}34.6554%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v39{0%,35.9964%{opacity:0}35.9976%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v40{0%,36.1294%{opacity:0}36.1306%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v41{0%,37.4716%{opacity:0}37.4728%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v42{0%,37.6046%{opacity:0}37.6058%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v43{0%,37.7376%{opacity:0}37.7388%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v44{0%,37.8706%{opacity:0}37.8718%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v45{0%,38.0036%{opacity:0}38.0048%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v46{0%,38.1366%{opacity:0}38.1378%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v47{0%,38.2696%{opacity:0}38.2709%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v48{0%,38.4027%{opacity:0}38.4039%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v49{0%,38.5357%{opacity:0}38.5369%,47.3761%{opacity:1}47.3773%,100%{opacity:0}}
+@keyframes v50{0%,47.3748%{opacity:0}47.3761%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v51{0%,48.5840%{opacity:0}48.5852%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes t52{0%,48.5852%{transform:translateX(0)}54.3894%,100%{transform:translateX(538.2px)}}
+.t52{animation:t52 41.350s infinite;animation-timing-function:steps(69,end)}
+@keyframes v53{0%,48.5840%{opacity:0}48.5852%,55.4534%{opacity:1}55.4547%,100%{opacity:0}}
 .t52 .cur{animation-name:v53}
-@keyframes v54{0%,54.8117%{opacity:0}54.8129%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v55{0%,54.9471%{opacity:0}54.9483%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v56{0%,55.0825%{opacity:0}55.0837%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v57{0%,56.4488%{opacity:0}56.4500%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v58{0%,57.8151%{opacity:0}57.8163%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v59{0%,57.9505%{opacity:0}57.9517%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v60{0%,58.0859%{opacity:0}58.0871%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v61{0%,58.2213%{opacity:0}58.2226%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v62{0%,58.3567%{opacity:0}58.3580%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v63{0%,58.4921%{opacity:0}58.4934%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v64{0%,58.6275%{opacity:0}58.6288%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v65{0%,63.1942%{opacity:0}63.1955%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes t66{0%,63.1955%{transform:translateX(0)}67.1837%,100%{transform:translateX(280.8px)}}
-.t66{animation:t66 40.620s infinite;animation-timing-function:steps(36,end)}
-@keyframes v67{0%,63.1942%{opacity:0}63.1955%,68.2669%{opacity:1}68.2681%,100%{opacity:0}}
+@keyframes v54{0%,55.4764%{opacity:0}55.4776%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v55{0%,55.6094%{opacity:0}55.6106%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v56{0%,55.7424%{opacity:0}55.7437%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v57{0%,57.0846%{opacity:0}57.0859%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v58{0%,58.4268%{opacity:0}58.4281%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v59{0%,58.5599%{opacity:0}58.5611%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v60{0%,58.6929%{opacity:0}58.6941%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v61{0%,58.8259%{opacity:0}58.8271%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v62{0%,58.9589%{opacity:0}58.9601%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v63{0%,59.0919%{opacity:0}59.0931%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v64{0%,59.2249%{opacity:0}59.2261%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v65{0%,63.7110%{opacity:0}63.7122%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes t66{0%,63.7122%{transform:translateX(0)}67.6300%,100%{transform:translateX(280.8px)}}
+.t66{animation:t66 41.350s infinite;animation-timing-function:steps(36,end)}
+@keyframes v67{0%,63.7110%{opacity:0}63.7122%,68.6941%{opacity:1}68.6953%,100%{opacity:0}}
 .t66 .cur{animation-name:v67}
-@keyframes v68{0%,68.2903%{opacity:0}68.2915%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v69{0%,68.4257%{opacity:0}68.4269%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v70{0%,68.5611%{opacity:0}68.5623%,77.5603%{opacity:1}77.5615%,100%{opacity:0}}
-@keyframes v71{0%,77.5591%{opacity:0}77.5603%,95.0763%{opacity:1}95.0775%,100%{opacity:0}}
-@keyframes v72{0%,78.7900%{opacity:0}78.7912%,95.0763%{opacity:1}95.0775%,100%{opacity:0}}
-@keyframes t73{0%,78.7912%{transform:translateX(0)}84.6997%,100%{transform:translateX(663.0px)}}
-.t73{animation:t73 40.620s infinite;animation-timing-function:steps(85,end)}
-@keyframes v74{0%,78.7900%{opacity:0}78.7912%,85.7829%{opacity:1}85.7841%,100%{opacity:0}}
+@keyframes v68{0%,68.7170%{opacity:0}68.7183%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v69{0%,68.8501%{opacity:0}68.8513%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v70{0%,68.9831%{opacity:0}68.9843%,77.8235%{opacity:1}77.8247%,100%{opacity:0}}
+@keyframes v71{0%,77.8222%{opacity:0}77.8235%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
+@keyframes v72{0%,79.0314%{opacity:0}79.0326%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
+@keyframes t73{0%,79.0326%{transform:translateX(0)}84.8368%,100%{transform:translateX(702.0px)}}
+.t73{animation:t73 41.350s infinite;animation-timing-function:steps(90,end)}
+@keyframes v74{0%,79.0314%{opacity:0}79.0326%,85.9008%{opacity:1}85.9021%,100%{opacity:0}}
 .t73 .cur{animation-name:v74}
-@keyframes v75{0%,85.8063%{opacity:0}85.8075%,95.0763%{opacity:1}95.0775%,100%{opacity:0}}
-@keyframes v76{0%,85.9417%{opacity:0}85.9429%,95.0763%{opacity:1}95.0775%,100%{opacity:0}}
-@keyframes v77{0%,86.0771%{opacity:0}86.0783%,95.0763%{opacity:1}95.0775%,100%{opacity:0}}
+@keyframes v75{0%,85.9238%{opacity:0}85.9250%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
+@keyframes v76{0%,86.0568%{opacity:0}86.0580%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
+@keyframes v77{0%,86.1898%{opacity:0}86.1911%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
+@keyframes v78{0%,86.3229%{opacity:0}86.3241%,95.1632%{opacity:1}95.1644%,100%{opacity:0}}
 </style>
 <defs><clipPath id="screen"><rect x="0" y="31.0" width="945" height="485.0"/></clipPath></defs>
 <rect width="945" height="516" rx="10" fill="#0d1117" stroke="#30363d"/>
 <path d="M10 0.5h925a9.5 9.5 0 0 1 9.5 9.5v22H0.5V10A9.5 9.5 0 0 1 10 0.5z" fill="#161b22"/>
 <line x1="0.5" y1="32" x2="944.3" y2="32" stroke="#30363d"/>
 <circle cx="20" cy="16" r="6" fill="#ff5f57"/><circle cx="40" cy="16" r="6" fill="#febc2e"/><circle cx="60" cy="16" r="6" fill="#28c840"/>
-<text x="472.4" y="20.5" text-anchor="middle" style="fill:#8b949e;font-size:12px">bilge — nightly backup, drill and restore</text>
+<text x="472.4" y="20.5" text-anchor="middle" style="fill:#8b949e;font-size:12px">bilge-pump</text>
 <g clip-path="url(#screen)">
 <g style="animation-name:v1">
-<g style="animation-name:v2"><text x="20.0" y="61.0" textLength="109.2" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge backup</tspan></text><g class="t3"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
-<text x="20.0" y="79.0" textLength="553.8" lengthAdjust="spacing" style="animation-name:v5">backup run <tspan class="d">20261214T190445Z-278186c2</tspan> of policy nightly started (manual)</text>
+<g style="animation-name:v2"><text x="20.0" y="61.0" textLength="148.2" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge-pump backup</tspan></text><g class="t3"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
+<text x="20.0" y="79.0" textLength="553.8" lengthAdjust="spacing" style="animation-name:v5">backup run <tspan class="d">20261214T203557Z-91ecfc99</tspan> of policy nightly started (manual)</text>
 <text x="20.0" y="97.0" textLength="257.4" lengthAdjust="spacing" style="animation-name:v6">discovered 3 units in source acme</text>
-<text x="20.0" y="115.0" textLength="195.0" lengthAdjust="spacing" style="animation-name:v7">[1/3] <tspan class="g">success</tspan>  <tspan class="u">acme/infra</tspan></text>
-<text x="20.0" y="133.0" textLength="249.6" lengthAdjust="spacing" style="animation-name:v8">[2/3] <tspan class="g">success</tspan>  <tspan class="u">acme/payments-api</tspan></text>
-<text x="20.0" y="151.0" textLength="234.0" lengthAdjust="spacing" style="animation-name:v9">[3/3] <tspan class="g">success</tspan>  <tspan class="u">acme/web-portal</tspan></text>
+<text x="20.0" y="115.0" textLength="249.6" lengthAdjust="spacing" style="animation-name:v7">[1/3] <tspan class="g">success</tspan>  <tspan class="u">acme/payments-api</tspan></text>
+<text x="20.0" y="133.0" textLength="234.0" lengthAdjust="spacing" style="animation-name:v8">[2/3] <tspan class="g">success</tspan>  <tspan class="u">acme/web-portal</tspan></text>
+<text x="20.0" y="151.0" textLength="195.0" lengthAdjust="spacing" style="animation-name:v9">[3/3] <tspan class="g">success</tspan>  <tspan class="u">acme/infra</tspan></text>
 <text x="20.0" y="169.0" textLength="335.4" lengthAdjust="spacing" style="animation-name:v10">nas: retention: kept 6, deleted 0, locked 0</text>
-<text x="20.0" y="187.0" textLength="670.8" lengthAdjust="spacing" style="animation-name:v11">backup run <tspan class="d">20261214T190445Z-278186c2</tspan> finished: <tspan class="g">success</tspan> (3/3 units <tspan class="g">ok</tspan>, 3 snapshots, 3s)</text>
-<text x="20.0" y="205.0" textLength="319.8" lengthAdjust="spacing" style="animation-name:v12">Backup <tspan class="d">20261214T190445Z-278186c2</tspan>: <tspan class="g">success</tspan></text>
+<text x="20.0" y="187.0" textLength="670.8" lengthAdjust="spacing" style="animation-name:v11">backup run <tspan class="d">20261214T203557Z-91ecfc99</tspan> finished: <tspan class="g">success</tspan> (3/3 units <tspan class="g">ok</tspan>, 3 snapshots, 3s)</text>
+<text x="20.0" y="205.0" textLength="319.8" lengthAdjust="spacing" style="animation-name:v12">Backup <tspan class="d">20261214T203557Z-91ecfc99</tspan>: <tspan class="g">success</tspan></text>
 <text x="20.0" y="223.0" textLength="140.4" lengthAdjust="spacing" style="animation-name:v13"><tspan class="d">policy </tspan>    nightly</text>
-<text x="20.0" y="241.0" textLength="117.0" lengthAdjust="spacing" style="animation-name:v14"><tspan class="d">duration </tspan>  2.6s</text>
+<text x="20.0" y="241.0" textLength="117.0" lengthAdjust="spacing" style="animation-name:v14"><tspan class="d">duration </tspan>  2.5s</text>
 <text x="20.0" y="259.0" textLength="405.6" lengthAdjust="spacing" style="animation-name:v15"><tspan class="d">units </tspan>     3 total, 3 succeeded, 0 failed, 0 skipped</text>
 <text x="20.0" y="277.0" textLength="93.6" lengthAdjust="spacing" style="animation-name:v16"><tspan class="d">snapshots </tspan> 3</text>
 <text x="20.0" y="295.0" textLength="148.2" lengthAdjust="spacing" style="animation-name:v17"><tspan class="d">uploaded </tspan>  83.2 KiB</text>
 <text x="20.0" y="313.0" textLength="93.6" lengthAdjust="spacing" style="animation-name:v18"><tspan class="d">warnings </tspan>  0</text>
 <text x="20.0" y="349.0" textLength="475.8" lengthAdjust="spacing" style="animation-name:v20"><tspan class="h">UNIT               STATUS   SNAPSHOTS  SIZE      TIME  DETAIL</tspan></text>
-<text x="20.0" y="367.0" textLength="397.8" lengthAdjust="spacing" style="animation-name:v21"><tspan class="u">acme/infra</tspan>         <tspan class="g">success</tspan>  1          27.6 KiB  1s</text>
-<text x="20.0" y="385.0" textLength="413.4" lengthAdjust="spacing" style="animation-name:v22"><tspan class="u">acme/payments-api</tspan>  <tspan class="g">success</tspan>  1          28.0 KiB  1.2s</text>
-<text x="20.0" y="403.0" textLength="413.4" lengthAdjust="spacing" style="animation-name:v23"><tspan class="u">acme/web-portal</tspan>    <tspan class="g">success</tspan>  1          27.6 KiB  1.2s</text>
+<text x="20.0" y="367.0" textLength="413.4" lengthAdjust="spacing" style="animation-name:v21"><tspan class="u">acme/infra</tspan>         <tspan class="g">success</tspan>  1          27.6 KiB  1.1s</text>
+<text x="20.0" y="385.0" textLength="397.8" lengthAdjust="spacing" style="animation-name:v22"><tspan class="u">acme/payments-api</tspan>  <tspan class="g">success</tspan>  1          28.0 KiB  1s</text>
+<text x="20.0" y="403.0" textLength="413.4" lengthAdjust="spacing" style="animation-name:v23"><tspan class="u">acme/web-portal</tspan>    <tspan class="g">success</tspan>  1          27.6 KiB  1.1s</text>
 <text x="20.0" y="421.0" textLength="327.6" lengthAdjust="spacing" style="animation-name:v24">retention nas: kept 6, deleted 0, locked 0</text>
 </g>
 <g style="animation-name:v25">
-<g style="animation-name:v26"><text x="20.0" y="61.0" textLength="109.2" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge verify</tspan></text><g class="t27"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
+<g style="animation-name:v26"><text x="20.0" y="61.0" textLength="148.2" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge-pump verify</tspan></text><g class="t27"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
 <text x="20.0" y="79.0" textLength="179.4" lengthAdjust="spacing" style="animation-name:v29">verifying 1 destination</text>
 <text x="20.0" y="97.0" textLength="218.4" lengthAdjust="spacing" style="animation-name:v30">verification of nas: <tspan class="g">success</tspan></text>
 <text x="20.0" y="115.0" textLength="444.6" lengthAdjust="spacing" style="animation-name:v31"><tspan class="h">DESTINATION  STATUS   SNAPSHOTS  OBJECTS  READ     ERRORS</tspan></text>
-<text x="20.0" y="133.0" textLength="405.6" lengthAdjust="spacing" style="animation-name:v32">nas          <tspan class="g">success</tspan>  6          77       1.9 KiB  0</text>
-<g style="animation-name:v33"><text x="20.0" y="151.0" textLength="101.4" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge drill</tspan></text><g class="t34"><rect x="35.6" y="138.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="139.0" width="7.8" height="16.0" class="cur"/></g></g>
+<text x="20.0" y="133.0" textLength="405.6" lengthAdjust="spacing" style="animation-name:v32">nas          <tspan class="g">success</tspan>  6          78       6.7 KiB  0</text>
+<g style="animation-name:v33"><text x="20.0" y="151.0" textLength="140.4" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge-pump drill</tspan></text><g class="t34"><rect x="35.6" y="138.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="139.0" width="7.8" height="16.0" class="cur"/></g></g>
 <text x="20.0" y="169.0" textLength="312.0" lengthAdjust="spacing" style="animation-name:v36">restore drill started for policy nightly</text>
-<text x="20.0" y="187.0" textLength="842.4" lengthAdjust="spacing" style="animation-name:v37"><tspan class="u">acme/payments-api</tspan> -&gt; nas: snapshot <tspan class="d">77c52951c14ba31976189e162c698e92</tspan> of plaingit/local/<tspan class="u">acme/repo/payments-api</tspan></text>
-<text x="20.0" y="205.0" textLength="62.4" lengthAdjust="spacing" style="animation-name:v38"><tspan class="g">verified</tspan></text>
-<text x="20.0" y="223.0" textLength="881.4" lengthAdjust="spacing" style="animation-name:v39"><tspan class="u">acme/web-portal</tspan> -&gt; nas: snapshot <tspan class="d">7ec469336561999012ac71c1b0adda98</tspan> of plaingit/local/<tspan class="u">acme/repo/web-portal</tspan> <tspan class="g">verified</tspan></text>
-<text x="20.0" y="241.0" textLength="803.4" lengthAdjust="spacing" style="animation-name:v40"><tspan class="u">acme/infra</tspan> -&gt; nas: snapshot <tspan class="d">7a5bbdbb9d7fec89205b8290a5961c97</tspan> of plaingit/local/<tspan class="u">acme/repo/infra</tspan> <tspan class="g">verified</tspan></text>
+<text x="20.0" y="187.0" textLength="803.4" lengthAdjust="spacing" style="animation-name:v37"><tspan class="u">acme/infra</tspan> -&gt; nas: snapshot <tspan class="d">028a836450ea17db1cd0879c2eeca434</tspan> of plaingit/local/<tspan class="u">acme/repo/infra</tspan> <tspan class="g">verified</tspan></text>
+<text x="20.0" y="205.0" textLength="881.4" lengthAdjust="spacing" style="animation-name:v38"><tspan class="u">acme/web-portal</tspan> -&gt; nas: snapshot <tspan class="d">3f4d245e6e60484bb30fa0fd1eb50098</tspan> of plaingit/local/<tspan class="u">acme/repo/web-portal</tspan> <tspan class="g">verified</tspan></text>
+<text x="20.0" y="223.0" textLength="842.4" lengthAdjust="spacing" style="animation-name:v39"><tspan class="u">acme/payments-api</tspan> -&gt; nas: snapshot <tspan class="d">e4c35dd690c541d8071be7b43b1a6d38</tspan> of plaingit/local/<tspan class="u">acme/repo/payments-api</tspan></text>
+<text x="20.0" y="241.0" textLength="62.4" lengthAdjust="spacing" style="animation-name:v40"><tspan class="g">verified</tspan></text>
 <text x="20.0" y="259.0" textLength="319.8" lengthAdjust="spacing" style="animation-name:v41">restore drill <tspan class="g">success</tspan>: 3 checks, 0 failed</text>
-<text x="20.0" y="277.0" textLength="366.6" lengthAdjust="spacing" style="animation-name:v42">Drill <tspan class="d">20261214T190451Z-1c869165</tspan>: <tspan class="g">success</tspan> (4.7s)</text>
+<text x="20.0" y="277.0" textLength="351.0" lengthAdjust="spacing" style="animation-name:v42">Drill <tspan class="d">20261214T203601Z-51836a95</tspan>: <tspan class="g">success</tspan> (6s)</text>
 <text x="20.0" y="295.0" textLength="772.2" lengthAdjust="spacing" style="animation-name:v43"><tspan class="h">UNIT               DESTINATION  SNAPSHOT                          AGE  FSCK  REFS  METADATA  RESULT</tspan></text>
-<text x="20.0" y="313.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v44"><tspan class="u">acme/payments-api</tspan>  nas          <tspan class="d">77c52951c14ba31976189e162c698e92</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
-<text x="20.0" y="331.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v45"><tspan class="u">acme/web-portal</tspan>    nas          <tspan class="d">7ec469336561999012ac71c1b0adda98</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
-<text x="20.0" y="349.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v46"><tspan class="u">acme/infra</tspan>         nas          <tspan class="d">7a5bbdbb9d7fec89205b8290a5961c97</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
-<text x="20.0" y="367.0" textLength="507.0" lengthAdjust="spacing" style="animation-name:v47"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T190451Z-1c869165</tspan>/drill.json</text>
-<text x="20.0" y="385.0" textLength="546.0" lengthAdjust="spacing" style="animation-name:v48"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T190451Z-1c869165</tspan>/drill.junit.xml</text>
-<text x="20.0" y="403.0" textLength="491.4" lengthAdjust="spacing" style="animation-name:v49"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T190451Z-1c869165</tspan>/drill.md</text>
+<text x="20.0" y="313.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v44"><tspan class="u">acme/infra</tspan>         nas          <tspan class="d">028a836450ea17db1cd0879c2eeca434</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
+<text x="20.0" y="331.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v45"><tspan class="u">acme/web-portal</tspan>    nas          <tspan class="d">3f4d245e6e60484bb30fa0fd1eb50098</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
+<text x="20.0" y="349.0" textLength="741.0" lengthAdjust="spacing" style="animation-name:v46"><tspan class="u">acme/payments-api</tspan>  nas          <tspan class="d">e4c35dd690c541d8071be7b43b1a6d38</tspan>  0h   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>   <tspan class="g">yes</tspan>       <tspan class="g">ok</tspan></text>
+<text x="20.0" y="367.0" textLength="507.0" lengthAdjust="spacing" style="animation-name:v47"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T203601Z-51836a95</tspan>/drill.json</text>
+<text x="20.0" y="385.0" textLength="546.0" lengthAdjust="spacing" style="animation-name:v48"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T203601Z-51836a95</tspan>/drill.junit.xml</text>
+<text x="20.0" y="403.0" textLength="491.4" lengthAdjust="spacing" style="animation-name:v49"><tspan class="d">report: </tspan>/data/reports/drills/<tspan class="d">20261214T203601Z-51836a95</tspan>/drill.md</text>
 </g>
 <g style="animation-name:v50">
-<g style="animation-name:v51"><text x="20.0" y="61.0" textLength="514.8" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge restore --unit acme/payments-api --to local:./payments-api</tspan></text><g class="t52"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
-<text x="20.0" y="79.0" textLength="624.0" lengthAdjust="spacing" style="animation-name:v54"><tspan class="u">acme/payments-api</tspan> -&gt; nas: restoring snapshot <tspan class="d">77c52951c14ba31976189e162c698e92</tspan> of</text>
-<text x="20.0" y="97.0" textLength="694.2" lengthAdjust="spacing" style="animation-name:v55">plaingit/local/<tspan class="u">acme/repo/payments-api</tspan> (2026-12-14T19:04:46Z) to local path ./payments-api</text>
+<g style="animation-name:v51"><text x="20.0" y="61.0" textLength="553.8" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge-pump restore --unit acme/payments-api --to local:./payments-api</tspan></text><g class="t52"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
+<text x="20.0" y="79.0" textLength="624.0" lengthAdjust="spacing" style="animation-name:v54"><tspan class="u">acme/payments-api</tspan> -&gt; nas: restoring snapshot <tspan class="d">e4c35dd690c541d8071be7b43b1a6d38</tspan> of</text>
+<text x="20.0" y="97.0" textLength="694.2" lengthAdjust="spacing" style="animation-name:v55">plaingit/local/<tspan class="u">acme/repo/payments-api</tspan> (2026-12-14T20:35:58Z) to local path ./payments-api</text>
 <text x="20.0" y="115.0" textLength="171.6" lengthAdjust="spacing" style="animation-name:v56">materializing snapshot</text>
 <text x="20.0" y="133.0" textLength="195.0" lengthAdjust="spacing" style="animation-name:v57">checking out working tree</text>
-<text x="20.0" y="151.0" textLength="327.6" lengthAdjust="spacing" style="animation-name:v58">restore <tspan class="d">20261214T190456Z-0d704a21</tspan>: <tspan class="g">success</tspan></text>
-<text x="20.0" y="169.0" textLength="327.6" lengthAdjust="spacing" style="animation-name:v59">Restore <tspan class="d">20261214T190456Z-0d704a21</tspan>: <tspan class="g">success</tspan></text>
-<text x="20.0" y="187.0" textLength="499.2" lengthAdjust="spacing" style="animation-name:v60"><tspan class="d">snapshot </tspan> <tspan class="d">77c52951c14ba31976189e162c698e92</tspan> (2026-12-14 19:04:46)</text>
+<text x="20.0" y="151.0" textLength="327.6" lengthAdjust="spacing" style="animation-name:v58">restore <tspan class="d">20261214T203608Z-ff0f7898</tspan>: <tspan class="g">success</tspan></text>
+<text x="20.0" y="169.0" textLength="327.6" lengthAdjust="spacing" style="animation-name:v59">Restore <tspan class="d">20261214T203608Z-ff0f7898</tspan>: <tspan class="g">success</tspan></text>
+<text x="20.0" y="187.0" textLength="499.2" lengthAdjust="spacing" style="animation-name:v60"><tspan class="d">snapshot </tspan> <tspan class="d">e4c35dd690c541d8071be7b43b1a6d38</tspan> (2026-12-14 20:35:58)</text>
 <text x="20.0" y="205.0" textLength="210.6" lengthAdjust="spacing" style="animation-name:v61"><tspan class="d">unit </tspan>     <tspan class="u">acme/payments-api</tspan></text>
 <text x="20.0" y="223.0" textLength="335.4" lengthAdjust="spacing" style="animation-name:v62"><tspan class="d">target </tspan>   local working tree ./payments-api</text>
-<text x="20.0" y="241.0" textLength="109.2" lengthAdjust="spacing" style="animation-name:v63"><tspan class="d">duration </tspan> 2.6s</text>
+<text x="20.0" y="241.0" textLength="109.2" lengthAdjust="spacing" style="animation-name:v63"><tspan class="d">duration </tspan> 2.9s</text>
 <text x="20.0" y="259.0" textLength="241.8" lengthAdjust="spacing" style="animation-name:v64"><tspan class="d">path </tspan>     /root/dr/payments-api</text>
 <g style="animation-name:v65"><text x="20.0" y="277.0" textLength="296.4" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">git -C payments-api log --oneline -3</tspan></text><g class="t66"><rect x="35.6" y="264.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="265.0" width="7.8" height="16.0" class="cur"/></g></g>
-<text x="20.0" y="295.0" textLength="304.2" lengthAdjust="spacing" style="animation-name:v68"><tspan class="y">7548bc9</tspan> Add idempotency keys to refunds</text>
-<text x="20.0" y="313.0" textLength="124.8" lengthAdjust="spacing" style="animation-name:v69"><tspan class="y">0d1e600</tspan> Change 8</text>
-<text x="20.0" y="331.0" textLength="124.8" lengthAdjust="spacing" style="animation-name:v70"><tspan class="y">6ec4066</tspan> Change 7</text>
+<text x="20.0" y="295.0" textLength="304.2" lengthAdjust="spacing" style="animation-name:v68"><tspan class="y">c65992b</tspan> Add idempotency keys to refunds</text>
+<text x="20.0" y="313.0" textLength="124.8" lengthAdjust="spacing" style="animation-name:v69"><tspan class="y">8627a62</tspan> Change 8</text>
+<text x="20.0" y="331.0" textLength="124.8" lengthAdjust="spacing" style="animation-name:v70"><tspan class="y">96f484f</tspan> Change 7</text>
 </g>
 <g style="animation-name:v71">
-<g style="animation-name:v72"><text x="20.0" y="61.0" textLength="678.6" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge restore --unit acme/payments-api --to git:file:///srv/git/acme/payments-api.git</tspan></text><g class="t73"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
-<text x="20.0" y="79.0" textLength="319.8" lengthAdjust="spacing" style="animation-name:v75">restore <tspan class="d">20261214T190459Z-2932c97c</tspan>: <tspan class="r">failed</tspan></text>
+<g style="animation-name:v72"><text x="20.0" y="61.0" textLength="717.6" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="c">bilge-pump restore --unit acme/payments-api --to git:file:///srv/git/acme/payments-api.git</tspan></text><g class="t73"><rect x="35.6" y="48.0" width="944.8" height="18.0" class="bg"/><rect x="35.6" y="49.0" width="7.8" height="16.0" class="cur"/></g></g>
+<text x="20.0" y="79.0" textLength="319.8" lengthAdjust="spacing" style="animation-name:v75">restore <tspan class="d">20261214T203611Z-04449184</tspan>: <tspan class="r">failed</tspan></text>
 <text x="20.0" y="97.0" textLength="889.2" lengthAdjust="spacing" style="animation-name:v76"><tspan class="r">Error:</tspan> <tspan class="r">write guard:</tspan> creating remote file:///srv/git/<tspan class="u">acme/payments-api.git</tspan> <tspan class="r">refused</tspan>: it is inside backup source repo</text>
-<text x="20.0" y="115.0" textLength="881.4" lengthAdjust="spacing" style="animation-name:v77"><tspan class="u">acme/payments-api</tspan> on local (bilge never adds to what it backs up; restore into a sandbox organization or project)</text>
+<text x="20.0" y="115.0" textLength="850.2" lengthAdjust="spacing" style="animation-name:v77"><tspan class="u">acme/payments-api</tspan> on local (bilge-pump never adds to what it backs up; restore into a sandbox organization or</text>
+<text x="20.0" y="133.0" textLength="62.4" lengthAdjust="spacing" style="animation-name:v78">project)</text>
 </g>
 </g>
 </svg>

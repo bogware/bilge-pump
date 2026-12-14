@@ -43,8 +43,8 @@ Requirements:
 ```sh
 git clone https://github.com/bogware/bilge-pump
 cd bilge-pump
-go run ./tools/ci build      # builds ./bin/bilge
-./bin/bilge --help
+go run ./tools/ci build      # builds ./bin/bilge-pump
+./bin/bilge-pump --help
 ```
 
 ## Local CI

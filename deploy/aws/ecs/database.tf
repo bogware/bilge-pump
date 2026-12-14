@@ -1,7 +1,7 @@
 resource "aws_security_group" "db" {
   count       = var.create_rds ? 1 : 0
   name        = "${var.name}-db"
-  description = "bilge PostgreSQL"
+  description = "bilge-pump PostgreSQL"
   vpc_id      = var.vpc_id
   tags        = local.tags
 }
@@ -9,7 +9,7 @@ resource "aws_security_group" "db" {
 resource "aws_vpc_security_group_ingress_rule" "db_from_task" {
   count                        = var.create_rds ? 1 : 0
   security_group_id            = aws_security_group.db[0].id
-  description                  = "PostgreSQL from bilge tasks"
+  description                  = "PostgreSQL from bilge-pump tasks"
   referenced_security_group_id = aws_security_group.task.id
   from_port                    = 5432
   to_port                      = 5432
@@ -52,8 +52,8 @@ resource "aws_db_instance" "this" {
   max_allocated_storage               = var.db_allocated_storage * 5
   storage_type                        = "gp3"
   storage_encrypted                   = true
-  db_name                             = "bilge"
-  username                            = "bilge"
+  db_name                             = "bilge-pump"
+  username                            = "bilge-pump"
   password                            = random_password.db[0].result
   db_subnet_group_name                = aws_db_subnet_group.this[0].name
   parameter_group_name                = aws_db_parameter_group.this[0].name
@@ -75,7 +75,7 @@ resource "aws_db_instance" "this" {
 resource "aws_secretsmanager_secret" "database_url" {
   count                   = var.create_rds ? 1 : 0
   name_prefix             = "${var.name}/database-url-"
-  description             = "bilge server PostgreSQL DSN"
+  description             = "bilge-pump server PostgreSQL DSN"
   recovery_window_in_days = 7
   tags                    = local.tags
 }

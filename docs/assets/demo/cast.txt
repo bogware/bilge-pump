@@ -1,62 +1,62 @@
 #scene
-$ bilge backup
-backup run 20261214T190445Z-278186c2 of policy nightly started (manual)
+$ bilge-pump backup
+backup run 20261214T203557Z-91ecfc99 of policy nightly started (manual)
 discovered 3 units in source acme
-[1/3] success  acme/infra
-[2/3] success  acme/payments-api
-[3/3] success  acme/web-portal
+[1/3] success  acme/payments-api
+[2/3] success  acme/web-portal
+[3/3] success  acme/infra
 nas: retention: kept 6, deleted 0, locked 0
-backup run 20261214T190445Z-278186c2 finished: success (3/3 units ok, 3 snapshots, 3s)
-Backup 20261214T190445Z-278186c2: success
+backup run 20261214T203557Z-91ecfc99 finished: success (3/3 units ok, 3 snapshots, 3s)
+Backup 20261214T203557Z-91ecfc99: success
 policy     nightly
-duration   2.6s
+duration   2.5s
 units      3 total, 3 succeeded, 0 failed, 0 skipped
 snapshots  3
 uploaded   83.2 KiB
 warnings   0
 
 UNIT               STATUS   SNAPSHOTS  SIZE      TIME  DETAIL
-acme/infra         success  1          27.6 KiB  1s    
-acme/payments-api  success  1          28.0 KiB  1.2s  
-acme/web-portal    success  1          27.6 KiB  1.2s  
+acme/infra         success  1          27.6 KiB  1.1s  
+acme/payments-api  success  1          28.0 KiB  1s    
+acme/web-portal    success  1          27.6 KiB  1.1s  
 retention nas: kept 6, deleted 0, locked 0
 #scene
-$ bilge verify
+$ bilge-pump verify
 verifying 1 destination
 verification of nas: success
 DESTINATION  STATUS   SNAPSHOTS  OBJECTS  READ     ERRORS
-nas          success  6          77       1.9 KiB  0
-$ bilge drill
+nas          success  6          78       6.7 KiB  0
+$ bilge-pump drill
 restore drill started for policy nightly
-acme/payments-api -> nas: snapshot 77c52951c14ba31976189e162c698e92 of plaingit/local/acme/repo/payments-api verified
-acme/web-portal -> nas: snapshot 7ec469336561999012ac71c1b0adda98 of plaingit/local/acme/repo/web-portal verified
-acme/infra -> nas: snapshot 7a5bbdbb9d7fec89205b8290a5961c97 of plaingit/local/acme/repo/infra verified
+acme/infra -> nas: snapshot 028a836450ea17db1cd0879c2eeca434 of plaingit/local/acme/repo/infra verified
+acme/web-portal -> nas: snapshot 3f4d245e6e60484bb30fa0fd1eb50098 of plaingit/local/acme/repo/web-portal verified
+acme/payments-api -> nas: snapshot e4c35dd690c541d8071be7b43b1a6d38 of plaingit/local/acme/repo/payments-api verified
 restore drill success: 3 checks, 0 failed
-Drill 20261214T190451Z-1c869165: success (4.7s)
+Drill 20261214T203601Z-51836a95: success (6s)
 UNIT               DESTINATION  SNAPSHOT                          AGE  FSCK  REFS  METADATA  RESULT
-acme/payments-api  nas          77c52951c14ba31976189e162c698e92  0h   yes   yes   yes       ok
-acme/web-portal    nas          7ec469336561999012ac71c1b0adda98  0h   yes   yes   yes       ok
-acme/infra         nas          7a5bbdbb9d7fec89205b8290a5961c97  0h   yes   yes   yes       ok
-report: /data/reports/drills/20261214T190451Z-1c869165/drill.json
-report: /data/reports/drills/20261214T190451Z-1c869165/drill.junit.xml
-report: /data/reports/drills/20261214T190451Z-1c869165/drill.md
+acme/infra         nas          028a836450ea17db1cd0879c2eeca434  0h   yes   yes   yes       ok
+acme/web-portal    nas          3f4d245e6e60484bb30fa0fd1eb50098  0h   yes   yes   yes       ok
+acme/payments-api  nas          e4c35dd690c541d8071be7b43b1a6d38  0h   yes   yes   yes       ok
+report: /data/reports/drills/20261214T203601Z-51836a95/drill.json
+report: /data/reports/drills/20261214T203601Z-51836a95/drill.junit.xml
+report: /data/reports/drills/20261214T203601Z-51836a95/drill.md
 #scene
-$ bilge restore --unit acme/payments-api --to local:./payments-api
-acme/payments-api -> nas: restoring snapshot 77c52951c14ba31976189e162c698e92 of plaingit/local/acme/repo/payments-api (2026-12-14T19:04:46Z) to local path ./payments-api
+$ bilge-pump restore --unit acme/payments-api --to local:./payments-api
+acme/payments-api -> nas: restoring snapshot e4c35dd690c541d8071be7b43b1a6d38 of plaingit/local/acme/repo/payments-api (2026-12-14T20:35:58Z) to local path ./payments-api
 materializing snapshot
 checking out working tree
-restore 20261214T190456Z-0d704a21: success
-Restore 20261214T190456Z-0d704a21: success
-snapshot  77c52951c14ba31976189e162c698e92 (2026-12-14 19:04:46)
+restore 20261214T203608Z-ff0f7898: success
+Restore 20261214T203608Z-ff0f7898: success
+snapshot  e4c35dd690c541d8071be7b43b1a6d38 (2026-12-14 20:35:58)
 unit      acme/payments-api
 target    local working tree ./payments-api
-duration  2.6s
+duration  2.9s
 path      /root/dr/payments-api
 $ git -C payments-api log --oneline -3
-7548bc9 Add idempotency keys to refunds
-0d1e600 Change 8
-6ec4066 Change 7
+c65992b Add idempotency keys to refunds
+8627a62 Change 8
+96f484f Change 7
 #scene
-$ bilge restore --unit acme/payments-api --to git:file:///srv/git/acme/payments-api.git
-restore 20261214T190459Z-2932c97c: failed
-Error: write guard: creating remote file:///srv/git/acme/payments-api.git refused: it is inside backup source repo acme/payments-api on local (bilge never adds to what it backs up; restore into a sandbox organization or project)
+$ bilge-pump restore --unit acme/payments-api --to git:file:///srv/git/acme/payments-api.git
+restore 20261214T203611Z-04449184: failed
+Error: write guard: creating remote file:///srv/git/acme/payments-api.git refused: it is inside backup source repo acme/payments-api on local (bilge-pump never adds to what it backs up; restore into a sandbox organization or project)

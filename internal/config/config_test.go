@@ -25,12 +25,12 @@ destinations:
     storage:
       type: s3
       s3:
-        bucket: ${BILGE_TEST_BUCKET:-example-bucket}
+        bucket: ${BILGE_PUMP_TEST_BUCKET:-example-bucket}
         region: us-east-1
     encryption:
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
     immutability:
       mode: governance
       period: 30d
@@ -104,7 +104,7 @@ func TestValidationErrors(t *testing.T) {
 		"literal secret": strings.Replace(sampleYAML, "env:GITHUB_TOKEN", "ghp_EXAMPLEEXAMPLEEXAMPLEEXAMPLE0000", 1),
 		"unknown source": strings.Replace(sampleYAML, "sources: [gh]", "sources: [nope]", 1),
 		"bad name":       strings.Replace(sampleYAML, "name: nightly", "name: Night Ly", 1),
-		"no wrappers":    strings.Replace(sampleYAML, "        - type: passphrase\n          passphrase: env:BILGE_PASSPHRASE\n", "", 1),
+		"no wrappers":    strings.Replace(sampleYAML, "        - type: passphrase\n          passphrase: env:BILGE_PUMP_PASSPHRASE\n", "", 1),
 		"unknown field":  strings.Replace(sampleYAML, "region: us-east-1", "regoin: us-east-1", 1),
 		"bad immut":      strings.Replace(sampleYAML, "period: 30d", "period: 0s", 1),
 	}
@@ -185,7 +185,7 @@ notifications:
   - name: hook
     type: webhook
     webhook:
-      url: https://hooks.example.com/bilge
+      url: https://hooks.example.com/bilge-pump
     %s: [failure, success]
 `
 	for _, key := range []string{"events", "on", `"on"`} {
@@ -229,7 +229,7 @@ destinations:
     encryption:
       wrappers:
         - type: passphrase
-          passphrase: env:BILGE_PASSPHRASE
+          passphrase: env:BILGE_PUMP_PASSPHRASE
 `
 	_, err := Parse([]byte(y), YAML)
 	if err == nil || !strings.Contains(err.Error(), "not supported by the kopia format") {

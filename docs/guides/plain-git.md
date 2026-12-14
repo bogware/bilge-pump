@@ -13,18 +13,18 @@ sources:
       repositories:
         - name: platform/firmware            # used for the unit key; derived from the URL if omitted
           url: ssh://git@git.example.com/platform/firmware.git
-          sshKey: file:/etc/bilge/keys/legacy
-          knownHosts: /etc/bilge/known_hosts
+          sshKey: file:/etc/bilge-pump/keys/legacy
+          knownHosts: /etc/bilge-pump/known_hosts
         - name: platform/tools
           url: https://git.example.com/platform/tools.git
-          username: bilge-backup
+          username: bilge-pump-backup
           password: env:LEGACY_GIT_TOKEN
           wikiUrl: https://git.example.com/platform/tools.wiki.git
 ```
 
 - SSH host keys are always checked against `knownHosts`, or against the
   user's `~/.ssh/known_hosts` when the field is empty.
-- Credentials reach git through bilge's askpass helper, using environment
+- Credentials reach git through bilge-pump's askpass helper, using environment
   variables only. They never appear in process arguments, so other users
   on the host can't see them in `ps`.
 - Restoring to a plain git server uses `--to git:URL`.

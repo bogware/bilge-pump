@@ -11,7 +11,7 @@
 //     format alongside for complete backups. Org and gist units are rejected
 //     with storage.ErrNotSupported so the engine can skip them.
 //   - refs/pull/* are never pushed verbatim (hosting providers reject them);
-//     with GitRemote.IncludePullRefs they are pushed as refs/bilge/pull/*.
+//     with GitRemote.IncludePullRefs they are pushed as refs/bilge-pump/pull/*.
 //   - The list of replicated units is tracked in a local state file under
 //     the destination cache directory. Each unit appears as one synthetic
 //     snapshot with ID "git-remote:<unitKey>".
@@ -83,7 +83,7 @@ func New(_ context.Context, opts format.Options) (format.Format, error) {
 	}
 	cache := opts.CacheDir
 	if cache == "" {
-		cache = filepath.Join(os.TempDir(), "bilge-git-remote")
+		cache = filepath.Join(os.TempDir(), "bilge-pump-git-remote")
 	}
 	name := model.SanitizeKeySegment(opts.Destination.Name)
 	return &Format{opts: opts, git: opts.Git, statePath: filepath.Join(cache, "git-remote-"+name+".json")}, nil
@@ -183,7 +183,7 @@ func pushPlan(refs []gitx.Ref, includePull bool) (prefixes []string, rename map[
 	}
 	sort.Strings(prefixes)
 	if includePull {
-		rename = map[string]string{"refs/pull/": "refs/bilge/pull/"}
+		rename = map[string]string{"refs/pull/": "refs/bilge-pump/pull/"}
 	}
 	return prefixes, rename
 }
@@ -224,7 +224,7 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 	if err != nil {
 		return model.SnapshotInfo{}, err
 	}
-	// The replica must be a repository bilge created (createWith) or an
+	// The replica must be a repository bilge-pump created (createWith) or an
 	// empty one it claims now; it can never be a backup source.
 	lister, _ := f.git.(gitx.RemoteLister)
 	if err := guard.ClaimRemote(ctx, lister, url, creds); err != nil {
@@ -253,7 +253,7 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 		switch {
 		case strings.HasPrefix(r.Name, "refs/pull/"):
 			if gr.IncludePullRefs {
-				pushed["refs/bilge/pull/"+strings.TrimPrefix(r.Name, "refs/pull/")] = r.Target
+				pushed["refs/bilge-pump/pull/"+strings.TrimPrefix(r.Name, "refs/pull/")] = r.Target
 			}
 		default:
 			pushed[r.Name] = r.Target
@@ -449,7 +449,7 @@ func (f *Format) Verify(ctx context.Context, opts format.VerifyOptions) (*format
 		var remote map[string]string
 		deep := opts.ReadDataPercent >= 100 || (opts.ReadDataPercent > 0 && float64(i%100) < opts.ReadDataPercent)
 		if deep || lister == nil {
-			tmp, err := os.MkdirTemp(f.opts.TempDir, "bilge-verify-*")
+			tmp, err := os.MkdirTemp(f.opts.TempDir, "bilge-pump-verify-*")
 			if err != nil {
 				return nil, err
 			}

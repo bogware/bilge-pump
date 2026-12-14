@@ -1,4 +1,4 @@
-// Package keyring implements bilge's envelope encryption.
+// Package keyring implements bilge-pump's envelope encryption.
 //
 // Each encrypted destination owns a keyring: one or more age identities
 // (post-quantum hybrid ML-KEM-768+X25519 for new keyrings; classic X25519
@@ -7,7 +7,7 @@
 // recipients, cloud KMS, Vault Transit). Unlocking needs any single wrapper.
 //
 // Payloads are standard age files, so with an unwrapped identity they can be
-// decrypted with the age CLI and no bilge software (see `bilge keys export`).
+// decrypted with the age CLI and no bilge-pump software (see `bilge-pump keys export`).
 //
 // age is not sender-authenticated and the recipients are public, so anyone
 // who can write to the destination could add an identity of their own to
@@ -37,7 +37,7 @@ import (
 const FormatVersion = 2
 
 // ObjectKey is where the keyring is stored on a destination.
-const ObjectKey = "bilge/keyring.json"
+const ObjectKey = "bilge-pump/keyring.json"
 
 // ErrNoWrapper means none of the configured wrappers could unlock the keyring.
 var ErrNoWrapper = errors.New("none of the configured key wrappers can unlock this keyring")
@@ -191,7 +191,7 @@ func (k *Keyring) addIdentity(ctx context.Context, wrappers []Wrapper) error {
 // Unlock decrypts every identity in f using the first wrapper that works.
 func Unlock(ctx context.Context, f File, wrappers []Wrapper) (*Keyring, error) {
 	if f.FormatVersion > FormatVersion {
-		return nil, fmt.Errorf("keyring format version %d is newer than supported %d; upgrade bilge", f.FormatVersion, FormatVersion)
+		return nil, fmt.Errorf("keyring format version %d is newer than supported %d; upgrade bilge-pump", f.FormatVersion, FormatVersion)
 	}
 	if len(f.Identities) == 0 {
 		return nil, errors.New("keyring has no identities")
@@ -330,7 +330,7 @@ func (k *Keyring) DerivedSecret(purpose string) (string, error) {
 	if !ok {
 		return "", errors.New("genesis identity is not unlocked; cannot derive repository secret")
 	}
-	key, err := hkdf.Key(sha256.New, []byte(id.secret), []byte("bilge-keyring-v1"), "bilge:"+purpose, 32)
+	key, err := hkdf.Key(sha256.New, []byte(id.secret), []byte("bilge-pump-keyring-v1"), "bilge-pump:"+purpose, 32)
 	if err != nil {
 		return "", err
 	}
@@ -341,7 +341,7 @@ func (k *Keyring) DerivedSecret(purpose string) (string, error) {
 // format, for break-glass recovery with the age CLI. Handle with care.
 func (k *Keyring) ExportIdentities() string {
 	var b strings.Builder
-	b.WriteString("# bilge keyring identities — anyone holding this can decrypt the backups\n")
+	b.WriteString("# bilge-pump keyring identities — anyone holding this can decrypt the backups\n")
 	for _, rec := range k.file.Identities {
 		if id, ok := k.identities[rec.ID]; ok {
 			fmt.Fprintf(&b, "# id %s created %s recipient %s\n%s\n", rec.ID, rec.Created.Format(time.RFC3339), rec.Recipient, id.secret)

@@ -109,9 +109,9 @@ func (a *app) configSchemaCmd() *cobra.Command {
 		Annotations: map[string]string{annOutputFile: "true"},
 		Use:         "schema",
 		Short:       "Print the JSON Schema for configuration files (for editor validation)",
-		Long: `Print the JSON Schema (draft 2020-12) describing bilge configuration files.
+		Long: `Print the JSON Schema (draft 2020-12) describing bilge-pump configuration files.
 
-Add this line to the top of bilge.yaml for editor completion with the YAML
+Add this line to the top of bilge-pump.yaml for editor completion with the YAML
 language server:
 
   # yaml-language-server: $schema=` + SchemaID,

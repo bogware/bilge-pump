@@ -25,7 +25,7 @@ func TestUnitKeyIsStableAndSafe(t *testing.T) {
 }
 
 func TestSecretPlaceholder(t *testing.T) {
-	if got := SecretPlaceholder("npm-token.v2"); got != "BILGE_PLACEHOLDER_NPM_TOKEN_V2" {
+	if got := SecretPlaceholder("npm-token.v2"); got != "BILGE_PUMP_PLACEHOLDER_NPM_TOKEN_V2" {
 		t.Fatalf("got %s", got)
 	}
 }

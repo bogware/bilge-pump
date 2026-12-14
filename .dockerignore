@@ -10,7 +10,7 @@ coverage/
 site/
 # Local caches and runtime state (Go/lint caches, backups, keys); see .gitignore.
 .cache/
-.bilge/
+.bilge-pump/
 tmp/
 *.exe
 *.test
@@ -26,9 +26,9 @@ deploy/aws/
 *.db-*
 .env
 .env.*
-bilge.yaml
-bilge.yml
-bilge.toml
+bilge-pump.yaml
+bilge-pump.yml
+bilge-pump.toml
 *.age
 *.key
 *.pem

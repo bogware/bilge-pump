@@ -10,7 +10,7 @@ one bucket.
 storage:
   type: filesystem
   filesystem:
-    path: /srv/bilge            # or //nas.example.com/backups (UNC) on Windows
+    path: /srv/bilge-pump            # or //nas.example.com/backups (UNC) on Windows
     fsync: true                 # default true
     readOnlyFiles: true         # best-effort immutability (chmod a-w)
 ```
@@ -23,16 +23,16 @@ Read-only files stop accidental deletion, but not a privileged attacker.
 ```yaml
 storage:
   type: s3
-  prefix: bilge
+  prefix: bilge-pump
   s3:
-    bucket: example-bilge-backups
+    bucket: example-bilge-pump-backups
     region: us-east-1
     storageClass: STANDARD_IA    # GLACIER_IR is fine for rarely restored data
     sse: aws:kms                 # "", AES256, aws:kms, aws:kms:dsse
     kmsKeyId: arn:aws:kms:...
     # Credentials: leave empty to use the default AWS chain (env, profile,
     # SSO, web identity / IRSA, ECS task role, instance profile).
-    # roleArn: arn:aws:iam::111111111111:role/bilge-writer
+    # roleArn: arn:aws:iam::111111111111:role/bilge-pump-writer
 ```
 
 S3-compatible services need `endpoint`, and usually `usePathStyle: true`:
@@ -59,9 +59,9 @@ S3-compatible services need `endpoint`, and usually `usePathStyle: true`:
    ```
 3. Grant `s3:PutObjectRetention`, `s3:GetObjectRetention`,
    `s3:PutObjectLegalHold` and `s3:GetObjectLegalHold`. **Don't** grant
-   `s3:BypassGovernanceRetention` to the bilge principal.
-4. **Don't set a default retention rule on the bucket.** bilge locks each
-   snapshot object itself. A bucket default would also lock bilge's
+   `s3:BypassGovernanceRetention` to the bilge-pump principal.
+4. **Don't set a default retention rule on the bucket.** bilge-pump locks each
+   snapshot object itself. A bucket default would also lock bilge-pump's
    short-lived housekeeping objects (unit write leases, keyring locks,
    `doctor` probes), which then can't be deleted or taken over until the
    default period ends: backups of a unit fail with "another writer is
@@ -73,7 +73,7 @@ lock period. Otherwise deleted snapshots keep costing money.
 
 The kopia format reads S3 credentials from the same default AWS chain
 (including profiles, `~/.aws/credentials` and SSO). Kopia can't refresh
-temporary credentials from a profile, SSO or `credential_process`; bilge
+temporary credentials from a profile, SSO or `credential_process`; bilge-pump
 warns about them. For long-running daemons, use an instance/task role, web
 identity, environment variables or static keys instead.
 
@@ -83,8 +83,8 @@ identity, environment variables or static keys instead.
 storage:
   type: azure
   azure:
-    accountName: examplebilge
-    container: bilge
+    accountName: examplebilgepump
+    container: bilge-pump
     accessTier: Cool               # Hot | Cool | Cold | Archive
     auth:
       method: managed-identity     # shared-key | sas | connection-string | service-principal | certificate | managed-identity | workload-identity | azure-cli | default
@@ -131,15 +131,15 @@ until the policies expire. Use bundle or archive if you need unlocked
 storage:
   type: gcs
   gcs:
-    bucket: example-bilge
+    bucket: example-bilge-pump
     storageClass: NEARLINE
-    # credentials: file:/etc/bilge/gcp-sa.json   # empty = Application Default Credentials / workload identity
+    # credentials: file:/etc/bilge-pump/gcp-sa.json   # empty = Application Default Credentials / workload identity
 ```
 
 ### GCS retention
 
 Enable **object retention lock** on the bucket (`gcloud storage buckets
-create --enable-per-object-retention`). bilge then sets each object's
+create --enable-per-object-retention`). bilge-pump then sets each object's
 retain-until time. A bucket-level retention policy also works, as a fixed
 floor.
 
@@ -151,10 +151,10 @@ storage:
   sftp:
     host: backup.example.com
     port: 22
-    username: bilge
-    privateKey: file:/etc/bilge/keys/sftp
-    knownHosts: /etc/bilge/known_hosts   # required
-    path: /srv/backups/bilge
+    username: bilge-pump
+    privateKey: file:/etc/bilge-pump/keys/sftp
+    knownHosts: /etc/bilge-pump/known_hosts   # required
+    path: /srv/backups/bilge-pump
 ```
 
 ## WebDAV
@@ -163,8 +163,8 @@ storage:
 storage:
   type: webdav
   webdav:
-    url: https://dav.example.com/remote.php/dav/files/bilge/backups/
-    username: bilge
+    url: https://dav.example.com/remote.php/dav/files/bilge-pump/backups/
+    username: bilge-pump
     password: env:WEBDAV_PASSWORD
 ```
 
@@ -174,8 +174,8 @@ storage:
 storage:
   type: rclone
   rclone:
-    remote: "mydrive:backups/bilge"
-    configFile: /etc/bilge/rclone.conf
+    remote: "mydrive:backups/bilge-pump"
+    configFile: /etc/bilge-pump/rclone.conf
 ```
 
 This requires the `rclone` binary. The container image doesn't include it;

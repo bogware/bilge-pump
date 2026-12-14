@@ -54,7 +54,7 @@ func TestLFSConfigCannotRedirectEndpoint(t *testing.T) {
 	sh(t, filepath.Dir(mirror), "clone", "-q", "--mirror", src, mirror)
 
 	remote := "https://git.example.com/example-org/r.git"
-	cfg := append([][2]string{{"remote.bilgesrc.url", remote}}, lfsEndpointConfig(remote)...)
+	cfg := append([][2]string{{"remote.bilgepumpsrc.url", remote}}, lfsEndpointConfig(remote)...)
 	var out bytes.Buffer
 	if err := s.run(ctx, gitCmd{dir: mirror, config: cfg, args: []string{"lfs", "env"}, stdout: &out}); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestLFSConfigCannotRedirectEndpoint(t *testing.T) {
 	if strings.Contains(env, "attacker.example") {
 		t.Fatalf(".lfsconfig redirected the endpoint:\n%s", env)
 	}
-	if !strings.Contains(env, "Endpoint (bilgesrc)=https://git.example.com/example-org/r.git/info/lfs") {
+	if !strings.Contains(env, "Endpoint (bilgepumpsrc)=https://git.example.com/example-org/r.git/info/lfs") {
 		t.Fatalf("unexpected endpoint:\n%s", env)
 	}
 }

@@ -1,13 +1,13 @@
-# Default values for the bilge chart.
+# Default values for the bilge-pump chart.
 #
 # Two deployment modes:
-#   mode: server   -> Deployment running `bilge server` (web console, API, scheduler)
-#   mode: cronjob  -> CronJob(s) running `bilge backup --policy <name>` (no server)
+#   mode: server   -> Deployment running `bilge-pump server` (web console, API, scheduler)
+#   mode: cronjob  -> CronJob(s) running `bilge-pump backup --policy <name>` (no server)
 
 mode: server
 
 image:
-  repository: ghcr.io/bogware/bilge
+  repository: ghcr.io/bogware/bilge-pump
   # Defaults to the chart appVersion. Prefer pinning a digest in production.
   tag: ""
   digest: ""
@@ -17,8 +17,8 @@ imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
-# -- bilge configuration (internal/config). Rendered into a ConfigMap and
-# mounted at /etc/bilge/bilge.yaml. Never put secret values here: use secret
+# -- bilge-pump configuration (internal/config). Rendered into a ConfigMap and
+# mounted at /etc/bilge-pump/bilge-pump.yaml. Never put secret values here: use secret
 # references (env:, file:, aws-sm:, azure-kv:, ...) and supply the values via
 # `envFromSecrets` / `extraEnv`.
 config:
@@ -37,11 +37,11 @@ config:
         # postgres is required for replicas > 1.
         driver: sqlite
         # driver: postgres
-        # dsn: env:BILGE_DATABASE_URL
+        # dsn: env:BILGE_PUMP_DATABASE_URL
       auth:
         local:
           bootstrapAdmin: admin
-          bootstrapAdminPassword: env:BILGE_ADMIN_PASSWORD
+          bootstrapAdminPassword: env:BILGE_PUMP_ADMIN_PASSWORD
     telemetry:
       log:
         format: json
@@ -49,9 +49,9 @@ config:
         enabled: true
 
 # -- Existing Secrets exposed to the container as environment variables
-# (e.g. BILGE_DATABASE_URL, BILGE_ADMIN_PASSWORD, GITHUB_TOKEN, ...).
+# (e.g. BILGE_PUMP_DATABASE_URL, BILGE_PUMP_ADMIN_PASSWORD, GITHUB_TOKEN, ...).
 envFromSecrets: []
-#  - bilge-secrets
+#  - bilge-pump-secrets
 
 # -- Additional environment variables.
 extraEnv: []
@@ -59,7 +59,7 @@ extraEnv: []
 #    value: us-east-1
 #  - name: GITHUB_TOKEN
 #    valueFrom:
-#      secretKeyRef: {name: bilge-github, key: token}
+#      secretKeyRef: {name: bilge-pump-github, key: token}
 
 # -- Additional volumes / mounts (e.g. GitHub App private key, CA bundles).
 extraVolumes: []
@@ -70,9 +70,9 @@ serviceAccount:
   name: ""
   automountServiceAccountToken: false
   # Workload identity examples:
-  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge      (IRSA)
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge-pump      (IRSA)
   #   azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000
-  #   iam.gke.io/gcp-service-account: bilge@example-project.iam.gserviceaccount.com
+  #   iam.gke.io/gcp-service-account: bilge-pump@example-project.iam.gserviceaccount.com
   annotations: {}
 
 # -- Extra pod labels (e.g. azure.workload.identity/use: "true").
@@ -149,13 +149,13 @@ ingress:
   className: ""
   annotations: {}
   hosts:
-    - host: bilge.example.com
+    - host: bilge-pump.example.com
       paths:
         - path: /
           pathType: Prefix
   tls: []
-  #  - secretName: bilge-tls
-  #    hosts: [bilge.example.com]
+  #  - secretName: bilge-pump-tls
+  #    hosts: [bilge-pump.example.com]
 
 # -- Only meaningful with replicas > 1 (requires postgres).
 podDisruptionBudget:
@@ -187,7 +187,7 @@ networkPolicy:
   # with CIDRs if your CNI supports it. Empty = allow all egress.
   egress: []
 
-# -- CronJob mode: one CronJob per policy, running `bilge backup`.
+# -- CronJob mode: one CronJob per policy, running `bilge-pump backup`.
 cronjobs:
   - name: nightly
     policy: nightly

@@ -8,7 +8,7 @@
 #
 # All credentials below are throwaway values for local emulators only.
 # Images are pinned by digest; update the tag and digest together.
-name: bilge-it
+name: bilge-pump-it
 
 services:
   # Upstream MinIO no longer publishes community images; pgsty/minio is a
@@ -17,8 +17,8 @@ services:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER: bilge-test-access
-      MINIO_ROOT_PASSWORD: bilge-test-only-secret
+      MINIO_ROOT_USER: bilge-pump-test-access
+      MINIO_ROOT_PASSWORD: bilge-pump-test-only-secret
     ports:
       - "127.0.0.1:9000:9000"
     healthcheck:
@@ -36,9 +36,9 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
-        mc alias set local http://minio:9000 bilge-test-access bilge-test-only-secret &&
-        mc mb --ignore-existing local/bilge-it &&
-        mc mb --ignore-existing --with-lock local/bilge-it-lock &&
+        mc alias set local http://minio:9000 bilge-pump-test-access bilge-pump-test-only-secret &&
+        mc mb --ignore-existing local/bilge-pump-it &&
+        mc mb --ignore-existing --with-lock local/bilge-pump-it-lock &&
         touch /tmp/ready && sleep infinity
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/ready"]
@@ -70,8 +70,8 @@ services:
 
   sftp:
     image: atmoz/sftp:alpine@sha256:a4d5c4c5d7e43148f42ff049af68258f6b0a9dadacccd279bc6ef66de5ab680d
-    # user:password:uid:gid:dirs — /home/bilgetest/upload is writable.
-    command: ["bilgetest:bilge-test-only:1001:1001:upload"]
+    # user:password:uid:gid:dirs — /home/bilgepumptest/upload is writable.
+    command: ["bilgepumptest:bilge-pump-test-only:1001:1001:upload"]
     ports:
       - "127.0.0.1:2222:22"
     healthcheck:
@@ -82,7 +82,7 @@ services:
 
   webdav:
     image: rclone/rclone:1.71.0@sha256:fd635aecd9667ee3c3bf920d14118090d4f2a83a080c1fa77e0bafbd4587ca87
-    command: ["serve", "webdav", "/data", "--addr", ":8081", "--user", "bilgetest", "--pass", "bilge-test-only"]
+    command: ["serve", "webdav", "/data", "--addr", ":8081", "--user", "bilgepumptest", "--pass", "bilge-pump-test-only"]
     ports:
       - "127.0.0.1:8081:8081"
     healthcheck:
@@ -94,13 +94,13 @@ services:
   postgres:
     image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
-      POSTGRES_USER: bilge
-      POSTGRES_PASSWORD: bilge-test-only
-      POSTGRES_DB: bilge
+      POSTGRES_USER: bilge-pump
+      POSTGRES_PASSWORD: bilge-pump-test-only
+      POSTGRES_DB: bilge-pump
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bilge -d bilge"]
+      test: ["CMD-SHELL", "pg_isready -U bilge-pump -d bilge-pump"]
       interval: 2s
       timeout: 3s
       retries: 30

@@ -33,7 +33,7 @@
 // own repository unit, so pages, page history and the .attachments folder are
 // captured with full git fidelity by the engine's normal mirror path. The unit
 // is restored by EnsureRepo creating (or reusing) the wiki of a target
-// project bilge owns and pushing into its repository. Code wikis are folders
+// project bilge-pump owns and pushing into its repository. Code wikis are folders
 // in ordinary repositories. Their publication settings are recorded in the
 // project unit's wikis.json and are re-published on restore when the
 // repository exists.
@@ -57,7 +57,7 @@
 //     ID map.
 //   - Active pull requests are recreated when both branches exist. Completed
 //     and abandoned pull requests become Issue work items (Task when the
-//     process has no Issue type). They are tagged bilge-restored-pull-request
+//     process has no Issue type). They are tagged bilge-pump-restored-pull-request
 //     and record status, branches, reviewers, votes and the discussion.
 //   - Build definitions (YAML and classic) are re-posted against the restored
 //     repository. Variable groups, environments and release definitions are
@@ -68,8 +68,8 @@
 //
 // # Write guard
 //
-// bilge never changes what it backs up: it writes only to resources it
-// created (or that an operator adopted with `bilge guard adopt`). The
+// bilge-pump never changes what it backs up: it writes only to resources it
+// created (or that an operator adopted with `bilge-pump guard adopt`). The
 // provider enforces this with internal/guard at three points:
 //
 //   - Every HTTP request, on every Azure DevOps host and on every retry,
@@ -84,11 +84,11 @@
 //   - EnsureRepo creates missing projects and repositories (recording them
 //     as created) and uses an existing repository only when the guard
 //     allows writing to it. Empty repositories are no exception.
-//     DeleteRepo deletes only drill repositories bilge created, matched by
+//     DeleteRepo deletes only drill repositories bilge-pump created, matched by
 //     their immutable ID.
 //
-// Import restores everything into a project bilge owns, with every change
-// scoped to that project. Into a project bilge does not own (a new
+// Import restores everything into a project bilge-pump owns, with every change
+// scoped to that project. Into a project bilge-pump does not own (a new
 // repository restored next to existing ones) only repository-scoped
 // artifacts are restored: active pull requests with their threads. Work
 // items, pipelines, branch policies and other project-level artifacts are
@@ -101,7 +101,7 @@
 // when the target organization has it (matched by ID, then name) or the
 // organization's default process otherwise. Creation is asynchronous; the
 // operation is polled until it succeeds or times out. Repositories Azure
-// DevOps creates with the project count as created by bilge.
+// DevOps creates with the project count as created by bilge-pump.
 //
 // # Notifications
 //

@@ -103,7 +103,7 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if want := os.Getenv("BILGE_METRICS_TOKEN"); want != "" {
+	if want := os.Getenv("BILGE_PUMP_METRICS_TOKEN"); want != "" {
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)

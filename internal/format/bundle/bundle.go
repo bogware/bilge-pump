@@ -364,7 +364,7 @@ func (f *Format) Materialize(ctx context.Context, id string, dir string, kinds m
 		return err
 	}
 	k := common.NewKinds(kinds)
-	tmp, err := os.MkdirTemp(f.Opts.TempDir, "bilge-materialize-*")
+	tmp, err := os.MkdirTemp(f.Opts.TempDir, "bilge-pump-materialize-*")
 	if err != nil {
 		return err
 	}
@@ -549,7 +549,7 @@ func (f *Format) Verify(ctx context.Context, opts format.VerifyOptions) (*format
 }
 
 func (f *Format) verifyBundle(ctx context.Context, ref common.ObjectRef) error {
-	tmp, err := os.MkdirTemp(f.Opts.TempDir, "bilge-verify-*")
+	tmp, err := os.MkdirTemp(f.Opts.TempDir, "bilge-pump-verify-*")
 	if err != nil {
 		return err
 	}

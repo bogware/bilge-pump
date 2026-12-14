@@ -17,7 +17,7 @@ import (
 // variables, a web identity token file, the ECS container endpoint and EC2
 // instance metadata. It ignores the shared config/credentials files, named
 // profiles, IAM Identity Center (SSO) and credential_process, which the
-// rest of bilge (and the documentation) support through the AWS SDK default
+// rest of bilge-pump (and the documentation) support through the AWS SDK default
 // chain. Without keys from one of the sources it knows, kopia silently sends
 // anonymous requests and fails with "Access Denied".
 //

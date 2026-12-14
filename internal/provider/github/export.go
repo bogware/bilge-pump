@@ -452,7 +452,7 @@ func (x *exporter) repoReleases(ctx context.Context) error {
 				x.w.Warn("release asset %q of %s not downloaded: %s", str(asset, "name"), str(o, "tag_name"), redact.Error(err))
 				continue
 			}
-			asset["bilge_attachment"] = p
+			asset["bilge_pump_attachment"] = p
 		}
 		return o, nil
 	})
@@ -569,7 +569,7 @@ func stripHookSecret(o obj) (obj, error) {
 	if c := sub(o, "config"); c != nil {
 		if _, ok := c["secret"]; ok {
 			c["secret"] = nil
-			c["bilge_secret_redacted"] = true
+			c["bilge_pump_secret_redacted"] = true
 		}
 	}
 	return o, nil
@@ -606,7 +606,7 @@ func (x *exporter) repoEnvironments(ctx context.Context) error {
 			if err := x.optional(ctx, "deployment branch policies of "+name, func() error {
 				pols, err := x.a.listAll(ctx, x.repoPath("environments", name, "deployment-branch-policies"), "branch_policies")
 				if err == nil {
-					e["bilge_deployment_branch_policies"] = pols
+					e["bilge_pump_deployment_branch_policies"] = pols
 				}
 				return err
 			}); err != nil {
@@ -778,7 +778,7 @@ func (x *exporter) repoSecurity(ctx context.Context) error {
 	return nil
 }
 
-const redactedMarker = "[REDACTED BY BILGE]"
+const redactedMarker = "[REDACTED BY BILGE_PUMP]"
 
 // ---------------------------------------------------------------------------
 // Gists

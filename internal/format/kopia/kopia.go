@@ -1,20 +1,20 @@
-// Package kopia implements bilge's default backup format on top of a Kopia
+// Package kopia implements bilge-pump's default backup format on top of a Kopia
 // repository (https://kopia.io), used as a Go library.
 //
 // # Layout
 //
 // Kopia blobs live under "<destination prefix>/kopia/". The destination
-// prefix also holds bilge's keyring at "<prefix>/bilge/keyring.json", which
+// prefix also holds bilge-pump's keyring at "<prefix>/bilge-pump/keyring.json", which
 // the engine manages. Every unit is a kopia snapshot source
-// {host: "bilge", user: "bilge", path: "/<unit key>"}; a snapshot's kopia
-// manifest ID is the bilge snapshot ID. A compact JSON summary (unit, refs,
+// {host: "bilge-pump", user: "bilge-pump", path: "/<unit key>"}; a snapshot's kopia
+// manifest ID is the bilge-pump snapshot ID. A compact JSON summary (unit, refs,
 // artifact counts, tags) is stored in the manifest description so snapshots
 // can be listed without reading content, and the repository remains readable
 // with the stock kopia CLI.
 //
 // # Encryption
 //
-// Kopia always encrypts. With bilge encryption enabled the repository
+// Kopia always encrypts. With bilge-pump encryption enabled the repository
 // password is derived from the destination keyring
 // (keyring.DerivedSecret("kopia-repository")). With `encryption: none` the
 // password is the public constant UnencryptedPassword, which means the data
@@ -30,7 +30,7 @@
 // filesystem storage do not support kopia blob retention.
 //
 // Legal hold and per-snapshot retain-until are tracked logically in small
-// "bilge-snapshot-state" manifests: Delete refuses to remove snapshots that
+// "bilge-pump-snapshot-state" manifests: Delete refuses to remove snapshots that
 // are on hold or within their retain-until date (format.ErrLocked). They do
 // not add storage-level WORM locks beyond kopia's rolling blob retention.
 //
@@ -68,16 +68,16 @@ import (
 // Kind is the format name.
 const Kind = "kopia"
 
-// UnencryptedPassword is the documented repository password used when bilge
+// UnencryptedPassword is the documented repository password used when bilge-pump
 // encryption is disabled (`encryption: none`). Kopia always encrypts, but with
 // a public password the data is effectively unencrypted.
 const UnencryptedPassword = "bilge-pump-unencrypted-repository-v1" //nolint:gosec // G101: intentionally public, documented password for encryption: none
 
-// Kopia client identity. All bilge instances share it so that any instance
+// Kopia client identity. All bilge-pump instances share it so that any instance
 // may run maintenance; the engine serializes maintenance per destination.
 const (
-	clientHost = "bilge"
-	clientUser = "bilge"
+	clientHost = "bilge-pump"
+	clientUser = "bilge-pump"
 )
 
 // Cache sizes for kopia's local content/metadata caches. File data is not
@@ -93,7 +93,7 @@ func init() {
 	bformat.Register(Kind, New)
 }
 
-// Format is a kopia-backed bilge format. It is safe for concurrent use.
+// Format is a kopia-backed bilge-pump format. It is safe for concurrent use.
 type Format struct {
 	opts     bformat.Options
 	dest     config.Destination

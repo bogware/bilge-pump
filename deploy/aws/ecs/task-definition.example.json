@@ -1,13 +1,13 @@
 {
-  "family": "bilge",
+  "family": "bilge-pump",
   "requiresCompatibilities": ["FARGATE"],
   "networkMode": "awsvpc",
   "cpu": "1024",
   "memory": "4096",
   "runtimePlatform": {"operatingSystemFamily": "LINUX", "cpuArchitecture": "ARM64"},
   "ephemeralStorage": {"sizeInGiB": 100},
-  "executionRoleArn": "arn:aws:iam::111111111111:role/bilge-execution",
-  "taskRoleArn": "arn:aws:iam::111111111111:role/bilge-task",
+  "executionRoleArn": "arn:aws:iam::111111111111:role/bilge-pump-execution",
+  "taskRoleArn": "arn:aws:iam::111111111111:role/bilge-pump-task",
   "volumes": [
     {
       "name": "data",
@@ -21,24 +21,24 @@
   ],
   "containerDefinitions": [
     {
-      "name": "bilge",
-      "image": "ghcr.io/bogware/bilge:0.1.0",
+      "name": "bilge-pump",
+      "image": "ghcr.io/bogware/bilge-pump:0.5.0",
       "essential": true,
       "user": "65532:65532",
       "entryPoint": ["/bin/sh", "-c"],
-      "command": ["printf '%s' \"$BILGE_CONFIG_YAML\" > /tmp/bilge.yaml && exec bilge server --config /tmp/bilge.yaml"],
+      "command": ["printf '%s' \"$BILGE_PUMP_CONFIG_YAML\" > /tmp/bilge-pump.yaml && exec bilge-pump server --config /tmp/bilge-pump.yaml"],
       "portMappings": [{"containerPort": 8080, "protocol": "tcp", "name": "http"}],
       "readonlyRootFilesystem": true,
       "linuxParameters": {"initProcessEnabled": true, "capabilities": {"drop": ["ALL"]}},
       "environment": [
-        {"name": "BILGE_CACHE_DIR", "value": "/data"},
+        {"name": "BILGE_PUMP_CACHE_DIR", "value": "/data"},
         {"name": "TMPDIR", "value": "/tmp"},
         {"name": "AWS_REGION", "value": "us-east-1"},
-        {"name": "BILGE_CONFIG_YAML", "value": "version: 1\nserver:\n  listen: \":8080\"\n  publicUrl: https://bilge.example.com\n  configMode: database\n  store:\n    driver: postgres\n    dsn: env:BILGE_DATABASE_URL\ntelemetry:\n  log:\n    format: json\n  metrics:\n    enabled: true\n"}
+        {"name": "BILGE_PUMP_CONFIG_YAML", "value": "version: 1\nserver:\n  listen: \":8080\"\n  publicUrl: https://bilge-pump.example.com\n  configMode: database\n  store:\n    driver: postgres\n    dsn: env:BILGE_PUMP_DATABASE_URL\ntelemetry:\n  log:\n    format: json\n  metrics:\n    enabled: true\n"}
       ],
       "secrets": [
-        {"name": "BILGE_DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge/database-url-AbCdEf"},
-        {"name": "BILGE_ADMIN_PASSWORD", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge/admin-AbCdEf"}
+        {"name": "BILGE_PUMP_DATABASE_URL", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge-pump/database-url-AbCdEf"},
+        {"name": "BILGE_PUMP_ADMIN_PASSWORD", "valueFrom": "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge-pump/admin-AbCdEf"}
       ],
       "mountPoints": [
         {"sourceVolume": "data", "containerPath": "/data", "readOnly": false},
@@ -51,7 +51,7 @@
       "stopTimeout": 120,
       "logConfiguration": {
         "logDriver": "awslogs",
-        "options": {"awslogs-group": "/ecs/bilge", "awslogs-region": "us-east-1", "awslogs-stream-prefix": "bilge"}
+        "options": {"awslogs-group": "/ecs/bilge-pump", "awslogs-region": "us-east-1", "awslogs-stream-prefix": "bilge-pump"}
       }
     }
   ]

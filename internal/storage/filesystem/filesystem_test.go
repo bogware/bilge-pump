@@ -58,7 +58,7 @@ func TestLayoutIsPortableAndHidesInternals(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "pre", "a", "x%3Ay%2Az")); err != nil {
 		t.Fatalf("expected escaped file name on disk: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "pre", ".bilge-meta")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "pre", ".bilge-pump-meta")); err != nil {
 		t.Fatalf("expected sidecar dir: %v", err)
 	}
 	var keys []string
@@ -107,7 +107,7 @@ func TestSweepsStaleTempFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmp := filepath.Join(b.Root(), ".bilge-tmp")
+	tmp := filepath.Join(b.Root(), ".bilge-pump-tmp")
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		t.Fatal(err)
 	}

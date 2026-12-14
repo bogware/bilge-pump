@@ -130,7 +130,7 @@ jobs:
       - name: Build all release platforms
         run: go run ./tools/ci cross
       - name: Build container image
-        run: docker build -f deploy/docker/Dockerfile -t bilge:ci .
+        run: docker build -f deploy/docker/Dockerfile -t bilge-pump:ci .
 
   deploy-lint:
     name: Deployment assets
@@ -147,9 +147,9 @@ jobs:
           persist-credentials: false
       - name: Helm lint and render
         run: |
-          helm lint deploy/helm/bilge
-          helm template ci deploy/helm/bilge --kube-version 1.31.0 > /dev/null
-          helm template ci deploy/helm/bilge --kube-version 1.31.0 --set mode=cronjob > /dev/null
+          helm lint deploy/helm/bilge-pump
+          helm template ci deploy/helm/bilge-pump --kube-version 1.31.0 > /dev/null
+          helm template ci deploy/helm/bilge-pump --kube-version 1.31.0 --set mode=cronjob > /dev/null
       - name: Terraform fmt and validate
         working-directory: deploy/aws/ecs
         run: |

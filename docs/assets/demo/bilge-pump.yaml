@@ -1,0 +1,38 @@
+# Configuration used by record.sh for the README demo.
+version: 1
+
+sources:
+  - name: acme
+    type: plaingit
+    plaingit:
+      repositories:
+        - name: acme/payments-api
+          url: file:///srv/git/acme/payments-api.git
+        - name: acme/web-portal
+          url: file:///srv/git/acme/web-portal.git
+        - name: acme/infra
+          url: file:///srv/git/acme/infra.git
+
+destinations:
+  - name: nas
+    format: kopia
+    storage:
+      type: filesystem
+      filesystem:
+        path: /srv/backups
+    encryption:
+      mode: age
+      wrappers:
+        - type: passphrase
+          passphrase: env:BILGE_PUMP_PASSPHRASE
+
+policies:
+  - name: nightly
+    sources: [acme]
+    destinations: [nas]
+    schedule:
+      cron: "0 2 * * *"
+    retention:
+      keepLast: 30
+      keepDaily: 14
+      keepWeekly: 8

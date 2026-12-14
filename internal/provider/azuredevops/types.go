@@ -55,7 +55,7 @@ type wiki struct {
 	Name         string `json:"name"`
 	Type         string `json:"type"` // projectWiki | codeWiki
 	RepositoryID string `json:"repositoryId"`
-	// RepositoryName is filled in by bilge for code wikis so they can be
+	// RepositoryName is filled in by bilge-pump for code wikis so they can be
 	// re-published against the restored repository.
 	RepositoryName string `json:"repositoryName,omitempty"`
 	MappedPath     string `json:"mappedPath"`

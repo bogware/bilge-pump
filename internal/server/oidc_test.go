@@ -109,7 +109,7 @@ func (f *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	claims := map[string]any{
-		"iss": f.srv.URL, "sub": "user-123", "aud": "bilge", "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(),
+		"iss": f.srv.URL, "sub": "user-123", "aud": "bilge-pump", "exp": now.Add(time.Hour).Unix(), "iat": now.Unix(),
 		"nonce": nonce, "email": "example-user@example.com", "name": "Example User", "preferred_username": "example-user",
 		"groups": f.groups,
 	}
@@ -132,24 +132,24 @@ func (f *fakeIssuer) token(w http.ResponseWriter, r *http.Request) {
 func newOIDCHarness(t *testing.T) (*harness, *fakeIssuer) {
 	f := newFakeIssuer(t)
 	h := newHarness(t, "file", func(cfg *config.Config) {
-		cfg.Server.PublicURL = "https://bilge.example.com/"
-		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: f.srv.URL, ClientID: "bilge", OperatorGroups: []string{"bilge-operators"}, AdminGroups: []string{"bilge-admins"}}
+		cfg.Server.PublicURL = "https://bilge-pump.example.com/"
+		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: f.srv.URL, ClientID: "bilge-pump", OperatorGroups: []string{"bilge-pump-operators"}, AdminGroups: []string{"bilge-pump-admins"}}
 	})
 	return h, f
 }
 
 func TestOIDCRequiresPublicURL(t *testing.T) {
-	for _, pub := range []string{"", "bilge.example.com", "https://", "ftp://bilge.example.com"} {
+	for _, pub := range []string{"", "bilge-pump.example.com", "https://", "ftp://bilge-pump.example.com"} {
 		cfg := &config.Config{}
 		cfg.Server.PublicURL = pub
-		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge"}
+		cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge-pump"}
 		if err := checkServerConfig(cfg); err == nil || !strings.Contains(err.Error(), "server.publicUrl") {
 			t.Errorf("publicUrl %q: err = %v", pub, err)
 		}
 	}
 	cfg := &config.Config{}
-	cfg.Server.PublicURL = "https://bilge.example.com"
-	cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge"}
+	cfg.Server.PublicURL = "https://bilge-pump.example.com"
+	cfg.Server.Auth.OIDC = &config.OIDC{Issuer: "https://idp.example.com", ClientID: "bilge-pump"}
 	if err := checkServerConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestOIDCRequiresPublicURL(t *testing.T) {
 
 func TestOIDCRedirectURIIgnoresHostHeader(t *testing.T) {
 	h, f := newOIDCHarness(t)
-	f.groups = []string{"bilge-operators"}
+	f.groups = []string{"bilge-pump-operators"}
 	req := httptest.NewRequest(http.MethodGet, "http://evil.example.net/api/v1/auth/oidc/login?next=/", nil)
 	rec := httptest.NewRecorder()
 	h.h.ServeHTTP(rec, req)
@@ -168,7 +168,7 @@ func TestOIDCRedirectURIIgnoresHostHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := u.Query().Get("redirect_uri"); got != "https://bilge.example.com/api/v1/auth/oidc/callback" {
+	if got := u.Query().Get("redirect_uri"); got != "https://bilge-pump.example.com/api/v1/auth/oidc/callback" {
 		t.Fatalf("redirect_uri = %q", got)
 	}
 }
@@ -188,7 +188,7 @@ func startSSO(t *testing.T, c *client, next string) string {
 
 func TestOIDCLoginFlow(t *testing.T) {
 	h, f := newOIDCHarness(t)
-	f.groups = []string{"bilge-operators", "unrelated"}
+	f.groups = []string{"bilge-pump-operators", "unrelated"}
 	if h.s.localAuthEnabled() {
 		t.Fatal("local auth should default to off when OIDC is configured")
 	}
@@ -210,7 +210,7 @@ func TestOIDCLoginFlow(t *testing.T) {
 	expect(t, h.client().do("POST", "/api/v1/auth/login", map[string]string{"username": "example-user", "password": testPassword}, ""), 403)
 
 	// A second login maps to the same account and follows group changes.
-	f.groups = []string{"bilge-admins"}
+	f.groups = []string{"bilge-pump-admins"}
 	c2 := h.client()
 	code, state = f.authorize(startSSO(t, c2, "/"))
 	expect(t, c2.do("GET", "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil, ""), http.StatusFound)
@@ -226,7 +226,7 @@ func TestOIDCLoginFlow(t *testing.T) {
 
 func TestOIDCRejections(t *testing.T) {
 	h, f := newOIDCHarness(t)
-	f.groups = []string{"bilge-operators"}
+	f.groups = []string{"bilge-pump-operators"}
 
 	// State mismatch.
 	c := h.client()
@@ -254,7 +254,7 @@ func TestOIDCRejections(t *testing.T) {
 	expect(t, c.do("GET", "/api/v1/auth/me", nil, ""), http.StatusUnauthorized)
 
 	// Open redirects through next= are neutralised.
-	f.groups = []string{"bilge-operators"}
+	f.groups = []string{"bilge-pump-operators"}
 	c = h.client()
 	code, state = f.authorize(startSSO(t, c, "//evil.example.net/x"))
 	rec := c.do("GET", "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil, "")
@@ -277,7 +277,7 @@ func TestOIDCRejections(t *testing.T) {
 
 func TestOIDCLostRoleRevokesAccess(t *testing.T) {
 	h, f := newOIDCHarness(t)
-	f.groups = []string{"bilge-operators"}
+	f.groups = []string{"bilge-pump-operators"}
 	c := h.client()
 	code, state := f.authorize(startSSO(t, c, "/"))
 	expect(t, c.do("GET", "/api/v1/auth/oidc/callback?code="+code+"&state="+state, nil, ""), http.StatusFound)

@@ -62,7 +62,7 @@ func TestGitRemoteReplica(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(out)
-	if !strings.Contains(got, "refs/heads/main") || !strings.Contains(got, "refs/tags/v1") || !strings.Contains(got, "refs/bilge/pull/3/head") || strings.Contains(got, "refs/pull/3/head\n") {
+	if !strings.Contains(got, "refs/heads/main") || !strings.Contains(got, "refs/tags/v1") || !strings.Contains(got, "refs/bilge-pump/pull/3/head") || strings.Contains(got, "refs/pull/3/head\n") {
 		t.Fatalf("target refs:\n%s", got)
 	}
 
@@ -135,7 +135,7 @@ func TestTargetURL(t *testing.T) {
 	}
 }
 
-// TestReplicaWriteGuard: a replica may only be a repository bilge created or
+// TestReplicaWriteGuard: a replica may only be a repository bilge-pump created or
 // an empty one it claims; never a populated repository it did not create,
 // never a protected backup source, and never without a write guard.
 func TestReplicaWriteGuard(t *testing.T) {

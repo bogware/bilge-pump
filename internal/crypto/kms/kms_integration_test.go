@@ -16,10 +16,10 @@ import (
 // only through environment variables (nothing account specific is
 // hard-coded) and skip when unset:
 //
-//	BILGE_IT_AWS_KMS_KEY        key ARN of a symmetric AWS KMS key
-//	BILGE_IT_AWS_KMS_ALIAS      optional alias (alias/NAME) of the same key
-//	BILGE_IT_AZURE_KV_KEY       Key Vault RSA key URL (https://VAULT.vault.azure.net/keys/NAME)
-//	BILGE_IT_AZURE_KV_AUTH      optional auth method for the Key Vault wrapper (default "default")
+//	BILGE_PUMP_IT_AWS_KMS_KEY        key ARN of a symmetric AWS KMS key
+//	BILGE_PUMP_IT_AWS_KMS_ALIAS      optional alias (alias/NAME) of the same key
+//	BILGE_PUMP_IT_AZURE_KV_KEY       Key Vault RSA key URL (https://VAULT.vault.azure.net/keys/NAME)
+//	BILGE_PUMP_IT_AZURE_KV_AUTH      optional auth method for the Key Vault wrapper (default "default")
 //
 // AWS credentials come from the default chain, Azure from the selected method.
 
@@ -49,9 +49,9 @@ func itRoundTrip(t *testing.T, w config.KeyWrapper) []byte {
 }
 
 func TestIntegrationAWSKMS(t *testing.T) {
-	key := os.Getenv("BILGE_IT_AWS_KMS_KEY")
+	key := os.Getenv("BILGE_PUMP_IT_AWS_KMS_KEY")
 	if key == "" {
-		t.Skip("BILGE_IT_AWS_KMS_KEY not set")
+		t.Skip("BILGE_PUMP_IT_AWS_KMS_KEY not set")
 	}
 	region := regionFromKeyARN(key)
 	ct := itRoundTrip(t, config.KeyWrapper{Type: "aws-kms", KeyID: key, Region: region})
@@ -74,7 +74,7 @@ func TestIntegrationAWSKMS(t *testing.T) {
 		}
 	})
 
-	if alias := os.Getenv("BILGE_IT_AWS_KMS_ALIAS"); alias != "" {
+	if alias := os.Getenv("BILGE_PUMP_IT_AWS_KMS_ALIAS"); alias != "" {
 		t.Run("Alias", func(t *testing.T) {
 			kw, err := New(context.Background(), config.KeyWrapper{Type: "aws-kms", KeyID: alias, Region: region}, nil)
 			if err != nil {
@@ -99,11 +99,11 @@ func TestIntegrationAWSKMS(t *testing.T) {
 }
 
 func TestIntegrationAzureKeyVault(t *testing.T) {
-	key := os.Getenv("BILGE_IT_AZURE_KV_KEY")
+	key := os.Getenv("BILGE_PUMP_IT_AZURE_KV_KEY")
 	if key == "" {
-		t.Skip("BILGE_IT_AZURE_KV_KEY not set")
+		t.Skip("BILGE_PUMP_IT_AZURE_KV_KEY not set")
 	}
-	auth := &config.AzureAuth{Method: os.Getenv("BILGE_IT_AZURE_KV_AUTH")}
+	auth := &config.AzureAuth{Method: os.Getenv("BILGE_PUMP_IT_AZURE_KV_AUTH")}
 	ct := itRoundTrip(t, config.KeyWrapper{Type: "azure-keyvault", KeyID: key, Azure: auth})
 	if !strings.Contains(string(ct), `"v":"`) {
 		t.Fatalf("envelope does not record the key version: %s", ct)

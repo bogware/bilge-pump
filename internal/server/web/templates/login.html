@@ -1,6 +1,6 @@
 {{define "content"}}
 <div class="card">
-  <h2>Sign in to bilge</h2>
+  <h2>Sign in to bilge-pump</h2>
   {{with .D.Error}}<div class="flash error" role="alert">{{.}}</div>{{end}}
   {{if .LocalAuth}}
   <form method="post" action="/login" class="stack">

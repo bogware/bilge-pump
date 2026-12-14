@@ -106,12 +106,12 @@ policies:
 }
 
 // TestDoctorDoesNotInitializeDestinations: doctor on a destination with no
-// bilge data warns and writes nothing (no keyring, no repository), so a
+// bilge-pump data warns and writes nothing (no keyring, no repository), so a
 // mistyped path never silently becomes a new repository.
 func TestDoctorDoesNotInitializeDestinations(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
-	t.Setenv("BILGE_DOCTOR_PASSPHRASE", "correct horse battery staple example")
+	t.Setenv("BILGE_PUMP_DOCTOR_PASSPHRASE", "correct horse battery staple example")
 	dest := filepath.Join(root, "dest")
 	yaml := fmt.Sprintf(`
 version: 1
@@ -126,7 +126,7 @@ destinations:
     format: kopia
     storage: {type: filesystem, filesystem: {path: %q}}
     encryption:
-      wrappers: [{type: passphrase, passphrase: env:BILGE_DOCTOR_PASSPHRASE}]
+      wrappers: [{type: passphrase, passphrase: env:BILGE_PUMP_DOCTOR_PASSPHRASE}]
 policies:
   - {name: nightly, sources: [local], destinations: [primary]}
 `, filepath.Join(root, "cache"), dest)

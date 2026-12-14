@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 {{if .CSRF}}<meta name="csrf-token" content="{{.CSRF}}">{{end}}
-<title>{{.Title}} · bilge</title>
+<title>{{.Title}} · bilge-pump</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
@@ -14,7 +14,7 @@
 {{if and .P (not .P.User.MustChangePassword)}}
 <div class="app">
   <nav class="sidebar" aria-label="Main">
-    <a class="brand" href="/"><span class="logo">bilge<span>.</span></span><small>{{.Version}}</small></a>
+    <a class="brand" href="/"><span class="logo">bilge-pump<span>.</span></span><small>{{.Version}}</small></a>
     <ul class="nav">
       <li><a href="/" {{if eq .Nav "dashboard"}}aria-current="page"{{end}}>Dashboard</a></li>
       <li><a href="/runs" {{if eq .Nav "runs"}}aria-current="page"{{end}}>Runs</a></li>
@@ -48,7 +48,7 @@
 {{else}}
 <main class="auth-wrap" id="main">
   <div class="auth-card">
-    <div class="brand center"><span class="logo">bilge<span>.</span></span></div>
+    <div class="brand center"><span class="logo">bilge-pump<span>.</span></span></div>
     {{if .Flash}}<div class="flash {{.FlashKind}}" role="status">{{.Flash}}</div>{{end}}
     {{template "content" .}}
   </div>

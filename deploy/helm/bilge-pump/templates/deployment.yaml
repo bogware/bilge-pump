@@ -6,9 +6,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "bilge.fullname" . }}
+  name: {{ include "bilge-pump.fullname" . }}
   labels:
-    {{- include "bilge.labels" . | nindent 4 }}
+    {{- include "bilge-pump.labels" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.server.replicas }}
@@ -17,11 +17,11 @@ spec:
     {{- toYaml .Values.server.strategy | nindent 4 }}
   selector:
     matchLabels:
-      {{- include "bilge.selectorLabels" . | nindent 6 }}
+      {{- include "bilge-pump.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "bilge.selectorLabels" . | nindent 8 }}
+        {{- include "bilge-pump.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: server
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
@@ -32,7 +32,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      serviceAccountName: {{ include "bilge.serviceAccountName" . }}
+      serviceAccountName: {{ include "bilge-pump.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -42,8 +42,8 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
       containers:
-        - name: bilge
-          image: {{ include "bilge.image" . }}
+        - name: bilge-pump
+          image: {{ include "bilge-pump.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args: ["server"]
           ports:
@@ -51,8 +51,8 @@ spec:
               containerPort: {{ .Values.server.port }}
               protocol: TCP
           env:
-            {{- include "bilge.env" . | nindent 12 }}
-          {{- with (include "bilge.envFrom" .) }}
+            {{- include "bilge-pump.env" . | nindent 12 }}
+          {{- with (include "bilge-pump.envFrom" .) }}
           envFrom:
             {{- . | nindent 12 }}
           {{- end }}
@@ -67,9 +67,9 @@ spec:
           resources:
             {{- toYaml .Values.server.resources | nindent 12 }}
           volumeMounts:
-            {{- include "bilge.volumeMounts" . | nindent 12 }}
+            {{- include "bilge-pump.volumeMounts" . | nindent 12 }}
       volumes:
-        {{- include "bilge.volumes" . | nindent 8 }}
+        {{- include "bilge-pump.volumes" . | nindent 8 }}
       {{- with .Values.server.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

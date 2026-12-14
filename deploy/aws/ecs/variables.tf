@@ -1,7 +1,7 @@
 variable "name" {
   description = "Name prefix for all resources."
   type        = string
-  default     = "bilge"
+  default     = "bilge-pump"
 }
 
 variable "tags" {
@@ -59,9 +59,9 @@ variable "alb_access_logs_bucket" {
 # --- Task -------------------------------------------------------------------
 
 variable "image" {
-  description = "Container image (pin a digest in production), e.g. ghcr.io/bogware/bilge:0.1.0@sha256:..."
+  description = "Container image (pin a digest in production), e.g. ghcr.io/bogware/bilge-pump:0.5.0@sha256:..."
   type        = string
-  default     = "ghcr.io/bogware/bilge:0.1.0"
+  default     = "ghcr.io/bogware/bilge-pump:0.5.0"
 }
 
 variable "cpu" {
@@ -93,8 +93,8 @@ variable "desired_count" {
   }
 }
 
-variable "bilge_config_yaml" {
-  description = "Bootstrap bilge configuration (YAML). Must not contain secret values; use env:/aws-sm: references. Written to /tmp/bilge.yaml at container start."
+variable "bilge_pump_config_yaml" {
+  description = "Bootstrap bilge-pump configuration (YAML). Must not contain secret values; use env:/aws-sm: references. Written to /tmp/bilge-pump.yaml at container start."
   type        = string
   default     = ""
 }
@@ -241,13 +241,13 @@ variable "backup_bucket_name" {
 }
 
 variable "object_lock_enabled" {
-  description = "Enable S3 Object Lock on the created bucket (cannot be disabled later). bilge sets per-object retention; a default bucket retention is optional."
+  description = "Enable S3 Object Lock on the created bucket (cannot be disabled later). bilge-pump sets per-object retention; a default bucket retention is optional."
   type        = bool
   default     = true
 }
 
 variable "object_lock_default_mode" {
-  description = "Optional default retention mode (GOVERNANCE or COMPLIANCE). Empty = no bucket default; bilge applies per-object locks."
+  description = "Optional default retention mode (GOVERNANCE or COMPLIANCE). Empty = no bucket default; bilge-pump applies per-object locks."
   type        = string
   default     = ""
 
@@ -276,7 +276,7 @@ variable "backup_bucket_kms_key_arn" {
 }
 
 variable "kms_key_arns" {
-  description = "KMS keys the task may use (bilge keyring wrappers of type aws-kms, SSE-KMS)."
+  description = "KMS keys the task may use (bilge-pump keyring wrappers of type aws-kms, SSE-KMS)."
   type        = list(string)
   default     = []
 }

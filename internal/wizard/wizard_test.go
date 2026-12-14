@@ -16,7 +16,7 @@ func fullAnswers() InitAnswers {
 		Sources: []SourceAnswers{
 			{Name: "github", Type: "github", GitHubInstance: "github.com", GitHubAuth: "app", AppID: 12345, Secret: SecretAnswer{"file", "/run/secrets/app.pem"},
 				Organizations: []string{"example-org, another-org"}, Gists: true, Exclude: []string{"example-org/sandbox-*"}, IncludeForks: false, IncludeArchived: true},
-			{Name: "ghes", Type: "github", GitHubInstance: "server", GitHubHost: "ghe.example.com", GitHubAuth: "token", Secret: SecretAnswer{"keyring", "bilge/ghes"},
+			{Name: "ghes", Type: "github", GitHubInstance: "server", GitHubHost: "ghe.example.com", GitHubAuth: "token", Secret: SecretAnswer{"keyring", "bilge-pump/ghes"},
 				Users: []string{"octo-user"}, IncludeForks: true, IncludeArchived: true},
 			{Name: "ado", Type: "azuredevops", ADOInstance: "services", ADOAuth: "service-principal", TenantID: "00000000-0000-0000-0000-000000000000", ADOClientID: "11111111-1111-1111-1111-111111111111",
 				ADOSecret: SecretAnswer{"azure-kv", "vault/sp-secret"}, ADOOrgs: []string{"contoso"}, IncludeForks: true, IncludeArchived: false},
@@ -25,10 +25,10 @@ func fullAnswers() InitAnswers {
 		Destinations: []DestinationAnswers{
 			{Name: "s3", StorageType: "s3", Format: "kopia", Bucket: "example-bucket", Region: "us-east-1", Encryption: "aws-kms", KeyID: "arn:aws:kms:us-east-1:111122223333:key/EXAMPLE",
 				EscrowRecipients: []string{"age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"}, Compression: "zstd", Immutability: "compliance", ImmutabilityPeriod: "30d"},
-			{Name: "nas", StorageType: "filesystem", Format: "bundle", Path: "/mnt/backups", Encryption: "passphrase", Passphrase: SecretAnswer{"env", "BILGE_PASSPHRASE"}, Compression: "gzip"},
-			{Name: "blob", StorageType: "azure", Format: "archive", AccountName: "examplestore", Container: "bilge", AzureAuth: "shared-key", AzureSecret: SecretAnswer{"env", "AZ_KEY"}, Encryption: "none"},
+			{Name: "nas", StorageType: "filesystem", Format: "bundle", Path: "/mnt/backups", Encryption: "passphrase", Passphrase: SecretAnswer{"env", "BILGE_PUMP_PASSPHRASE"}, Compression: "gzip"},
+			{Name: "blob", StorageType: "azure", Format: "archive", AccountName: "examplestore", Container: "bilge-pump", AzureAuth: "shared-key", AzureSecret: SecretAnswer{"env", "AZ_KEY"}, Encryption: "none"},
 			{Name: "replica", Format: "git-remote", GitRemoteURLTemplate: "https://git.example.com/{owner_path}/{name}.git", GitRemotePassword: SecretAnswer{"env", "GIT_TOKEN"}},
-			{Name: "sftp", StorageType: "sftp", Format: "archive", SFTPHost: "backup.example.com", SFTPPort: 22, SFTPUser: "bilge", SFTPPath: "/srv/bilge", SFTPKnownHosts: "/etc/ssh/known_hosts",
+			{Name: "sftp", StorageType: "sftp", Format: "archive", SFTPHost: "backup.example.com", SFTPPort: 22, SFTPUser: "bilge-pump", SFTPPath: "/srv/bilge-pump", SFTPKnownHosts: "/etc/ssh/known_hosts",
 				SFTPKey: SecretAnswer{"file", "/keys/sftp"}, Encryption: "age", AgeRecipients: []string{"age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"}},
 		},
 		Artifacts:   []string{"git", "lfs", "issues", "packages"},
@@ -43,9 +43,9 @@ func fullAnswers() InitAnswers {
 		Concurrency: 8,
 		Notifications: []NotificationAnswers{
 			{Name: "ops", Type: "slack", Secret: SecretAnswer{"env", "SLACK_URL"}, On: []string{"failure", "drill-failure"}},
-			{Name: "mail", Type: "email", SMTPHost: "smtp.example.com", SMTPPort: 587, From: "bilge@example.com", To: []string{"ops@example.com, sec@example.com"}},
-			{Name: "pd", Type: "pagerduty", Secret: SecretAnswer{"aws-sm", "bilge/pd#key"}},
-			{Name: "hook", Type: "webhook", URL: "https://hooks.example.com/bilge", Secret: SecretAnswer{"env", "HOOK_SECRET"}},
+			{Name: "mail", Type: "email", SMTPHost: "smtp.example.com", SMTPPort: 587, From: "bilge-pump@example.com", To: []string{"ops@example.com, sec@example.com"}},
+			{Name: "pd", Type: "pagerduty", Secret: SecretAnswer{"aws-sm", "bilge-pump/pd#key"}},
+			{Name: "hook", Type: "webhook", URL: "https://hooks.example.com/bilge-pump", Secret: SecretAnswer{"env", "HOOK_SECRET"}},
 		},
 	}
 }
@@ -225,7 +225,7 @@ func TestExampleConfig(t *testing.T) {
 }
 
 func TestWriteConfigFile(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "nested", "bilge.yaml")
+	p := filepath.Join(t.TempDir(), "nested", "bilge-pump.yaml")
 	if err := WriteConfigFile(p, []byte("a"), false); err != nil {
 		t.Fatal(err)
 	}

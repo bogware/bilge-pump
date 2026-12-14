@@ -439,7 +439,7 @@ func (f *Format) Write(ctx context.Context, req format.WriteRequest) (model.Snap
 // and moved into place only once its plaintext hash matches the index.
 func (f *Format) download(ctx context.Context, e FileEntry, dst string) error {
 	ref := common.ObjectRef{Key: e.Key, Size: e.Stored, SHA256: e.StoredSHA, Codec: e.Codec}
-	tmp := dst + ".bilge-download"
+	tmp := dst + ".bilge-pump-download"
 	if err := f.files.DownloadTo(ctx, ref, tmp); err != nil {
 		_ = os.Remove(tmp)
 		return err

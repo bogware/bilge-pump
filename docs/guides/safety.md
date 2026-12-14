@@ -1,9 +1,9 @@
-# Safety: bilge never changes what it backs up
+# Safety: bilge-pump never changes what it backs up
 
-bilge holds credentials for the systems it protects, so it is built to be
+bilge-pump holds credentials for the systems it protects, so it is built to be
 unable to damage them. The rule is simple:
 
-> **bilge never writes to a backup source. It writes only to resources it
+> **bilge-pump never writes to a backup source. It writes only to resources it
 > created itself, or that you explicitly adopt.**
 
 Protection always wins: a repository that was ever backed up can't be
@@ -14,28 +14,28 @@ written to, even if something also marks it as owned.
 Everything a configured source covers, and every unit a backup has read:
 
 - An organization, user account or Azure DevOps organization listed in a
-  source is protected **with everything in it**: bilge won't change it and
+  source is protected **with everything in it**: bilge-pump won't change it and
   won't add to it (a new repository or project there would become part of
   the next backup).
 - An Azure DevOps project listed under `projects:` is protected with
   everything in it, but the rest of its organization isn't. Backing up two
-  projects of an organization still lets bilge create a separate restore
+  projects of an organization still lets bilge-pump create a separate restore
   project there.
 - A single repository listed or discovered is protected; a new repository
   next to it is not part of any source and may be created.
 
 ## What that means in practice
 
-| Operation | What bilge may change |
+| Operation | What bilge-pump may change |
 |---|---|
 | `backup`, `discover`, `verify`, `doctor`, `sources check` | Nothing on GitHub, Azure DevOps or git remotes. Every unit read is recorded as protected. |
-| `restore` to a provider | Creates a new repository (and, on Azure DevOps, a new project when needed) and fills it. Refuses existing repositories bilge did not create. |
-| `restore --to git:URL` | Pushes only to an empty repository (which bilge then owns) or one bilge populated before. |
-| `drill` | Creates `*-bilge-drill-*` repositories and deletes only those, after re-checking their immutable ID. |
-| `git-remote` replicas | Pushes only to replicas bilge created (`createWith`) or claimed while empty. Never to a source. |
+| `restore` to a provider | Creates a new repository (and, on Azure DevOps, a new project when needed) and fills it. Refuses existing repositories bilge-pump did not create. |
+| `restore --to git:URL` | Pushes only to an empty repository (which bilge-pump then owns) or one bilge-pump populated before. |
+| `drill` | Creates `*-bilge-pump-drill-*` repositories and deletes only those, after re-checking their immutable ID. |
+| `git-remote` replicas | Pushes only to replicas bilge-pump created (`createWith`) or claimed while empty. Never to a source. |
 
 `--force` and `--allow-existing` never override these rules. They only
-apply to repositories bilge already owns.
+apply to repositories bilge-pump already owns.
 
 ## How it is enforced
 
@@ -54,7 +54,7 @@ Four independent layers, each failing closed (details in
    immutable ID. A restore also protects every unit stored on the
    destination, so a freshly installed disaster-recovery host is as safe as
    the original one.
-4. `bilge doctor` warns when a source credential could write.
+4. `bilge-pump doctor` warns when a source credential could write.
 
 ## The ledger
 
@@ -62,14 +62,14 @@ The ledger at `<cacheDir>/guard/ledger.json` records owned resources and
 protected sources:
 
 ```sh
-bilge guard list
-bilge guard list -o json
+bilge-pump guard list
+bilge-pump guard list -o json
 ```
 
 Protect something before its first backup:
 
 ```sh
-bilge guard protect github:example-org
+bilge-pump guard protect github:example-org
 ```
 
 ## Dedicated restore targets
@@ -78,13 +78,13 @@ To restore organization-level settings, or into an existing empty
 organization or project, adopt it first:
 
 ```sh
-bilge guard adopt github:example-restore-sandbox --note "DR sandbox"
-bilge guard adopt azuredevops:contoso/restore-sandbox
+bilge-pump guard adopt github:example-restore-sandbox --note "DR sandbox"
+bilge-pump guard adopt azuredevops:contoso/restore-sandbox
 ```
 
 Adoption is refused for anything a configured source covers or that was ever
 backed up. Adopted resources can be written to but are never deleted.
-`bilge guard forget RESOURCE` reverses an adoption (protection can't be
+`bilge-pump guard forget RESOURCE` reverses an adoption (protection can't be
 removed).
 
 ## Quiet restores
@@ -111,7 +111,7 @@ through the server, out of the guard's reach.
   References within the restored repository are kept.
 - **Restored history**: commit messages can't be changed without rewriting
   every commit, so before pushing to GitHub (a provider target, or a git
-  target on github.com or ghe.com) bilge scans them. If any reference an
+  target on github.com or ghe.com) bilge-pump scans them. If any reference an
   issue in another repository on that server, the restore stops before
   anything is created and names the references. A dry run reports them as
   a warning. Restore to a different server, or pass
@@ -123,12 +123,12 @@ through the server, out of the guard's reach.
   "fixes #12" resolves it. Those numbers never name the restored copies, so
   in an organization that already has work items they would change
   unrelated ones. Before pushing into a repository it created or owns,
-  bilge turns off **Commit mention linking** and **Commit mention work item
+  bilge-pump turns off **Commit mention linking** and **Commit mention work item
   resolution** in the repository's settings and reads them back. If that
   fails, or the target is a git URL on dev.azure.com or visualstudio.com
   (where a push can't change settings), the restore refuses to push history
   that mentions work items unless you pass `--allow-commit-references`.
-  These settings have no REST API; bilge uses the endpoint the repository
+  These settings have no REST API; bilge-pump uses the endpoint the repository
   settings page uses, which a PAT with Code (read & write) scope can call.
 - **git-remote replicas** push on every backup, so they get the same check
   before each push: a replica on GitHub (including GitHub Enterprise Server
@@ -143,19 +143,19 @@ The guard knows organizations and projects by provider and host
 (`github.com`, a GitHub Enterprise Server hostname, `dev.azure.com`). Give
 a restore source the same API URL as the backup source for the same server.
 If it reaches that server through a proxy or another hostname, the guard
-can't tell that it's the same server, and `bilge doctor` warns about it.
+can't tell that it's the same server, and `bilge-pump doctor` warns about it.
 
 ## Git hardening
 
 Repository content and configuration aren't trusted. Every git command
-bilge runs disables hooks, refuses the `ext::` and `fd::` transports, and
+bilge-pump runs disables hooks, refuses the `ext::` and `fd::` transports, and
 turns off fsmonitor. LFS transfers are pinned to the endpoint derived from
 the remote URL, so a `.lfsconfig` committed to a source repository can't
 redirect them. Credentials are only offered to the remote's own host.
 
 ## Credentials
 
-bilge needs only read access to back up. Use read-only credentials for
+bilge-pump needs only read access to back up. Use read-only credentials for
 sources (fine-grained GitHub tokens with read permissions, Azure DevOps PATs
-with read scopes) and, if you restore through bilge, a separate source entry
+with read scopes) and, if you restore through bilge-pump, a separate source entry
 with write access to your restore targets only.

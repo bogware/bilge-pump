@@ -18,12 +18,12 @@ var ErrUnauthenticated = errors.New("snapshot document failed authentication (ta
 
 // docMACDomain prefixes the MAC input so it cannot be confused with any
 // other use of the same key.
-const docMACDomain = "bilge snapshot document v1\n"
+const docMACDomain = "bilge-pump snapshot document v1\n"
 
 // DocMACInput returns the bytes a document's MAC is computed over: the
 // domain string followed by the compact JSON encoding of the document
 // without its mac field. The JSON is re-encoded from the parsed document,
-// so the MAC covers exactly the values bilge reads.
+// so the MAC covers exactly the values bilge-pump reads.
 func DocMACInput(d *SnapshotDoc) ([]byte, error) {
 	c := *d
 	c.MAC = ""
@@ -36,7 +36,7 @@ func DocMACInput(d *SnapshotDoc) ([]byte, error) {
 
 // DocMAC computes the document MAC with the key of identity d.KeyID:
 //
-//	key = HKDF-SHA256(<identity>, salt "bilge-mac-v1", info "bilge:snapshot-document")
+//	key = HKDF-SHA256(<identity>, salt "bilge-pump-mac-v1", info "bilge-pump:snapshot-document")
 //	mac = HMAC-SHA256(key, DocMACInput(d))
 func DocMAC(k *keyring.Keyring, d *SnapshotDoc) ([]byte, error) {
 	key, err := k.MACKey(d.KeyID, keyring.PurposeSnapshotDocument)

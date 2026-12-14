@@ -48,7 +48,7 @@ func TestReadOnlyRefusesEverything(t *testing.T) {
 func TestWriteOnlyToCreatedResources(t *testing.T) {
 	g := New(Write, nil, "run1")
 	existing := repo("example-org", "widgets", "100")
-	mustDeny(t, g.CheckWrite(existing)) // exists, not created by bilge
+	mustDeny(t, g.CheckWrite(existing)) // exists, not created by bilge-pump
 	mustDeny(t, g.CheckPush("https://github.com/example-org/widgets.git"))
 
 	fresh := repo("example-org", "widgets-restored", "200", "https://github.com/example-org/widgets-restored.git")

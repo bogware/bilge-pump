@@ -87,7 +87,7 @@ func newProvider(ctx context.Context, src config.Source, opts provider.Options, 
 			return nil, fmt.Errorf("github: %w", err)
 		}
 		if token == "" && cfg.Auth.Method == authDevice {
-			return nil, errors.New("github: no device-flow token stored; run `bilge auth github-device` first")
+			return nil, errors.New("github: no device-flow token stored; run `bilge-pump auth github-device` first")
 		}
 	case authApp:
 		pk, err := resolve(ctx, cfg.Auth.PrivateKey)
@@ -306,7 +306,7 @@ func (p *Provider) Discover(ctx context.Context, fn func(model.Unit) error) erro
 	}
 	if p.cfg.AuthenticatedUser && p.auth.method != authApp {
 		// The whole account is a backup scope: a repository added to it
-		// would be part of the next backup, so bilge must never create one
+		// would be part of the next backup, so bilge-pump must never create one
 		// there (configured organizations/users are protected by the
 		// engine; this login is only known here).
 		if g := guard.FromContext(ctx); g != nil && login != "" {
@@ -542,11 +542,11 @@ func (p *Provider) gistUnit(o obj) model.Unit {
 // ---------------------------------------------------------------------------
 
 // drillMarker must appear in the name of any repository DeleteRepo removes.
-const drillMarker = "-bilge-drill-"
+const drillMarker = "-bilge-pump-drill-"
 
 // DeleteRepo deletes a repository created by a restore drill. As safety
 // rails it refuses any repository whose name does not contain
-// "-bilge-drill-", and the write guard on ctx must confirm that bilge created
+// "-bilge-pump-drill-", and the write guard on ctx must confirm that bilge-pump created
 // the live repository (same immutable ID) and that it is not a backup source.
 // It is not part of provider.Provider; the engine discovers it by type
 // assertion.

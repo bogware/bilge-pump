@@ -24,7 +24,7 @@ const (
 )
 
 // DefaultFileNames are searched (in order) when no config path is given.
-var DefaultFileNames = []string{"bilge.yaml", "bilge.yml", "bilge.toml", "bilge.json"}
+var DefaultFileNames = []string{"bilge-pump.yaml", "bilge-pump.yml", "bilge-pump.toml", "bilge-pump.json"}
 
 // EncodingForPath infers the encoding from a file extension (default YAML).
 func EncodingForPath(path string) Encoding {
@@ -40,15 +40,15 @@ func EncodingForPath(path string) Encoding {
 
 // ErrNoConfigFile is returned by Find when no configuration file exists in
 // any of the default locations.
-var ErrNoConfigFile = errors.New("no configuration file found (looked for bilge.yaml/.toml/.json in the working directory, the user config dir and, on Unix, /etc/bilge); run `bilge init` to create one, or pass -c / set BILGE_CONFIG")
+var ErrNoConfigFile = errors.New("no configuration file found (looked for bilge-pump.yaml/.toml/.json in the working directory, the user config dir and, on Unix, /etc/bilge-pump); run `bilge-pump init` to create one, or pass -c / set BILGE_PUMP_CONFIG")
 
-// Find locates a config file: explicit path, $BILGE_CONFIG, then the
+// Find locates a config file: explicit path, $BILGE_PUMP_CONFIG, then the
 // default names in the working directory and the user config directory.
 func Find(explicit string) (string, error) {
 	if explicit != "" {
 		return explicit, nil
 	}
-	if env := os.Getenv("BILGE_CONFIG"); env != "" {
+	if env := os.Getenv("BILGE_PUMP_CONFIG"); env != "" {
 		return env, nil
 	}
 	var dirs []string
@@ -56,10 +56,10 @@ func Find(explicit string) (string, error) {
 		dirs = append(dirs, wd)
 	}
 	if ucd, err := os.UserConfigDir(); err == nil {
-		dirs = append(dirs, filepath.Join(ucd, "bilge"))
+		dirs = append(dirs, filepath.Join(ucd, "bilge-pump"))
 	}
 	if os.PathSeparator == '/' {
-		dirs = append(dirs, "/etc/bilge")
+		dirs = append(dirs, "/etc/bilge-pump")
 	}
 	for _, d := range dirs {
 		for _, n := range DefaultFileNames {
@@ -109,7 +109,7 @@ func Parse(data []byte, enc Encoding) (*Config, error) {
 		cfg.Version = CurrentVersion
 	}
 	if cfg.Version > CurrentVersion {
-		return nil, fmt.Errorf("config version %d is newer than supported version %d; upgrade bilge", cfg.Version, CurrentVersion)
+		return nil, fmt.Errorf("config version %d is newer than supported version %d; upgrade bilge-pump", cfg.Version, CurrentVersion)
 	}
 	ApplyDefaults(&cfg)
 	if err := Validate(&cfg); err != nil {
@@ -138,7 +138,7 @@ func toJSON(data []byte, enc Encoding) ([]byte, error) {
 }
 
 // Marshal encodes cfg in the requested encoding (used by the wizard and
-// `bilge config export`). Zero values are omitted.
+// `bilge-pump config export`). Zero values are omitted.
 func Marshal(cfg *Config, enc Encoding) ([]byte, error) {
 	j, err := json.Marshal(cfg)
 	if err != nil {

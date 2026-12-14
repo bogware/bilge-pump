@@ -94,7 +94,7 @@ storage verification (verify.schedule) and restore drills (drill.schedule).
 
 If telemetry.metrics.listen is set, /metrics, /healthz and /readyz are served
 there. The configuration is reloaded on SIGHUP (Unix) and whenever the file
-changes. Use 'bilge server' instead for the web console and REST API.`,
+changes. Use 'bilge-pump server' instead for the web console and REST API.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -271,7 +271,7 @@ func (d *daemon) runJob(ctx context.Context, j scheduledJob) {
 
 // serverDefaultConfig lets a server start without a configuration file, as a
 // fresh container does: it runs in database mode with defaults and is
-// configured in the console. An explicit -c or BILGE_CONFIG path must still
+// configured in the console. An explicit -c or BILGE_PUMP_CONFIG path must still
 // exist.
 func (a *app) serverDefaultConfig() (bool, error) {
 	if a.cfg != nil || a.cfgPath != "" {
@@ -292,7 +292,7 @@ func (a *app) serverCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "server",
 		Short: "Run the web console, REST API, scheduler and job workers",
-		Long: `Run bilge as a long-lived service: web console, REST API (/api/v1), scheduler,
+		Long: `Run bilge-pump as a long-lived service: web console, REST API (/api/v1), scheduler,
 job workers, /metrics, /healthz and /readyz. Designed for containers
 (Amazon ECS, Kubernetes, Azure Container Apps) as well as VMs.`,
 		Args: cobra.NoArgs,

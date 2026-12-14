@@ -177,13 +177,13 @@ Targets:
   provider:SOURCE/OWNER/NAME    create/restore a repository on a configured source,
                                 including issues, PRs, wikis, releases and settings
 
-Secrets are restored with placeholder values (BILGE_PLACEHOLDER_<NAME>); the
+Secrets are restored with placeholder values (BILGE_PUMP_PLACEHOLDER_<NAME>); the
 restore report lists every secret that needs its real value.`,
-		Example: `  bilge restore
-  bilge restore --unit github/github.com/example-org/repo/widgets --to local:./widgets
-  bilge restore --unit github/github.com/example-org/repo/widgets --at "2d ago" --to local:./w --bare
-  bilge restore --snapshot 20260301T020000Z-1a2b3c4d --to provider:gh-dr/example-org-dr/widgets --create
-  bilge restore --snapshot 20260301T020000Z-1a2b3c4d --to git:https://git.example.com/mirror/widgets.git --git-username bot --git-password env:MIRROR_TOKEN`,
+		Example: `  bilge-pump restore
+  bilge-pump restore --unit github/github.com/example-org/repo/widgets --to local:./widgets
+  bilge-pump restore --unit github/github.com/example-org/repo/widgets --at "2d ago" --to local:./w --bare
+  bilge-pump restore --snapshot 20260301T020000Z-1a2b3c4d --to provider:gh-dr/example-org-dr/widgets --create
+  bilge-pump restore --snapshot 20260301T020000Z-1a2b3c4d --to git:https://git.example.com/mirror/widgets.git --git-username bot --git-password env:MIRROR_TOKEN`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
@@ -233,9 +233,9 @@ restore report lists every secret that needs its real value.`,
 	fl.BoolVar(&f.bare, "bare", false, "local: write a bare mirror instead of a working tree")
 	fl.StringVar(&f.ref, "ref", "", "local: ref to check out (default: snapshot HEAD)")
 	fl.StringSliceVar(&f.kinds, "kinds", nil, "artifact kinds to restore, comma separated (default: all available)")
-	fl.BoolVar(&f.includePull, "include-pull-refs", false, "push refs/pull/* as refs/bilge/pull/*")
+	fl.BoolVar(&f.includePull, "include-pull-refs", false, "push refs/pull/* as refs/bilge-pump/pull/*")
 	fl.BoolVar(&f.create, "create", false, "provider: create the repository if missing")
-	fl.BoolVar(&f.allow, "allow-existing", false, "allow restoring again into a non-empty repository that bilge created earlier (never into one it did not create)")
+	fl.BoolVar(&f.allow, "allow-existing", false, "allow restoring again into a non-empty repository that bilge-pump created earlier (never into one it did not create)")
 	fl.BoolVar(&f.allowCommitRefs, "allow-commit-references", false, "git/provider: push history whose commit messages reference issues in other repositories or work items on the target server (the server would link or add events to them; closing keywords can close them)")
 	fl.BoolVar(&f.notifyUsers, "notify-users", false, "provider: let the restore notify people (assignments, review requests, mentions); default is a quiet restore")
 	fl.StringVar(&f.visibility, "visibility", "", "provider: visibility for created repositories (public, private, internal)")
@@ -255,8 +255,8 @@ func (a *app) restoreFileCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "file",
 		Short: "Extract a single file at a ref from a snapshot",
-		Example: `  bilge restore file --snapshot 20260301T020000Z-1a2b3c4d --ref main --path go.mod -o go.mod
-  bilge restore file --snapshot 20260301T020000Z-1a2b3c4d --ref v1.2.0 --path README.md`,
+		Example: `  bilge-pump restore file --snapshot 20260301T020000Z-1a2b3c4d --ref main --path go.mod -o go.mod
+  bilge-pump restore file --snapshot 20260301T020000Z-1a2b3c4d --ref v1.2.0 --path README.md`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()

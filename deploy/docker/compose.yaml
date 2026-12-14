@@ -1,31 +1,31 @@
-# Local development stack: bilge server + PostgreSQL + MinIO (S3).
+# Local development stack: bilge-pump server + PostgreSQL + MinIO (S3).
 #
 #   docker compose -f deploy/docker/compose.yaml up --build
-#   open http://localhost:8080  (user: admin, password: bilge-dev-only-admin)
+#   open http://localhost:8080  (user: admin, password: bilge-pump-dev-only-admin)
 #
 # All credentials below are DEV-ONLY placeholders. Never use this file in
 # production; see docs/deployment/docker.md.
-name: bilge-dev
+name: bilge-pump-dev
 
 services:
-  bilge:
+  bilge-pump:
     build:
       context: ../..
       dockerfile: deploy/docker/Dockerfile
-    image: bilge:dev
-    command: ["server", "--config", "/etc/bilge/bilge.yaml"]
+    image: bilge-pump:dev
+    command: ["server", "--config", "/etc/bilge-pump/bilge-pump.yaml"]
     ports:
       - "8080:8080"
     environment:
-      BILGE_DATABASE_URL: postgres://bilge:bilge-dev-only@postgres:5432/bilge?sslmode=disable
-      BILGE_ADMIN_PASSWORD: bilge-dev-only-admin
-      BILGE_S3_ACCESS_KEY: bilge-dev-only
-      BILGE_S3_SECRET_KEY: bilge-dev-only-secret
-      BILGE_PASSPHRASE: bilge-dev-only-passphrase
+      BILGE_PUMP_DATABASE_URL: postgres://bilge-pump:bilge-pump-dev-only@postgres:5432/bilge-pump?sslmode=disable
+      BILGE_PUMP_ADMIN_PASSWORD: bilge-pump-dev-only-admin
+      BILGE_PUMP_S3_ACCESS_KEY: bilge-pump-dev-only
+      BILGE_PUMP_S3_SECRET_KEY: bilge-pump-dev-only-secret
+      BILGE_PUMP_PASSPHRASE: bilge-pump-dev-only-passphrase
       # GITHUB_TOKEN: set in a local .env file (never commit it)
     volumes:
-      - ./compose.bilge.yaml:/etc/bilge/bilge.yaml:ro
-      - bilge-data:/data
+      - ./compose.bilge-pump.yaml:/etc/bilge-pump/bilge-pump.yaml:ro
+      - bilge-pump-data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -35,11 +35,11 @@ services:
   postgres:
     image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
-      POSTGRES_USER: bilge
-      POSTGRES_PASSWORD: bilge-dev-only
-      POSTGRES_DB: bilge
+      POSTGRES_USER: bilge-pump
+      POSTGRES_PASSWORD: bilge-pump-dev-only
+      POSTGRES_DB: bilge-pump
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bilge"]
+      test: ["CMD-SHELL", "pg_isready -U bilge-pump"]
       interval: 5s
       retries: 20
     volumes:
@@ -49,8 +49,8 @@ services:
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
-      MINIO_ROOT_USER: bilge-dev-only
-      MINIO_ROOT_PASSWORD: bilge-dev-only-secret
+      MINIO_ROOT_USER: bilge-pump-dev-only
+      MINIO_ROOT_PASSWORD: bilge-pump-dev-only-secret
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -69,10 +69,10 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >
-        mc alias set local http://minio:9000 bilge-dev-only bilge-dev-only-secret &&
-        mc mb --ignore-existing --with-lock local/bilge-backups
+        mc alias set local http://minio:9000 bilge-pump-dev-only bilge-pump-dev-only-secret &&
+        mc mb --ignore-existing --with-lock local/bilge-pump-backups
 
 volumes:
-  bilge-data:
+  bilge-pump-data:
   pg-data:
   minio-data:

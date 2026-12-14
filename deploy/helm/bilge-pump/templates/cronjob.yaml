@@ -4,9 +4,9 @@
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ printf "%s-%s" (include "bilge.fullname" $) .name | trunc 52 | trimSuffix "-" }}
+  name: {{ printf "%s-%s" (include "bilge-pump.fullname" $) .name | trunc 52 | trimSuffix "-" }}
   labels:
-    {{- include "bilge.labels" $ | nindent 4 }}
+    {{- include "bilge-pump.labels" $ | nindent 4 }}
     app.kubernetes.io/component: backup
 spec:
   schedule: {{ .schedule | quote }}
@@ -23,7 +23,7 @@ spec:
       template:
         metadata:
           labels:
-            {{- include "bilge.selectorLabels" $ | nindent 12 }}
+            {{- include "bilge-pump.selectorLabels" $ | nindent 12 }}
             app.kubernetes.io/component: backup
             {{- with $.Values.podLabels }}
             {{- toYaml . | nindent 12 }}
@@ -32,7 +32,7 @@ spec:
             checksum/config: {{ toYaml $.Values.config.content | sha256sum }}
         spec:
           restartPolicy: Never
-          serviceAccountName: {{ include "bilge.serviceAccountName" $ }}
+          serviceAccountName: {{ include "bilge-pump.serviceAccountName" $ }}
           automountServiceAccountToken: {{ $.Values.serviceAccount.automountServiceAccountToken }}
           {{- with $.Values.imagePullSecrets }}
           imagePullSecrets:
@@ -41,8 +41,8 @@ spec:
           securityContext:
             {{- toYaml $.Values.podSecurityContext | nindent 12 }}
           containers:
-            - name: bilge
-              image: {{ include "bilge.image" $ }}
+            - name: bilge-pump
+              image: {{ include "bilge-pump.image" $ }}
               imagePullPolicy: {{ $.Values.image.pullPolicy }}
               args:
                 - backup
@@ -52,8 +52,8 @@ spec:
                 - {{ . | quote }}
                 {{- end }}
               env:
-                {{- include "bilge.env" $ | nindent 16 }}
-              {{- with (include "bilge.envFrom" $) }}
+                {{- include "bilge-pump.env" $ | nindent 16 }}
+              {{- with (include "bilge-pump.envFrom" $) }}
               envFrom:
                 {{- . | nindent 16 }}
               {{- end }}
@@ -62,8 +62,8 @@ spec:
               resources:
                 {{- toYaml .resources | nindent 16 }}
               volumeMounts:
-                {{- include "bilge.volumeMounts" $ | nindent 16 }}
+                {{- include "bilge-pump.volumeMounts" $ | nindent 16 }}
           volumes:
-            {{- include "bilge.volumes" $ | nindent 12 }}
+            {{- include "bilge-pump.volumes" $ | nindent 12 }}
 {{- end }}
 {{- end }}

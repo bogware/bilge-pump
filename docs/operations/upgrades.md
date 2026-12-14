@@ -2,7 +2,7 @@
 
 ## Compatibility promise
 
-**Every backup written by any released version of bilge stays restorable by
+**Every backup written by any released version of bilge-pump stays restorable by
 every later version.**
 
 - Every manifest, keyring and format object records its `formatVersion`.
@@ -10,12 +10,12 @@ every later version.**
 - Format changes need an architecture decision record and approval from two
   maintainers (see
   [GOVERNANCE.md](https://github.com/bogware/bilge-pump/blob/main/GOVERNANCE.md)).
-- Older bilge versions refuse to read data written in a newer format, with
-  an "upgrade bilge" message, instead of misreading it.
+- Older bilge-pump versions refuse to read data written in a newer format, with
+  an "upgrade bilge-pump" message, instead of misreading it.
 
 ## Versioning
 
-bilge follows [Semantic Versioning](https://semver.org/). Before 1.0, minor
+bilge-pump follows [Semantic Versioning](https://semver.org/). Before 1.0, minor
 releases may change CLI flags or configuration fields; any such change is
 called out under *Breaking changes* in the release notes. The configuration
 document has its own `version` field (currently `1`).
@@ -24,7 +24,7 @@ document has its own `version` field (currently `1`).
 
 1. Read the release notes.
 2. Verify the new release (see [Install](../install.md#verifying-releases)).
-3. Run `bilge config validate` with the new binary.
+3. Run `bilge-pump config validate` with the new binary.
 4. **Server:** back up the database. Migrations run automatically at
    startup and only move forward. With several replicas, upgrade them all
    to the same version; migrations are guarded by an advisory lock.

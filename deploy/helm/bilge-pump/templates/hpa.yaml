@@ -2,14 +2,14 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: {{ include "bilge.fullname" . }}
+  name: {{ include "bilge-pump.fullname" . }}
   labels:
-    {{- include "bilge.labels" . | nindent 4 }}
+    {{- include "bilge-pump.labels" . | nindent 4 }}
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: {{ include "bilge.fullname" . }}
+    name: {{ include "bilge-pump.fullname" . }}
   minReplicas: {{ .Values.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.autoscaling.maxReplicas }}
   metrics:

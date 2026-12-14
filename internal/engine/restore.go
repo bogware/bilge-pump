@@ -169,7 +169,7 @@ func (e *Engine) notifyRestore(ctx context.Context, res *RestoreResult) {
 		}
 	}
 	ev := notify.Event{Time: res.FinishedAt, RunID: res.RunID, Severity: "info", Type: notify.EventRestoreSuccess,
-		Title:   "bilge: restore of " + res.Snapshot.UnitKey + " " + string(res.Status),
+		Title:   "bilge-pump: restore of " + res.Snapshot.UnitKey + " " + string(res.Status),
 		Summary: fmt.Sprintf("Snapshot %s restored to %s.", res.Snapshot.ID, describeTarget(res.Target)),
 		Facts:   []notify.Fact{{Name: "Snapshot time", Value: res.Snapshot.Time.Format(time.RFC3339)}}}
 	if res.Status == StatusFailed {
@@ -183,7 +183,7 @@ func (e *Engine) notifyRestore(ctx context.Context, res *RestoreResult) {
 //
 // Bare: <path>/ receives repo.git, wiki.git, lfs/, metadata/, manifest.json.
 // Working tree: <path>/ is a checkout of the repository; wiki, metadata and
-// the manifest are written next to it in <path>.bilge/.
+// the manifest are written next to it in <path>.bilge-pump/.
 func (e *Engine) restoreLocal(ctx context.Context, req RestoreRequest, ws string, m *model.UnitManifest, res *RestoreResult) error {
 	t := req.Target
 	if t.Path == "" {
@@ -204,7 +204,7 @@ func (e *Engine) restoreLocal(ctx context.Context, req RestoreRequest, ws string
 		return copyTree(ws, dst)
 	}
 	repoDir := filepath.Join(ws, model.WorkspaceRepoDir)
-	extras := dst + ".bilge"
+	extras := dst + ".bilge-pump"
 	if err := ensureEmptyDir(extras); err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func pushOptions(creds gitx.Credentials, includePull, force bool) gitx.PushOptio
 	o := gitx.PushOptions{Credentials: creds, RefPrefixes: []string{"refs/heads/", "refs/tags/", "refs/notes/"}, Force: force}
 	if includePull {
 		o.RefPrefixes = append(o.RefPrefixes, "refs/pull/")
-		o.Rename = map[string]string{"refs/pull/": "refs/bilge/pull/"}
+		o.Rename = map[string]string{"refs/pull/": "refs/bilge-pump/pull/"}
 	}
 	return o
 }
@@ -289,7 +289,7 @@ func (e *Engine) claimGitTarget(ctx context.Context, url string, creds gitx.Cred
 
 // protectDestinationUnits protects, for this run, the source of the
 // snapshot being restored and every unit backed up to the destination: they
-// are the inputs bilge must never write to. This works even on a fresh
+// are the inputs bilge-pump must never write to. This works even on a fresh
 // disaster-recovery host whose ledger has no history.
 func (e *Engine) protectDestinationUnits(ctx context.Context, g *guard.Guard, d *destination, snap model.SnapshotInfo) error {
 	rs := e.configuredScopes()
@@ -402,7 +402,7 @@ func (e *Engine) restoreProvider(ctx context.Context, req RestoreRequest, ws str
 		target = model.Unit{Type: model.UnitOrg, Provider: p.Kind(), Source: t.Source, Owner: owner}
 		// Providers whose org-level units live in projects (Azure DevOps)
 		// create the target project, so project-level artifacts land in a
-		// project bilge owns.
+		// project bilge-pump owns.
 		if projects && !req.DryRun {
 			e.emit(Event{Type: EvRestorePhase, RunID: res.RunID, Message: "preparing project " + owner, Fields: map[string]any{"phase": "ensure-project"}})
 			if target, err = pe.EnsureProject(ctx, owner, t.Create, m); err != nil {
@@ -578,7 +578,7 @@ func copyTree(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
-		in, err := os.Open(p) //nolint:gosec // p comes from walking bilge's own private workspace; symlinks are skipped above
+		in, err := os.Open(p) //nolint:gosec // p comes from walking bilge-pump's own private workspace; symlinks are skipped above
 		if err != nil {
 			return err
 		}
@@ -783,7 +783,7 @@ func isDir(p string) bool {
 }
 
 // pushRefusalHint explains server-side refusals of a restore push that
-// bilge cannot work around, since the restored history must not change.
+// bilge-pump cannot work around, since the restored history must not change.
 func pushRefusalHint(err error) string {
 	msg := err.Error()
 	switch {
@@ -795,7 +795,7 @@ func pushRefusalHint(err error) string {
 			"the rule or the secrets found). Restore into a repository the rule does not cover, or allow the push as the message describes."
 	case strings.Contains(msg, "GH006"):
 		return "hint: branch protection on the target refused the push. Restore into a repository without branch protection; " +
-			"bilge restores branch protection itself after pushing."
+			"bilge-pump restores branch protection itself after pushing."
 	case strings.Contains(msg, "pre-receive hook declined"):
 		return "hint: a server-side pre-receive hook on the target refused the push; check the hook's message above."
 	}

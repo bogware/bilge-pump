@@ -79,7 +79,7 @@ type EngineAPI interface {
 var _ EngineAPI = (*engine.Engine)(nil)
 
 // Hooks inject implementations that live outside the CLI package (and are
-// heavy or platform specific). cmd/bilge wires the real implementations;
+// heavy or platform specific). cmd/bilge-pump wires the real implementations;
 // nil hooks fall back to minimal built-ins or report the feature as
 // unavailable.
 type Hooks struct {

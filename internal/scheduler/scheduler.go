@@ -1,6 +1,6 @@
 // Package scheduler runs named jobs on cron schedules with timezone support,
-// random jitter and overlap prevention. It is used by `bilge daemon` and
-// `bilge server`.
+// random jitter and overlap prevention. It is used by `bilge-pump daemon` and
+// `bilge-pump server`.
 package scheduler
 
 import (

@@ -21,8 +21,8 @@ import (
 // Reserved top-level directories used by backends without native support
 // for metadata or atomic writes. They are hidden from List.
 const (
-	MetaDir = ".bilge-meta"
-	TmpDir  = ".bilge-tmp"
+	MetaDir = ".bilge-pump-meta"
+	TmpDir  = ".bilge-pump-tmp"
 )
 
 // ErrInvalidKey is returned for malformed keys.
@@ -132,7 +132,7 @@ func EncodeSegment(s string) string {
 			escByte(&b, c)
 		case i == 0 && reserved:
 			escByte(&b, c)
-		case i == 0 && c == '.' && strings.HasPrefix(s, ".bilge"):
+		case i == 0 && c == '.' && strings.HasPrefix(s, ".bilge-pump"):
 			escByte(&b, c)
 		case i == n-1 && (c == '.' || c == ' '):
 			escByte(&b, c)

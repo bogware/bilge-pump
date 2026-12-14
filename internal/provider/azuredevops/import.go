@@ -22,11 +22,11 @@ import (
 //
 // Write guard rules (see internal/guard): a missing project is created when
 // target.Create is set; a missing repository is created when target.Create
-// is set; an existing repository is used only when bilge owns it (it
-// created it, it lies in a project bilge created, or an operator adopted
+// is set; an existing repository is used only when bilge-pump owns it (it
+// created it, it lies in a project bilge-pump created, or an operator adopted
 // it), whether it is empty or not. Project wiki units (source
 // Extra["ado.kind"] == "projectWiki") are restored into the target project's
-// wiki, which needs a project bilge owns.
+// wiki, which needs a project bilge-pump owns.
 func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, source *model.UnitManifest) (model.Unit, error) {
 	org, projName, err := orgProject(target.Owner)
 	if err != nil {
@@ -56,7 +56,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 		if !target.AllowExisting && (repo.Size > 0 || repo.DefaultBranch != "") {
 			return model.Unit{}, fmt.Errorf("repository %s/%s already exists and is not empty (allow restoring into existing repositories to proceed)", target.Owner, target.Name)
 		}
-		if err := claimForPush(g, res, "inside project "+org+"/"+pr.Name+" owned by bilge"); err != nil {
+		if err := claimForPush(g, res, "inside project "+org+"/"+pr.Name+" owned by bilge-pump"); err != nil {
 			return model.Unit{}, err
 		}
 	case isNotFound(err):
@@ -84,7 +84,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 	u := p.repoUnit(org, pr, repo)
 	// Pushing restored history must not link or resolve work items that
 	// commit messages mention by number ("fixes #12"): those numbers name
-	// work items of the target organization, which bilge must not change.
+	// work items of the target organization, which bilge-pump must not change.
 	// The engine refuses to push such history when this fails.
 	if err := p.disableCommitLinks(ctx, org, pr, repo); err == nil {
 		u.Repo.Extra[provider.ExtraCommitLinksDisabled] = "true"
@@ -100,7 +100,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 var commitLinkOptions = []string{"WitMentionsEnabled", "WitResolutionMentionsEnabled"}
 
 // disableCommitLinks turns off commit mention linking and resolution on a
-// repository bilge created or owns, then reads the options back. There is no
+// repository bilge-pump created or owns, then reads the options back. There is no
 // REST API for these options; this uses the web UI's endpoint, so a server
 // that lacks it reports an error and the restore stays fail-closed.
 func (p *Provider) disableCommitLinks(ctx context.Context, org string, pr *project, repo repository) error {
@@ -187,7 +187,7 @@ func (p *Provider) ensureProject(ctx context.Context, org, projName string, crea
 // process when the target organization has it (matched by ID, then name),
 // otherwise with the organization's default process, waits for the
 // asynchronous creation to finish and records the project (and the
-// repositories Azure DevOps creates with it) as created by bilge.
+// repositories Azure DevOps creates with it) as created by bilge-pump.
 func (p *Provider) createProject(ctx context.Context, org, name string, source *model.UnitManifest) (*project, error) {
 	g := guard.FromContext(ctx)
 	res := guard.Resource{Provider: Kind, Host: p.guardHost(), Kind: guard.KindProject, Owner: org, Name: name}
@@ -225,7 +225,7 @@ func (p *Provider) createProject(ctx context.Context, org, name string, source *
 		return nil, err
 	}
 	// Azure DevOps creates a default repository with the project; it was
-	// created by bilge too, and pushes to it are matched by URL.
+	// created by bilge-pump too, and pushes to it are matched by URL.
 	repos, err := p.c.listAll(ctx, p.c.api(svcCore, org, escapeSeg(pr.Name)+"/_apis/git/repositories", nil, ""))
 	if err != nil {
 		return nil, fmt.Errorf("listing repositories of created project %s/%s: %w", org, pr.Name, err)
@@ -335,11 +335,11 @@ func (p *Provider) waitOperation(ctx context.Context, org, id, status string) er
 }
 
 // ensureProjectWiki restores a project wiki unit. Creating or writing a
-// project wiki changes the project, so the project must be owned by bilge.
+// project wiki changes the project, so the project must be owned by bilge-pump.
 func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *project, target provider.RepoTarget) (model.Unit, error) {
 	g := guard.FromContext(ctx)
 	if err := g.CheckWrite(p.projectRes(org, pr)); err != nil {
-		return model.Unit{}, fmt.Errorf("restoring the project wiki: %w; restore it into a project bilge created", err)
+		return model.Unit{}, fmt.Errorf("restoring the project wiki: %w; restore it into a project bilge-pump created", err)
 	}
 	wikis, err := p.listWikis(ctx, org, pr)
 	if err != nil {
@@ -370,7 +370,7 @@ func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *projec
 	if created {
 		err = g.Created(res)
 	} else {
-		err = claimForPush(g, res, "project wiki of project "+org+"/"+pr.Name+" owned by bilge")
+		err = claimForPush(g, res, "project wiki of project "+org+"/"+pr.Name+" owned by bilge-pump")
 	}
 	if err != nil {
 		return model.Unit{}, err
@@ -384,7 +384,7 @@ func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *projec
 		}},
 	}
 	if created || g.CheckDelete(res) == nil {
-		// A project wiki bilge creates starts with an "Initializing wiki"
+		// A project wiki bilge-pump creates starts with an "Initializing wiki"
 		// commit that the restored history replaces (also when an earlier
 		// restore created the wiki and failed before pushing).
 		u.Repo.Extra["requiresForcePush"] = "true"
@@ -401,12 +401,12 @@ func (p *Provider) ensureProjectWiki(ctx context.Context, org string, pr *projec
 
 // DeleteRepo deletes a repository created by a restore drill. It is not part
 // of provider.Provider; the engine type-asserts it. The live repository must
-// be one bilge created (guard.CheckDelete, matched by its immutable ID) and,
-// as an extra safety rail, its name must contain "-bilge-drill-". The
+// be one bilge-pump created (guard.CheckDelete, matched by its immutable ID) and,
+// as an extra safety rail, its name must contain "-bilge-pump-drill-". The
 // repository is also purged from the recycle bin (best effort).
 func (p *Provider) DeleteRepo(ctx context.Context, u model.Unit) error {
-	if !strings.Contains(u.Name, "-bilge-drill-") {
-		return fmt.Errorf("refusing to delete repository %q: only restore-drill repositories (name containing \"-bilge-drill-\") may be deleted", u.Name)
+	if !strings.Contains(u.Name, "-bilge-pump-drill-") {
+		return fmt.Errorf("refusing to delete repository %q: only restore-drill repositories (name containing \"-bilge-pump-drill-\") may be deleted", u.Name)
 	}
 	org, projName, err := orgProject(u.Owner)
 	if err != nil {
@@ -424,7 +424,7 @@ func (p *Provider) DeleteRepo(ctx context.Context, u model.Unit) error {
 		}
 		return err
 	}
-	if !strings.Contains(repo.Name, "-bilge-drill-") {
+	if !strings.Contains(repo.Name, "-bilge-pump-drill-") {
 		return fmt.Errorf("refusing to delete repository %q", repo.Name)
 	}
 	p.rememberRepo(pr.ID, repo)
@@ -452,7 +452,7 @@ type importer struct {
 	rep    *provider.ImportReport
 	srcPrj string // source project name (for area/iteration path remapping)
 	nodes  map[string]bool
-	// repoOnly is set when the target project is not owned by bilge: only
+	// repoOnly is set when the target project is not owned by bilge-pump: only
 	// repository-scoped artifacts are restored.
 	repoOnly bool
 	// denied is the first write guard refusal; no further change is sent.
@@ -462,18 +462,18 @@ type importer struct {
 }
 
 // projectKindsNote is the manual step reported when project-level artifacts
-// are skipped because the target project is not owned by bilge.
-const projectKindsNote = "Project %s was not created by bilge, so bilge does not change it: %s were not restored. Restore into a project bilge created to include work items, pipelines, branch policies and other project-level artifacts."
+// are skipped because the target project is not owned by bilge-pump.
+const projectKindsNote = "Project %s was not created by bilge-pump, so bilge-pump does not change it: %s were not restored. Restore into a project bilge-pump created to include work items, pipelines, branch policies and other project-level artifacts."
 
 // Import implements provider.Provider. In dry-run mode no mutating API call
 // is made and Created counts what would be created.
 //
-// When the target project is owned by bilge (guard.CheckWrite), everything
+// When the target project is owned by bilge-pump (guard.CheckWrite), everything
 // is restored and every change is scoped to that project
 // (guard.WithScope). Otherwise only repository-scoped artifacts of a
-// repository bilge owns are restored, scoped to that repository; every
+// repository bilge-pump owns are restored, scoped to that repository; every
 // project-level artifact is reported as skipped. A project unit can only be
-// restored into a project bilge owns.
+// restored into a project bilge-pump owns.
 func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.ArtifactSet, r provider.MetadataReader, opts provider.ImportOptions) (*provider.ImportReport, error) {
 	rep := provider.NewImportReport()
 	if target.Type == model.UnitOrg && !strings.Contains(target.Owner, "/") {
@@ -532,7 +532,7 @@ func (p *Provider) Import(ctx context.Context, target model.Unit, kinds model.Ar
 	if target.Repo != nil && target.Repo.Extra[extraKind] == kindWiki {
 		return rep, nil
 	}
-	// Repository-only restore inside a project bilge does not own.
+	// Repository-only restore inside a project bilge-pump does not own.
 	im.repoOnly = true
 	repo, err := im.targetRepo(ctx, target)
 	if err != nil {
@@ -614,7 +614,7 @@ func projectKindsOf(kinds model.ArtifactSet, r provider.MetadataReader) []model.
 }
 
 // skipProjectKinds reports project-level kinds that are not restored
-// because the target project is not owned by bilge.
+// because the target project is not owned by bilge-pump.
 func (im *importer) skipProjectKinds(ks []model.ArtifactKind) {
 	if len(ks) == 0 {
 		return
@@ -623,7 +623,7 @@ func (im *importer) skipProjectKinds(ks []model.ArtifactKind) {
 	for i, k := range ks {
 		im.rep.Skipped[k]++
 		names[i] = string(k)
-		im.warn("%s skipped: project %s/%s was not created by bilge", k, im.org, im.pr.Name)
+		im.warn("%s skipped: project %s/%s was not created by bilge-pump", k, im.org, im.pr.Name)
 	}
 	im.manual(projectKindsNote, im.org+"/"+im.pr.Name, strings.Join(names, ", "))
 }
@@ -735,7 +735,7 @@ func (im *importer) neutralize(s string) string {
 	if im.opts.NotifyUsers {
 		return s
 	}
-	s = strings.ReplaceAll(s, "data-vss-mention", "data-bilge-mention")
+	s = strings.ReplaceAll(s, "data-vss-mention", "data-bilge-pump-mention")
 	return strings.ReplaceAll(s, "@<", "@\u200b<")
 }
 

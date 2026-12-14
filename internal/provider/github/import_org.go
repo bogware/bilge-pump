@@ -354,7 +354,7 @@ func (im *importer) gist(ctx context.Context) error {
 		im.created(kind)
 	}
 	// Remove the placeholder file once history has been pushed.
-	if err := im.send(ctx, http.MethodPatch, esc("gists", id), obj{"files": obj{"bilge-restore-placeholder.md": nil}}, nil); err != nil && !isNotFound(err) && statusOf(err) != http.StatusUnprocessableEntity {
+	if err := im.send(ctx, http.MethodPatch, esc("gists", id), obj{"files": obj{"bilge-pump-restore-placeholder.md": nil}}, nil); err != nil && !isNotFound(err) && statusOf(err) != http.StatusUnprocessableEntity {
 		im.warn("removing gist placeholder file: %v", err)
 	}
 	return nil

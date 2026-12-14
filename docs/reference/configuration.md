@@ -1,24 +1,24 @@
 # Configuration reference
 
-bilge reads one configuration document in **YAML** (`bilge.yaml`), **TOML**
-(`bilge.toml`) or **JSON** (`bilge.json`). All three use the same field
-names. The file is located with `-c/--config`, then `$BILGE_CONFIG`, then
-`bilge.{yaml,yml,toml,json}` in the working directory, the user
-configuration directory (`~/.config/bilge`, `%AppData%\bilge`) and
-`/etc/bilge`.
+bilge-pump reads one configuration document in **YAML** (`bilge-pump.yaml`), **TOML**
+(`bilge-pump.toml`) or **JSON** (`bilge-pump.json`). All three use the same field
+names. The file is located with `-c/--config`, then `$BILGE_PUMP_CONFIG`, then
+`bilge-pump.{yaml,yml,toml,json}` in the working directory, the user
+configuration directory (`~/.config/bilge-pump`, `%AppData%\bilge-pump`) and
+`/etc/bilge-pump`.
 
 ```sh
-bilge config validate            # parse, apply defaults, validate
-bilge config show                # effective configuration with defaults
-bilge config schema --output-file bilge.schema.json   # JSON Schema for editor completion
-bilge config export --format toml          # convert between formats
+bilge-pump config validate            # parse, apply defaults, validate
+bilge-pump config show                # effective configuration with defaults
+bilge-pump config schema --output-file bilge-pump.schema.json   # JSON Schema for editor completion
+bilge-pump config export --format toml          # convert between formats
 ```
 
 Unknown fields are rejected, which catches typos early.
 
 !!! tip "Editor support"
-    Add `# yaml-language-server: $schema=./bilge.schema.json` at the top of
-    `bilge.yaml` for completion and validation in VS Code and JetBrains IDEs.
+    Add `# yaml-language-server: $schema=./bilge-pump.schema.json` at the top of
+    `bilge-pump.yaml` for completion and validation in VS Code and JetBrains IDEs.
 
 ## Document structure
 
@@ -30,7 +30,7 @@ sources: [...]        # VCS platforms to back up
 destinations: [...]   # where and how snapshots are stored
 policies: [...]       # what, when, retention, verification, drills
 notifications: [...]  # Slack, Teams, email, webhooks, PagerDuty
-server: {...}         # bilge server only
+server: {...}         # bilge-pump server only
 telemetry: {...}      # logs, metrics, tracing
 ```
 
@@ -48,7 +48,7 @@ and combinations such as `36h`, `30d`, `1y6w` or `90m`. A bare number is
 read as seconds.
 
 **Secret references** (`SecretRef`) are `scheme:value` strings, for example
-`env:GITHUB_TOKEN`, `aws-sm:bilge/github#token`, `keyring:bilge/s3`.
+`env:GITHUB_TOKEN`, `aws-sm:bilge-pump/github#token`, `keyring:bilge-pump/s3`.
 Literal secrets are rejected, except `plain:` (discouraged; it logs a
 warning). See [Secret references](secret-references.md).
 
@@ -65,7 +65,7 @@ reference to an unset variable with no default is an error. A bare `$VAR`
 
 | Setting | Default |
 |---------|---------|
-| `workspace.cacheDir` | `$BILGE_CACHE_DIR`, else the OS user cache dir + `/bilge` |
+| `workspace.cacheDir` | `$BILGE_PUMP_CACHE_DIR`, else the OS user cache dir + `/bilge-pump` |
 | `workspace.tempDir` | `<cacheDir>/tmp` |
 | `git.engine` | `auto` (system git if found, else builtin) |
 | `git.lfs` | `true` |
@@ -122,7 +122,7 @@ Workspace configures local working directories.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `cacheDir` | `string` | CacheDir holds persistent unit workspaces (git mirrors, metadata). Default: OS user cache dir + "/bilge". |
+| `cacheDir` | `string` | CacheDir holds persistent unit workspaces (git mirrors, metadata). Default: OS user cache dir + "/bilge-pump". |
 | `tempDir` | `string` | TempDir is used for materializing snapshots during restore/verify. |
 | `minFreeSpaceMB` | `int64` | MinFreeSpaceMB aborts runs when free space drops below this value. |
 | `pruneUnusedAfter` | `Duration` | PruneUnusedAfter deletes workspaces for units not seen for this long. |
@@ -419,7 +419,7 @@ RcloneStorage delegates to rclone for any of its 70+ backends.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `remote` | `string` | Remote is an rclone path, e.g. "mydrive:backups/bilge". |
+| `remote` | `string` | Remote is an rclone path, e.g. "mydrive:backups/bilge-pump". |
 | `binary` | `string` |  |
 | `configFile` | `string` |  |
 | `extraArgs` | `[]string` |  |
@@ -507,7 +507,7 @@ GitRemote configures the git-remote replica format.
 | `sshKey` | `SecretRef` |  |
 | `createWith` | `string` | CreateWith names a configured source used to create missing target repositories through the provider API. |
 | `targetOwner` | `string` | TargetOwner overrides the owner used with CreateWith. |
-| `includePullRefs` | `bool` | IncludePullRefs pushes refs/pull/* as refs/bilge/pull/* (default false). |
+| `includePullRefs` | `bool` | IncludePullRefs pushes refs/pull/* as refs/bilge-pump/pull/* (default false). |
 | `allowCommitReferences` | `bool` | AllowCommitReferences pushes history whose commit messages reference issues in other repositories (GitHub) or work items (Azure Repos, where commit mention linking could not be turned off) on the replica's server. By default such a replica is refused: the server would add events or links to those items, typically in the source. |
 
 ### Policy
@@ -670,7 +670,7 @@ PagerDuty triggers Events API v2 incidents.
 
 ### Server
 
-Server configures `bilge server`.
+Server configures `bilge-pump server`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -701,7 +701,7 @@ Store configures server state persistence.
 |-------|------|-------------|
 | `driver` | `string` | Driver: sqlite (default) \| postgres One of: `sqlite`, `postgres`. |
 | `path` | `string` | Path for sqlite (default <cacheDir>/server.db). |
-| `dsn` | `SecretRef` | DSN for postgres, e.g. "env:BILGE_DATABASE_URL". |
+| `dsn` | `SecretRef` | DSN for postgres, e.g. "env:BILGE_PUMP_DATABASE_URL". |
 
 ### Auth
 

@@ -95,6 +95,6 @@ func signRaw(t *testing.T, k *keyring.Keyring, d Doc) {
 		t.Fatal(err)
 	}
 	m := hmac.New(sha256.New, key)
-	m.Write(append([]byte("bilge snapshot document v1\n"), b...))
+	m.Write(append([]byte("bilge-pump snapshot document v1\n"), b...))
 	d["mac"] = hex.EncodeToString(m.Sum(nil))
 }

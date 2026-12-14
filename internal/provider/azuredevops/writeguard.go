@@ -176,7 +176,7 @@ func (p *Provider) splitRequestPath(u *url.URL) (string, []string, error) {
 		}
 		return labels[0], segs, nil
 	}
-	return "", nil, fmt.Errorf("unexpected host %s (bilge only changes resources on %s)", host, base)
+	return "", nil, fmt.Errorf("unexpected host %s (bilge-pump only changes resources on %s)", host, base)
 }
 
 func pathSegments(u *url.URL) []string {
@@ -307,7 +307,7 @@ func (p *Provider) classify(req *http.Request) (guard.Request, error) {
 	case len(lapi) >= 3 && lapi[0] == "git" && lapi[1] == "repositories":
 		rc, err := target(api[2])
 		// Deleting the repository itself: the transport applies
-		// guard.CheckDelete (only what bilge created).
+		// guard.CheckDelete (only what bilge-pump created).
 		rc.Delete = req.Method == http.MethodDelete && len(lapi) == 3
 		return rc, err
 	case len(lapi) == 4 && lapi[0] == "git" && lapi[1] == "recyclebin" && lapi[2] == "repositories":
@@ -388,7 +388,7 @@ func (p *Provider) classifyOrgLevel(ctx context.Context, req *http.Request, org 
 		c.Target = res
 		return c, nil
 	}
-	return c, errors.New("organization-level changes are never made (bilge only writes inside projects and repositories it created)")
+	return c, errors.New("organization-level changes are never made (bilge-pump only writes inside projects and repositories it created)")
 }
 
 func peekJSON(req *http.Request, v any) error {

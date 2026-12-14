@@ -10,10 +10,10 @@ logs or the console.
 |--------|---------|--------|
 | `env` | `env:GITHUB_TOKEN` | Environment variable |
 | `file` | `file:/run/secrets/github-app.pem` | File contents (trailing newline trimmed). Works with Docker/Kubernetes secrets. |
-| `keyring` | `keyring:bilge/github` | OS keychain (`service/account`): macOS Keychain, Windows Credential Manager, Secret Service (Linux) |
-| `vault` | `vault:secret/bilge/github#token` | HashiCorp Vault KV v2 (`mount/path#field`). Uses `VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE` or the agent. |
-| `aws-sm` | `aws-sm:bilge/github#token` | AWS Secrets Manager. The secret ID or ARN, with an optional `#json-field`. Default AWS credential chain. |
-| `aws-ssm` | `aws-ssm:/bilge/github/token` | AWS SSM Parameter Store, decrypting SecureStrings. |
+| `keyring` | `keyring:bilge-pump/github` | OS keychain (`service/account`): macOS Keychain, Windows Credential Manager, Secret Service (Linux) |
+| `vault` | `vault:secret/bilge-pump/github#token` | HashiCorp Vault KV v2 (`mount/path#field`). Uses `VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_NAMESPACE` or the agent. |
+| `aws-sm` | `aws-sm:bilge-pump/github#token` | AWS Secrets Manager. The secret ID or ARN, with an optional `#json-field`. Default AWS credential chain. |
+| `aws-ssm` | `aws-ssm:/bilge-pump/github/token` | AWS SSM Parameter Store, decrypting SecureStrings. |
 | `azure-kv` | `azure-kv:example-kv/github-token` | Azure Key Vault secret (`vault-name/secret-name[/version]`). Default Azure credential chain. |
 | `gcp-sm` | `gcp-sm:projects/example/secrets/github-token` | Google Secret Manager. `/versions/N` is optional (default `latest`). |
 | `plain` | `plain:not-a-secret` | Literal value. **Discouraged**: logs a warning. Use it only for tests. |
@@ -29,6 +29,6 @@ logs or the console.
 
 ## Least privilege
 
-Grant read access only to the specific secrets bilge uses: for example,
+Grant read access only to the specific secrets bilge-pump uses: for example,
 `secretsmanager:GetSecretValue` on named ARNs, or the Key Vault *Secrets
 User* role on a dedicated vault.

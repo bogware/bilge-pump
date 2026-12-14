@@ -24,18 +24,18 @@ import (
 // The suite runs against one of two targets:
 //
 //   - the local MinIO emulator (deploy/docker/compose.test.yaml), selected by
-//     BILGE_IT_S3_ENDPOINT. Buckets are created on demand.
-//   - real AWS S3, selected by BILGE_IT_S3_BUCKET (a versioned or plain
-//     bucket) and/or BILGE_IT_S3_LOCK_BUCKET (a bucket created with Object
+//     BILGE_PUMP_IT_S3_ENDPOINT. Buckets are created on demand.
+//   - real AWS S3, selected by BILGE_PUMP_IT_S3_BUCKET (a versioned or plain
+//     bucket) and/or BILGE_PUMP_IT_S3_LOCK_BUCKET (a bucket created with Object
 //     Lock enabled). Buckets must already exist; credentials come from the
-//     default AWS chain and BILGE_IT_S3_REGION selects the region.
+//     default AWS chain and BILGE_PUMP_IT_S3_REGION selects the region.
 //
 // Nothing account specific is hard-coded here.
 
 // Throwaway credentials of the local MinIO emulator (deploy/docker/compose.test.yaml).
 const (
-	itAccess = "bilge-test-access"
-	itSecret = "bilge-test-only-secret"
+	itAccess = "bilge-pump-test-access"
+	itSecret = "bilge-pump-test-only-secret"
 )
 
 func plainLookup(_ context.Context, ref string) (string, error) {
@@ -56,10 +56,10 @@ func itBackend(t *testing.T, lock bool) storage.Backend {
 
 func itConfig(t *testing.T, lock bool) config.Storage {
 	t.Helper()
-	if ep := os.Getenv("BILGE_IT_S3_ENDPOINT"); ep != "" {
-		bucket := "bilge-it"
+	if ep := os.Getenv("BILGE_PUMP_IT_S3_ENDPOINT"); ep != "" {
+		bucket := "bilge-pump-it"
 		if lock {
-			bucket = "bilge-it-lock"
+			bucket = "bilge-pump-it-lock"
 		}
 		cfg := config.Storage{Type: "s3", Prefix: "it", S3: &config.S3Storage{
 			Bucket: bucket, Region: "us-east-1", Endpoint: ep, UsePathStyle: true, Insecure: true,
@@ -68,16 +68,16 @@ func itConfig(t *testing.T, lock bool) config.Storage {
 		ensureBucket(t, cfg, lock)
 		return cfg
 	}
-	env := "BILGE_IT_S3_BUCKET"
+	env := "BILGE_PUMP_IT_S3_BUCKET"
 	if lock {
-		env = "BILGE_IT_S3_LOCK_BUCKET"
+		env = "BILGE_PUMP_IT_S3_LOCK_BUCKET"
 	}
 	bucket := os.Getenv(env)
 	if bucket == "" {
-		t.Skipf("neither BILGE_IT_S3_ENDPOINT nor %s is set", env)
+		t.Skipf("neither BILGE_PUMP_IT_S3_ENDPOINT nor %s is set", env)
 	}
 	return config.Storage{Type: "s3", Prefix: "it", S3: &config.S3Storage{
-		Bucket: bucket, Region: os.Getenv("BILGE_IT_S3_REGION"),
+		Bucket: bucket, Region: os.Getenv("BILGE_PUMP_IT_S3_REGION"),
 	}}
 }
 
@@ -164,8 +164,8 @@ func TestIntegrationVersionedDeleteLeavesNothing(t *testing.T) {
 	}
 }
 
-// TestIntegrationLockIsEnforced proves that retention set by bilge is
-// enforced by the service itself, not only by bilge's pre-delete check: a
+// TestIntegrationLockIsEnforced proves that retention set by bilge-pump is
+// enforced by the service itself, not only by bilge-pump's pre-delete check: a
 // raw versioned DeleteObject without governance bypass must fail.
 func TestIntegrationLockIsEnforced(t *testing.T) {
 	b := lockedBackend(t).(*Backend)
@@ -237,7 +237,7 @@ func TestIntegrationDefaultRetention(t *testing.T) {
 		t.Fatalf("Delete: want ErrImmutable, got %v", err)
 	}
 	// Shortening a governance lock needs s3:BypassGovernanceRetention, which
-	// bilge never uses: SetRetention must report ErrImmutable, not succeed.
+	// bilge-pump never uses: SetRetention must report ErrImmutable, not succeed.
 	if err := b.SetRetention(ctx, key, storage.RetentionGovernance, time.Now().Add(time.Minute)); !errors.Is(err, storage.ErrImmutable) {
 		t.Fatalf("SetRetention shorten: want ErrImmutable, got %v", err)
 	}

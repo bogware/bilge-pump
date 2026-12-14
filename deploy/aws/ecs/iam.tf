@@ -77,7 +77,7 @@ resource "aws_iam_role_policy" "execution" {
   policy = data.aws_iam_policy_document.execution.json
 }
 
-# --- Task role: what bilge itself can do ------------------------------------
+# --- Task role: what bilge-pump itself can do ------------------------------------
 
 resource "aws_iam_role" "task" {
   name               = "${var.name}-task"

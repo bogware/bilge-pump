@@ -1,7 +1,7 @@
 # Retention and immutability
 
 Retention decides **which snapshots to keep**. Immutability decides **what
-nobody, including bilge and administrators, can delete early**.
+nobody, including bilge-pump and administrators, can delete early**.
 
 ## Rules
 
@@ -38,7 +38,7 @@ retention:
 ### Previewing
 
 ```sh
-bilge prune --policy nightly --dry-run
+bilge-pump prune --policy nightly --dry-run
 ```
 
 This lists every snapshot as **kept** (with the reasons, for example
@@ -78,8 +78,8 @@ GCS (object retention). Filesystem storage gets best-effort read-only files.
 ## Legal holds
 
 ```sh
-bilge snapshots hold <id> --destination s3-primary
-bilge snapshots release <id> --destination s3-primary
+bilge-pump snapshots hold <id> --destination s3-primary
+bilge-pump snapshots release <id> --destination s3-primary
 ```
 
 A held snapshot is never deleted, whatever the retention or lock state.
@@ -88,7 +88,7 @@ Holds are recorded in the audit log.
 ## Deleting a single snapshot
 
 ```sh
-bilge snapshots forget <id> --destination s3-primary
+bilge-pump snapshots forget <id> --destination s3-primary
 ```
 
 This fails with *locked* while the snapshot is under retention lock or legal

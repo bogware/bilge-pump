@@ -15,7 +15,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/provider"
 )
 
-var update = flag.Bool("update", false, "regenerate golden files (schema/bilge.schema.json)")
+var update = flag.Bool("update", false, "regenerate golden files (schema/bilge-pump.schema.json)")
 
 func TestParseTarget(t *testing.T) {
 	cases := []struct {
@@ -172,8 +172,8 @@ func TestProgressTotalAcrossSources(t *testing.T) {
 }
 
 func TestParseKeyringRef(t *testing.T) {
-	s, a, err := parseKeyringRef("keyring:bilge/github-x")
-	if err != nil || s != "bilge" || a != "github-x" {
+	s, a, err := parseKeyringRef("keyring:bilge-pump/github-x")
+	if err != nil || s != "bilge-pump" || a != "github-x" {
 		t.Fatalf("%q %q %v", s, a, err)
 	}
 	for _, bad := range []string{"env:X", "keyring:", "keyring:svc", "keyring:/acct"} {
@@ -240,7 +240,7 @@ func TestGenerateSchema(t *testing.T) {
 		t.Error("SecretRef pattern missing")
 	}
 
-	golden := filepath.Join("..", "..", "schema", "bilge.schema.json")
+	golden := filepath.Join("..", "..", "schema", "bilge-pump.schema.json")
 	want := append(b, '\n')
 	if *update {
 		if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {

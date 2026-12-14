@@ -1,4 +1,4 @@
-// Package config defines the bilge configuration model and loads it from
+// Package config defines the bilge-pump configuration model and loads it from
 // YAML, TOML or JSON. All formats decode through JSON field names, so the
 // same document structure applies to every format.
 //
@@ -39,7 +39,7 @@ type Config struct {
 // Workspace configures local working directories.
 type Workspace struct {
 	// CacheDir holds persistent unit workspaces (git mirrors, metadata).
-	// Default: OS user cache dir + "/bilge".
+	// Default: OS user cache dir + "/bilge-pump".
 	CacheDir string `json:"cacheDir,omitempty"`
 	// TempDir is used for materializing snapshots during restore/verify.
 	TempDir string `json:"tempDir,omitempty"`
@@ -346,7 +346,7 @@ type WebDAVStorage struct {
 
 // RcloneStorage delegates to rclone for any of its 70+ backends.
 type RcloneStorage struct {
-	// Remote is an rclone path, e.g. "mydrive:backups/bilge".
+	// Remote is an rclone path, e.g. "mydrive:backups/bilge-pump".
 	Remote     string   `json:"remote"`
 	Binary     string   `json:"binary,omitempty"`
 	ConfigFile string   `json:"configFile,omitempty"`
@@ -442,7 +442,7 @@ type GitRemote struct {
 	CreateWith string `json:"createWith,omitempty"`
 	// TargetOwner overrides the owner used with CreateWith.
 	TargetOwner string `json:"targetOwner,omitempty"`
-	// IncludePullRefs pushes refs/pull/* as refs/bilge/pull/* (default false).
+	// IncludePullRefs pushes refs/pull/* as refs/bilge-pump/pull/* (default false).
 	IncludePullRefs bool `json:"includePullRefs,omitempty"`
 	// AllowCommitReferences pushes history whose commit messages reference
 	// issues in other repositories (GitHub) or work items (Azure Repos,
@@ -620,7 +620,7 @@ type PagerDuty struct {
 // Server
 // ----------------------------------------------------------------------------
 
-// Server configures `bilge server`.
+// Server configures `bilge-pump server`.
 type Server struct {
 	Listen    string `json:"listen,omitempty"`    // default :8080
 	PublicURL string `json:"publicUrl,omitempty"` // external URL (OIDC redirects, links)
@@ -650,7 +650,7 @@ type Store struct {
 	Driver string `json:"driver,omitempty" jsonschema:"enum=sqlite,enum=postgres"`
 	// Path for sqlite (default <cacheDir>/server.db).
 	Path string `json:"path,omitempty"`
-	// DSN for postgres, e.g. "env:BILGE_DATABASE_URL".
+	// DSN for postgres, e.g. "env:BILGE_PUMP_DATABASE_URL".
 	DSN SecretRef `json:"dsn,omitempty"`
 }
 

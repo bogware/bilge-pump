@@ -39,13 +39,13 @@ func BoolOr(p *bool, def bool) bool {
 
 // DefaultCacheDir returns the default persistent cache directory.
 func DefaultCacheDir() string {
-	if d := os.Getenv("BILGE_CACHE_DIR"); d != "" {
+	if d := os.Getenv("BILGE_PUMP_CACHE_DIR"); d != "" {
 		return d
 	}
 	if d, err := os.UserCacheDir(); err == nil {
-		return filepath.Join(d, "bilge")
+		return filepath.Join(d, "bilge-pump")
 	}
-	return filepath.Join(os.TempDir(), "bilge-cache")
+	return filepath.Join(os.TempDir(), "bilge-pump-cache")
 }
 
 // ApplyDefaults fills unset fields with defaults. It is idempotent.

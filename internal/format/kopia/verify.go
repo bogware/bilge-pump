@@ -116,9 +116,9 @@ func (f *Format) Verify(ctx context.Context, opts bformat.VerifyOptions) (*bform
 // deleted snapshots (honouring kopia's safety margins) and, when
 // immutability.extendOnRetain is set, extends object locks.
 //
-// All bilge instances share the kopia client identity "bilge@bilge". If the
+// All bilge-pump instances share the kopia client identity "bilge-pump@bilge-pump". If the
 // repository's maintenance owner is someone else (for example an operator's
-// kopia CLI) bilge claims ownership. Callers must ensure only one bilge
+// kopia CLI) bilge-pump claims ownership. Callers must ensure only one bilge-pump
 // process runs maintenance for a destination at a time.
 func (f *Format) Maintenance(ctx context.Context, full bool) error {
 	rep, err := f.repository(ctx)
@@ -136,7 +136,7 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 	if full {
 		mode = maintenance.ModeFull
 	}
-	err = repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "bilge:maintenance"}, func(ctx context.Context, w repo.DirectRepositoryWriter) error {
+	err = repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "bilge-pump:maintenance"}, func(ctx context.Context, w repo.DirectRepositoryWriter) error {
 		return snapshotmaintenance.Run(ctx, w, mode, false, maintenance.SafetyFull)
 	})
 	if err != nil {
@@ -172,7 +172,7 @@ func (f *Format) ensureMaintenanceParams(ctx context.Context, dr repo.DirectRepo
 	if has && p.Owner != owner && p.Owner != "" {
 		f.log.Warn("claiming kopia maintenance ownership", "previousOwner", p.Owner, "owner", owner)
 	}
-	return repo.WriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "bilge:maintenance-params"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	return repo.WriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "bilge-pump:maintenance-params"}, func(ctx context.Context, w repo.RepositoryWriter) error {
 		return maintenance.SetParams(ctx, w, &want)
 	})
 }

@@ -27,10 +27,10 @@ type How string
 
 // Origins.
 const (
-	HowCreated How = "created" // bilge created it
-	HowClaimed How = "claimed" // an empty plain-git remote bilge populated
-	HowAdopted How = "adopted" // an operator handed it to bilge explicitly
-	// HowContained: inside a project/org bilge owns (writable, not deletable).
+	HowCreated How = "created" // bilge-pump created it
+	HowClaimed How = "claimed" // an empty plain-git remote bilge-pump populated
+	HowAdopted How = "adopted" // an operator handed it to bilge-pump explicitly
+	// HowContained: inside a project/org bilge-pump owns (writable, not deletable).
 	HowContained How = "contained"
 	HowBackup    How = "backup" // read by a backup (protected)
 	HowRun       How = "run"    // protected for the duration of one run
@@ -92,7 +92,7 @@ func (ix index) match(r Resource) (Entry, bool) {
 	return Entry{}, false
 }
 
-// Ledger records which remote resources bilge owns and which are protected
+// Ledger records which remote resources bilge-pump owns and which are protected
 // backup sources. A file-backed ledger is shared safely between processes on
 // one host (file lock + atomic replace).
 type Ledger struct {
@@ -239,7 +239,7 @@ func (l *Ledger) ownedMatch(r Resource) (Entry, bool) {
 		return Entry{}, false
 	}
 	// A resource with the same name but a different immutable ID is not the
-	// one bilge created (it was deleted and re-created by someone else).
+	// one bilge-pump created (it was deleted and re-created by someone else).
 	if r.ID != "" && e.ID != "" && !sameID(r, e.Resource) {
 		return Entry{}, false
 	}

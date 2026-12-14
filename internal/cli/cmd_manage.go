@@ -440,7 +440,7 @@ func (a *app) authCmd() *cobra.Command {
 				return fmt.Errorf("source %q has no github.auth.clientId (an OAuth app client ID with device flow enabled)", source)
 			}
 			if store == "" {
-				store = "keyring:bilge/github-" + source
+				store = "keyring:bilge-pump/github-" + source
 			}
 			svc, acct, err := parseKeyringRef(store)
 			if err != nil {
@@ -464,7 +464,7 @@ func (a *app) authCmd() *cobra.Command {
 		},
 	}
 	dev.Flags().StringVar(&source, "source", "", "GitHub source name")
-	dev.Flags().StringVar(&store, "store", "", "keychain reference keyring:SERVICE/ACCOUNT (default keyring:bilge/github-<source>)")
+	dev.Flags().StringVar(&store, "store", "", "keychain reference keyring:SERVICE/ACCOUNT (default keyring:bilge-pump/github-<source>)")
 	_ = dev.MarkFlagRequired("source")
 	cmd.AddCommand(dev)
 	return cmd

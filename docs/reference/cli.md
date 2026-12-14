@@ -1,16 +1,16 @@
 # CLI reference
 
 ```text
-bilge [global flags] <command> [flags]
+bilge-pump [global flags] <command> [flags]
 ```
 
-Run `bilge <command> --help` for full details of any command.
+Run `bilge-pump <command> --help` for full details of any command.
 
 ## Global flags
 
 | Flag | Description |
 |------|-------------|
-| `-c, --config FILE` | Configuration file. Default: `$BILGE_CONFIG`, then `./bilge.{yaml,yml,toml,json}`, the user config dir, `/etc/bilge` |
+| `-c, --config FILE` | Configuration file. Default: `$BILGE_PUMP_CONFIG`, then `./bilge-pump.{yaml,yml,toml,json}`, the user config dir, `/etc/bilge-pump` |
 | `--log-level LEVEL` | `debug`, `info`, `warn`, `error` (overrides config) |
 | `--log-format FMT` | `text` or `json` (overrides config) |
 | `-o, --output FMT` | Result output: `text` (default) or `json` for scripting |
@@ -29,7 +29,7 @@ Run `bilge <command> --help` for full details of any command.
 
 ## Setup
 
-### `bilge init`
+### `bilge-pump init`
 
 Guided setup wizard. Creates a configuration with sources, destinations,
 encryption, a policy and notifications, offers to store secrets in the OS
@@ -37,19 +37,19 @@ keychain, runs `doctor`, and optionally starts the first backup.
 
 | Flag | Description |
 |------|-------------|
-| `--output-file FILE` | File to write (default `bilge.yaml` / `bilge.toml`; `-` for stdout) |
+| `--output-file FILE` | File to write (default `bilge-pump.yaml` / `bilge-pump.toml`; `-` for stdout) |
 | `--format yaml\|toml` | Configuration format |
 | `--non-interactive` | Write a commented example configuration without prompting |
 | `--force` | Overwrite an existing file |
 
-### `bilge doctor`
+### `bilge-pump doctor`
 
 Checks tooling (git, git-lfs, rclone), configuration, source credentials and
 permissions, destination reachability and write access, keyrings, free
 space and clock skew. Prints a redacted report that is safe to attach to
 issues.
 
-### `bilge auth github-device`
+### `bilge-pump auth github-device`
 
 Signs in to GitHub with the OAuth device flow and stores the token in the OS
 keychain.
@@ -57,11 +57,11 @@ keychain.
 | Flag | Description |
 |------|-------------|
 | `--source NAME` | GitHub source name |
-| `--store REF` | Keychain reference `keyring:SERVICE/ACCOUNT` (default `keyring:bilge/github-<source>`) |
+| `--store REF` | Keychain reference `keyring:SERVICE/ACCOUNT` (default `keyring:bilge-pump/github-<source>`) |
 
 ## Backup
 
-### `bilge backup`
+### `bilge-pump backup`
 
 | Flag | Description |
 |------|-------------|
@@ -72,7 +72,7 @@ keychain.
 | `--dry-run` | Discover and plan without fetching or writing |
 | `--tag KEY=VALUE` | Add a snapshot tag (repeatable) |
 
-### `bilge discover`
+### `bilge-pump discover`
 
 Lists the units in scope, with the reason each excluded unit was filtered.
 
@@ -81,7 +81,7 @@ Lists the units in scope, with the reason each excluded unit was filtered.
 | `--policy NAME` | Use this policy's sources and scope |
 | `--source NAME` | Discover these sources instead (repeatable) |
 
-### `bilge prune`
+### `bilge-pump prune`
 
 Applies retention rules.
 
@@ -93,7 +93,7 @@ Applies retention rules.
 
 ## Snapshots
 
-### `bilge snapshots list`
+### `bilge-pump snapshots list`
 
 | Flag | Description |
 |------|-------------|
@@ -102,23 +102,23 @@ Applies retention rules.
 | `--before TIME` / `--after TIME` | Time window |
 | `--tag KEY=VALUE` | Require tag (repeatable) |
 
-### `bilge snapshots show ID`
+### `bilge-pump snapshots show ID`
 
 Details: unit, time, size, tags, refs, artifact counts, encryption,
 retain-until and legal hold. Flag: `--destination NAME`.
 
-### `bilge snapshots forget ID...`
+### `bilge-pump snapshots forget ID...`
 
 Deletes snapshots. Refused while a snapshot is locked by retention or legal
 hold. Flag: `--destination NAME`.
 
-### `bilge snapshots hold ID...` / `bilge snapshots release ID...`
+### `bilge-pump snapshots hold ID...` / `bilge-pump snapshots release ID...`
 
 Places or releases a legal hold. Flag: `--destination NAME`.
 
 ## Restore
 
-### `bilge restore`
+### `bilge-pump restore`
 
 | Flag | Description |
 |------|-------------|
@@ -130,9 +130,9 @@ Places or releases a legal hold. Flag: `--destination NAME`.
 | `--bare` | local: write a bare mirror instead of a working tree |
 | `--ref REF` | local: ref to check out (default: snapshot HEAD) |
 | `--kinds LIST` | Artifact kinds to restore, comma-separated (default: all available) |
-| `--include-pull-refs` | Push `refs/pull/*` as `refs/bilge/pull/*` |
+| `--include-pull-refs` | Push `refs/pull/*` as `refs/bilge-pump/pull/*` |
 | `--create` | provider: create the repository if missing |
-| `--allow-existing` | Allow restoring again into a non-empty repository that bilge created earlier (never one it did not create) |
+| `--allow-existing` | Allow restoring again into a non-empty repository that bilge-pump created earlier (never one it did not create) |
 | `--notify-users` | Let a provider restore assign people and send notifications (default: quiet) |
 | `--visibility V` | provider: `public`, `private` or `internal` for created repositories |
 | `--user-map FILE` | YAML file mapping source users to target users |
@@ -142,7 +142,7 @@ Places or releases a legal hold. Flag: `--destination NAME`.
 | `--force` | Allow non-fast-forward updates on the target |
 | `--dry-run` | Report what would be restored without changing anything |
 
-### `bilge restore file`
+### `bilge-pump restore file`
 
 Extracts a single file at a ref.
 
@@ -156,7 +156,7 @@ Extracts a single file at a ref.
 
 ## Verification
 
-### `bilge verify`
+### `bilge-pump verify`
 
 | Flag | Description |
 |------|-------------|
@@ -165,7 +165,7 @@ Extracts a single file at a ref.
 | `--deep` | Materialize and fsck the latest snapshot of every unit |
 | `--read-data N` | Percentage of content to read back (0–100) |
 
-### `bilge drill`
+### `bilge-pump drill`
 
 | Flag | Description |
 |------|-------------|
@@ -174,13 +174,13 @@ Extracts a single file at a ref.
 
 ## Long-running modes
 
-### `bilge daemon`
+### `bilge-pump daemon`
 
 Runs policy schedules (backups, verification, drills) in the foreground, and
 exposes metrics on `telemetry.metrics.listen`. Reloads the configuration on
 `SIGHUP` (Unix). Stops gracefully on `SIGINT`/`SIGTERM`.
 
-### `bilge server`
+### `bilge-pump server`
 
 Runs the web console, REST API, scheduler and job workers. See
 [Server](../guides/server.md).
@@ -189,50 +189,50 @@ Runs the web console, REST API, scheduler and job workers. See
 
 | Command | Description |
 |---------|-------------|
-| `bilge config validate` | Validate syntax, references and secret reference format |
-| `bilge config show [--resolved=false]` | Print the effective configuration (secrets stay as references) |
-| `bilge config schema [--output-file FILE]` | Print the JSON Schema for editor validation |
-| `bilge config export --format yaml\|toml\|json [--output-file FILE] [--force]` | Convert the configuration |
+| `bilge-pump config validate` | Validate syntax, references and secret reference format |
+| `bilge-pump config show [--resolved=false]` | Print the effective configuration (secrets stay as references) |
+| `bilge-pump config schema [--output-file FILE]` | Print the JSON Schema for editor validation |
+| `bilge-pump config export --format yaml\|toml\|json [--output-file FILE] [--force]` | Convert the configuration |
 
 ## Sources, destinations, keys
 
 | Command | Description |
 |---------|-------------|
-| `bilge sources list` | List sources |
-| `bilge sources check [NAME...]` | Verify connectivity, identity, permissions and rate-limit budget |
-| `bilge destinations list` | List destinations |
-| `bilge destinations check [NAME...]` | Verify reachability, write access and keyring unlock |
-| `bilge destinations init [NAME...]` | Initialize the repository structure and keyring |
-| `bilge keys status [--destination NAME]` | Keyring identities and wrappers |
-| `bilge keys rotate [--destination NAME]` | Add a new data identity |
-| `bilge keys export-identities [--destination NAME] [-O FILE]` | Break-glass export of unwrapped identities (file mode 0600) |
+| `bilge-pump sources list` | List sources |
+| `bilge-pump sources check [NAME...]` | Verify connectivity, identity, permissions and rate-limit budget |
+| `bilge-pump destinations list` | List destinations |
+| `bilge-pump destinations check [NAME...]` | Verify reachability, write access and keyring unlock |
+| `bilge-pump destinations init [NAME...]` | Initialize the repository structure and keyring |
+| `bilge-pump keys status [--destination NAME]` | Keyring identities and wrappers |
+| `bilge-pump keys rotate [--destination NAME]` | Add a new data identity |
+| `bilge-pump keys export-identities [--destination NAME] [-O FILE]` | Break-glass export of unwrapped identities (file mode 0600) |
 
 ## Other
 
 | Command | Description |
 |---------|-------------|
-| `bilge version [--json]` | Version, commit, build date, Go version, platform |
-| `bilge completion bash\|zsh\|fish\|powershell` | Shell completion script |
+| `bilge-pump version [--json]` | Version, commit, build date, Go version, platform |
+| `bilge-pump completion bash\|zsh\|fish\|powershell` | Shell completion script |
 
 ## Environment variables
 
 | Variable | Purpose |
 |----------|---------|
-| `BILGE_CONFIG` | Configuration file path |
-| `BILGE_CACHE_DIR` | Default `workspace.cacheDir` |
+| `BILGE_PUMP_CONFIG` | Configuration file path |
+| `BILGE_PUMP_CACHE_DIR` | Default `workspace.cacheDir` |
 | `NO_COLOR` | Disable colors |
 | `HTTPS_PROXY` / `NO_PROXY` | Outbound proxy |
 
-## bilge guard
+## bilge-pump guard
 
 Inspect and manage the write guard. See [Safety](../guides/safety.md).
 
 | Command | Description |
 |---|---|
-| `bilge guard list` | List owned resources and protected backup sources (`-o json` for JSON) |
-| `bilge guard adopt RESOURCE [--note TEXT]` | Hand an existing resource to bilge as a dedicated restore target. Refused for backup sources. |
-| `bilge guard forget RESOURCE` | Stop treating a resource as owned (protection is never removed) |
-| `bilge guard protect RESOURCE` | Protect a resource before its first backup |
+| `bilge-pump guard list` | List owned resources and protected backup sources (`-o json` for JSON) |
+| `bilge-pump guard adopt RESOURCE [--note TEXT]` | Hand an existing resource to bilge-pump as a dedicated restore target. Refused for backup sources. |
+| `bilge-pump guard forget RESOURCE` | Stop treating a resource as owned (protection is never removed) |
+| `bilge-pump guard protect RESOURCE` | Protect a resource before its first backup |
 
 `RESOURCE` is `github:OWNER[/REPO]`, `github@HOST:OWNER[/REPO]`, `gist:ID`,
 `azuredevops:ORG/PROJECT[/REPO]` or `git:URL`.

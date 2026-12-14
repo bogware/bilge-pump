@@ -13,10 +13,10 @@ const pagerDutyEndpoint = "https://events.pagerduty.com/v2/enqueue"
 // pagerDuty sends PagerDuty Events API v2 events. Failure events trigger an
 // incident; the matching success event resolves it. Dedup keys:
 //
-//	bilge-<policy>          backup runs (failure / partial / warning / success)
-//	bilge-<policy>-drill    restore drills
-//	bilge-<policy>-verify   verification
-//	bilge-<policy>-restore  restores
+//	bilge-pump-<policy>          backup runs (failure / partial / warning / success)
+//	bilge-pump-<policy>-drill    restore drills
+//	bilge-pump-<policy>-verify   verification
+//	bilge-pump-<policy>-restore  restores
 //
 // so a successful drill never resolves an open backup incident.
 type pagerDuty struct {
@@ -31,7 +31,7 @@ func pagerDutyDedupKey(ev Event) string {
 	if p == "" {
 		p = "global"
 	}
-	k := "bilge-" + p
+	k := "bilge-pump-" + p
 	switch ev.Type {
 	case EventDrillFailure, EventDrillSuccess:
 		k += "-drill"
@@ -86,7 +86,7 @@ func (p *pagerDuty) Send(ctx context.Context, ev Event) error {
 		}
 		body["payload"] = map[string]any{
 			"summary":        clip(ev.Title+": "+ev.Summary, 1024),
-			"source":         "bilge",
+			"source":         "bilge-pump",
 			"severity":       p.severity(ev),
 			"timestamp":      ts.UTC().Format(time.RFC3339),
 			"component":      ev.Policy,
@@ -95,7 +95,7 @@ func (p *pagerDuty) Send(ctx context.Context, ev Event) error {
 			"custom_details": details,
 		}
 		if ev.URL != "" {
-			body["links"] = []any{map[string]any{"href": ev.URL, "text": "Open in bilge"}}
+			body["links"] = []any{map[string]any{"href": ev.URL, "text": "Open in bilge-pump"}}
 		}
 	}
 	return p.postJSON(ctx, p.endpoint, body, nil)

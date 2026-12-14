@@ -16,7 +16,7 @@
     <tbody>
     {{range .D.Tokens}}
     <tr>
-      <td>{{.Name}}</td>{{if $.D.All}}<td>{{index $.D.Users .UserID}}</td>{{end}}<td class="mono">bilge_{{.Prefix}}_…</td><td>{{.Role}}</td>
+      <td>{{.Name}}</td>{{if $.D.All}}<td>{{index $.D.Users .UserID}}</td>{{end}}<td class="mono">bilge_pump_{{.Prefix}}_…</td><td>{{.Role}}</td>
       <td>{{ago .Created}}</td><td>{{if .Expires.IsZero}}never{{else}}<time datetime="{{iso .Expires}}">{{when .Expires}}</time>{{end}}</td><td>{{ago .LastUsed}}</td>
       <td class="right"><form method="post" action="/tokens/{{.ID}}/delete" class="inline-form" data-confirm="Revoke token {{.Name}}?"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small danger" type="submit">Revoke</button></form></td>
     </tr>

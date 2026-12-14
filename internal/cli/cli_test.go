@@ -124,7 +124,7 @@ func testConfig(t *testing.T, policies ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "bilge.json")
+	path := filepath.Join(dir, "bilge-pump.json")
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func run(t *testing.T, fe *fakeEngine, args ...string) (int, string, string) {
 
 func TestVersion(t *testing.T) {
 	code, out, _ := run(t, nil, "version")
-	if code != 0 || !strings.HasPrefix(out, "bilge ") {
+	if code != 0 || !strings.HasPrefix(out, "bilge-pump ") {
 		t.Fatalf("code=%d out=%q", code, out)
 	}
 	code, out, _ = run(t, nil, "version", "--json")
@@ -345,7 +345,7 @@ func TestConfigSchemaAndExportToFile(t *testing.T) {
 		t.Fatal("schema file is not valid JSON")
 	}
 	cfg := testConfig(t)
-	out := filepath.Join(dir, "bilge.toml")
+	out := filepath.Join(dir, "bilge-pump.toml")
 	if code, _, errOut := run(t, nil, "-c", cfg, "config", "export", "--format", "toml", "--output", out); code != 0 {
 		t.Fatalf("export: code=%d err=%q", code, errOut)
 	}
@@ -356,7 +356,7 @@ func TestConfigSchemaAndExportToFile(t *testing.T) {
 
 func TestInitNonInteractive(t *testing.T) {
 	for _, format := range []string{"yaml", "toml"} {
-		out := filepath.Join(t.TempDir(), "bilge."+format)
+		out := filepath.Join(t.TempDir(), "bilge-pump."+format)
 		code, _, errOut := run(t, nil, "init", "--non-interactive", "--format", format, "--output", out)
 		if code != 0 {
 			t.Fatalf("%s: code=%d err=%q", format, code, errOut)
@@ -371,7 +371,7 @@ func TestInitNonInteractive(t *testing.T) {
 }
 
 func TestMissingConfig(t *testing.T) {
-	t.Setenv("BILGE_CONFIG", filepath.Join(t.TempDir(), "missing.yaml"))
+	t.Setenv("BILGE_PUMP_CONFIG", filepath.Join(t.TempDir(), "missing.yaml"))
 	if code, _, _ := run(t, &fakeEngine{}, "backup"); code != ExitFailure {
 		t.Fatalf("code=%d", code)
 	}
@@ -380,11 +380,11 @@ func TestMissingConfig(t *testing.T) {
 func TestServerStartsWithoutConfigFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	t.Setenv("BILGE_CONFIG", "")
+	t.Setenv("BILGE_PUMP_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("AppData", dir)
 	t.Setenv("HOME", dir)
-	t.Setenv("BILGE_CACHE_DIR", filepath.Join(dir, "cache"))
+	t.Setenv("BILGE_PUMP_CACHE_DIR", filepath.Join(dir, "cache"))
 
 	var got ServerOptions
 	runServer := func(_ context.Context, o ServerOptions) error {

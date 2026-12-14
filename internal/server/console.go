@@ -187,7 +187,7 @@ type pageData struct {
 	D          map[string]any
 }
 
-const flashCookie = "bilge_flash"
+const flashCookie = "bilge_pump_flash"
 
 func (s *Server) flash(w http.ResponseWriter, r *http.Request, kind, msg string) {
 	//nolint:gosec // G124: Secure follows the request scheme (secureCookies); HttpOnly and SameSite are always set

@@ -1,7 +1,7 @@
 # Runtime-only image used by GoReleaser; the binary is prebuilt by GoReleaser.
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 ARG TARGETPLATFORM
-LABEL org.opencontainers.image.title="bilge" \
+LABEL org.opencontainers.image.title="bilge-pump" \
       org.opencontainers.image.source="https://github.com/bogware/bilge-pump" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.vendor="bogware"
@@ -9,15 +9,15 @@ LABEL org.opencontainers.image.title="bilge" \
 RUN apk upgrade --no-cache \
  && apk add --no-cache git git-lfs openssh-client ca-certificates tzdata \
  && git lfs install --system --skip-repo \
- && addgroup -g 65532 -S bilge \
- && adduser -u 65532 -S -G bilge -h /home/bilge -s /sbin/nologin bilge \
- && mkdir -p /data /etc/bilge \
+ && addgroup -g 65532 -S bilge-pump \
+ && adduser -u 65532 -S -G bilge-pump -h /home/bilge-pump -s /sbin/nologin bilge-pump \
+ && mkdir -p /data /etc/bilge-pump \
  && chown 65532:65532 /data
-COPY ${TARGETPLATFORM}/bilge /usr/local/bin/bilge
-ENV BILGE_CACHE_DIR=/data HOME=/home/bilge
+COPY ${TARGETPLATFORM}/bilge-pump /usr/local/bin/bilge-pump
+ENV BILGE_PUMP_CACHE_DIR=/data HOME=/home/bilge-pump
 VOLUME ["/data"]
 WORKDIR /data
 EXPOSE 8080
 USER 65532:65532
-ENTRYPOINT ["bilge"]
+ENTRYPOINT ["bilge-pump"]
 CMD ["server"]

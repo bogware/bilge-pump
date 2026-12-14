@@ -75,7 +75,7 @@ func builtinAuth(c Credentials) (transport.AuthMethod, error) {
 	case c.Username != "" || c.Password != "":
 		u := c.Username
 		if u == "" {
-			u = "bilge"
+			u = "bilge-pump"
 		}
 		return &githttp.BasicAuth{Username: u, Password: c.Password}, nil
 	}

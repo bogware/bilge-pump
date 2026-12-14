@@ -1,12 +1,12 @@
 # Install
 
-bilge ships as a single static binary for Linux, macOS and Windows
+bilge-pump ships as a single static binary for Linux, macOS and Windows
 (amd64 and arm64), and as a multi-arch container image.
 
 ## Requirements
 
 - **git 2.40+** and **git-lfs 3.x** on the `PATH`, for the default *system*
-  git engine. Without them, bilge falls back to its built-in pure-Go engine,
+  git engine. Without them, bilge-pump falls back to its built-in pure-Go engine,
   which does not support LFS, bundles or `fsck --full`. See
   [ADR 0004](architecture/decisions/0004-system-git-default.md).
 - **rclone**, only if you use the rclone storage backend.
@@ -14,22 +14,22 @@ bilge ships as a single static binary for Linux, macOS and Windows
   repository, so plan for roughly the total size of your repositories plus
   LFS objects.
 
-`bilge doctor` checks all of the above.
+`bilge-pump doctor` checks all of the above.
 
 ## Binaries
 
 Download the archive for your platform from the
 [releases page](https://github.com/bogware/bilge-pump/releases), verify it
-(see below), and put `bilge` on your `PATH`.
+(see below), and put `bilge-pump` on your `PATH`.
 
 ```sh
-VERSION=0.1.0
-curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge_${VERSION}_linux_amd64.tar.gz
+VERSION=0.5.0
+curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge-pump_${VERSION}_linux_amd64.tar.gz
 curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt
 curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt.sigstore.json
-tar -xzf bilge_${VERSION}_linux_amd64.tar.gz bilge
-sudo install -m 0755 bilge /usr/local/bin/bilge
-bilge version
+tar -xzf bilge-pump_${VERSION}_linux_amd64.tar.gz bilge-pump
+sudo install -m 0755 bilge-pump /usr/local/bin/bilge-pump
+bilge-pump version
 ```
 
 Homebrew, Scoop and winget packages are planned.
@@ -39,7 +39,7 @@ Homebrew, Scoop and winget packages are planned.
 With Go 1.26 or later:
 
 ```sh
-go install github.com/bogware/bilge-pump/cmd/bilge@latest
+go install github.com/bogware/bilge-pump/cmd/bilge-pump@latest
 ```
 
 Or build from a checkout:
@@ -47,30 +47,30 @@ Or build from a checkout:
 ```sh
 git clone https://github.com/bogware/bilge-pump
 cd bilge-pump
-go run ./tools/ci build   # produces ./bin/bilge
+go run ./tools/ci build   # produces ./bin/bilge-pump
 ```
 
 ## Container image
 
 ```sh
-docker pull ghcr.io/bogware/bilge:0.1.0
-docker run --rm ghcr.io/bogware/bilge:0.1.0 version
+docker pull ghcr.io/bogware/bilge-pump:0.5.0
+docker run --rm ghcr.io/bogware/bilge-pump:0.5.0 version
 ```
 
 The image runs as uid 65532, uses `/data` as its cache volume
-(`BILGE_CACHE_DIR=/data`), and starts `bilge server` by default. Pass any
+(`BILGE_PUMP_CACHE_DIR=/data`), and starts `bilge-pump server` by default. Pass any
 other command to run the CLI instead, for example
-`docker run ... ghcr.io/bogware/bilge backup --policy nightly`. See
+`docker run ... ghcr.io/bogware/bilge-pump backup --policy nightly`. See
 [Docker deployment](deployment/docker.md).
 
 ## Helm
 
 ```sh
-helm install bilge oci://ghcr.io/bogware/charts/bilge --version 0.1.0 -n bilge --create-namespace
+helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.5.0 -n bilge-pump --create-namespace
 ```
 
 The chart is signed with cosign, like the image. You can also install it
-from a checkout with `helm install bilge deploy/helm/bilge`. See
+from a checkout with `helm install bilge-pump deploy/helm/bilge-pump`. See
 [Kubernetes deployment](deployment/kubernetes.md).
 
 ## Verifying releases
@@ -90,13 +90,13 @@ cosign verify-blob checksums.txt \
 sha256sum --ignore-missing -c checksums.txt
 
 # 3. (optional) Build provenance:
-gh attestation verify bilge_0.1.0_linux_amd64.tar.gz --repo bogware/bilge-pump
+gh attestation verify bilge-pump_0.5.0_linux_amd64.tar.gz --repo bogware/bilge-pump
 ```
 
 Container images are signed as well:
 
 ```sh
-cosign verify ghcr.io/bogware/bilge:0.1.0 \
+cosign verify ghcr.io/bogware/bilge-pump:0.5.0 \
   --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -104,8 +104,20 @@ cosign verify ghcr.io/bogware/bilge:0.1.0 \
 ## Shell completion
 
 ```sh
-bilge completion bash > /etc/bash_completion.d/bilge
-bilge completion zsh  > "${fpath[1]}/_bilge"
-bilge completion fish > ~/.config/fish/completions/bilge.fish
-bilge completion powershell | Out-String | Invoke-Expression
+bilge-pump completion bash > /etc/bash_completion.d/bilge-pump
+bilge-pump completion zsh  > "${fpath[1]}/_bilge-pump"
+bilge-pump completion fish > ~/.config/fish/completions/bilge-pump.fish
+bilge-pump completion powershell | Out-String | Invoke-Expression
+```
+
+## A shorter command
+
+The command is `bilge-pump`. If you type it often, add a shell alias:
+
+```sh
+alias bp=bilge-pump                          # bash, zsh (add to ~/.bashrc or ~/.zshrc)
+```
+
+```powershell
+Set-Alias bp bilge-pump                      # PowerShell (add to $PROFILE)
 ```

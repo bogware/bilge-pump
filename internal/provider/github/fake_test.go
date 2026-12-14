@@ -201,7 +201,7 @@ func newTestProvider(t *testing.T, f *fakeGitHub, gh config.GitHubSource, clk *f
 	if clk == nil {
 		clk = newFakeClock()
 	}
-	p, err := newProvider(context.Background(), src, provider.Options{Secrets: secrets, UserAgent: "bilge-test"}, deps{clock: clk, mutationGap: &gap})
+	p, err := newProvider(context.Background(), src, provider.Options{Secrets: secrets, UserAgent: "bilge-pump-test"}, deps{clock: clk, mutationGap: &gap})
 	if err != nil {
 		t.Fatal(err)
 	}

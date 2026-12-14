@@ -67,7 +67,7 @@ func TestAPIToken(t *testing.T) {
 	if !LooksLikeAPIToken(pt) || !strings.Contains(pt, prefix) || Hash(pt) != hash {
 		t.Fatalf("bad token %q %q", pt, prefix)
 	}
-	if LooksLikeAPIToken("bilge_short") {
+	if LooksLikeAPIToken("bilge_pump_short") {
 		t.Fatal("malformed token accepted")
 	}
 }
@@ -93,8 +93,8 @@ func TestLockout(t *testing.T) {
 }
 
 func TestRoleForGroups(t *testing.T) {
-	cfg := config.OIDC{AdminGroups: []string{"bilge-admins"}, OperatorGroups: []string{"ops"}, DefaultRole: ""}
-	if RoleForGroups(cfg, []string{"ops", "Bilge-Admins"}) != RoleAdmin {
+	cfg := config.OIDC{AdminGroups: []string{"bilge-pump-admins"}, OperatorGroups: []string{"ops"}, DefaultRole: ""}
+	if RoleForGroups(cfg, []string{"ops", "Bilge-Pump-Admins"}) != RoleAdmin {
 		t.Fatal("admin mapping")
 	}
 	if RoleForGroups(cfg, []string{"ops"}) != RoleOperator {

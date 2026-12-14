@@ -8,12 +8,12 @@
 Enterprises need client-side encryption with flexible key custody:
 passphrases for small setups, cloud KMS for automation, HSM-backed Vault
 Transit for on-premises use, and offline escrow keys for break-glass
-recovery. Data must remain decryptable with standard tools even if bilge
+recovery. Data must remain decryptable with standard tools even if bilge-pump
 disappears. Rolling our own cryptographic constructions is not acceptable.
 
 ## Decision
 
-Each encrypted destination stores a **keyring** (`bilge/keyring.json`)
+Each encrypted destination stores a **keyring** (`bilge-pump/keyring.json`)
 containing one or more [age](https://age-encryption.org) identities. New
 keyrings use post-quantum hybrid identities (ML-KEM-768 + X25519); classic
 X25519 is still accepted. Each identity is wrapped by every configured
@@ -26,7 +26,7 @@ Vault, GCP KMS or Vault Transit. Any one wrapper unlocks the keyring.
   identity, so it stays stable across rotations.
 - Rotation adds a new identity for new data; older identities stay for
   reading old data.
-- Every keyring change is also written to `bilge/keyring-history/`.
+- Every keyring change is also written to `bilge-pump/keyring-history/`.
 - age is not sender-authenticated and the recipients are public, so
   encryption alone does not stop a storage writer from forging data or
   adding an identity of their own. Therefore:
@@ -41,8 +41,8 @@ Vault, GCP KMS or Vault Transit. Any one wrapper unlocks the keyring.
     all their objects; plaintext codecs and embedded manifests are refused
     on encrypted destinations.
 - MAC keys are HKDF-SHA256 outputs of an identity with salt
-  `bilge-mac-v1` and info `bilge:<purpose>`, separate from the kopia
-  password derivation (salt `bilge-keyring-v1`).
+  `bilge-pump-mac-v1` and info `bilge-pump:<purpose>`, separate from the kopia
+  password derivation (salt `bilge-pump-keyring-v1`).
 
 ## Consequences
 
@@ -56,5 +56,5 @@ Vault, GCP KMS or Vault Transit. Any one wrapper unlocks the keyring.
   seen a destination trusts its keyring on first use. Re-creating a
   destination's keyring requires removing each host's pin.
 - `state.json` (legal hold, extended retention) is not authenticated. It
-  only decides what bilge deletes, which a storage writer could delete
+  only decides what bilge-pump deletes, which a storage writer could delete
   directly anyway; storage-level locks still apply.

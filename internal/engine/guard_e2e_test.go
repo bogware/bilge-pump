@@ -90,9 +90,9 @@ policies:
 	return cfg
 }
 
-// TestWriteGuard tries every way bilge could be pointed at its own input and
+// TestWriteGuard tries every way bilge-pump could be pointed at its own input and
 // checks that the source is never changed, while restores into new or
-// bilge-owned repositories still work.
+// bilge-pump-owned repositories still work.
 func TestWriteGuard(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -159,7 +159,7 @@ func TestWriteGuard(t *testing.T) {
 		t.Fatalf("restore onto the source downloaded the snapshot (%d times) before being refused", n)
 	}
 
-	// 2. Restore into a populated repository bilge did not create: refused.
+	// 2. Restore into a populated repository bilge-pump did not create: refused.
 	otherBare, _ := newSourceRepo(t, root, "unrelated")
 	otherBefore := refsOf(t, otherBare)
 	rr, err = restoreTo(e, fileURL(otherBare), true)
@@ -168,7 +168,7 @@ func TestWriteGuard(t *testing.T) {
 		t.Fatal("unowned repository changed")
 	}
 
-	// 3. Restore into a new, empty repository: allowed, and bilge owns it,
+	// 3. Restore into a new, empty repository: allowed, and bilge-pump owns it,
 	//    so restoring into it again works.
 	fresh := filepath.Join(root, "remotes", "restored.git")
 	if err := os.MkdirAll(fresh, 0o755); err != nil {

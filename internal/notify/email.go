@@ -177,8 +177,8 @@ var htmlTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
 <p>{{.Summary}}</p>
 {{if .Facts}}<table cellpadding="4" style="border-collapse:collapse">{{range .Facts}}<tr><td style="color:#59636e">{{.Name}}</td><td><strong>{{.Value}}</strong></td></tr>{{end}}</table>{{end}}
 {{if .Failures}}<h3>Failures</h3><ul>{{range .Failures}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{if .URL}}<p><a href="{{.URL}}">Open in bilge</a></p>{{end}}
-<p style="color:#59636e;font-size:12px">bilge · {{.Type}} · {{.TimeStr}}</p>
+{{if .URL}}<p><a href="{{.URL}}">Open in bilge-pump</a></p>{{end}}
+<p style="color:#59636e;font-size:12px">bilge-pump · {{.Type}} · {{.TimeStr}}</p>
 </body></html>`))
 
 func (e *email) buildMessage(ev Event) ([]byte, error) {
@@ -202,7 +202,7 @@ func (e *email) buildMessage(ev Event) ([]byte, error) {
 	if ev.URL != "" {
 		fmt.Fprintf(&plain, "\n%s\n", ev.URL)
 	}
-	fmt.Fprintf(&plain, "\nbilge · %s · %s\n", ev.Type, view.TimeStr)
+	fmt.Fprintf(&plain, "\nbilge-pump · %s · %s\n", ev.Type, view.TimeStr)
 
 	var htmlBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {
@@ -220,12 +220,12 @@ func (e *email) buildMessage(ev Event) ([]byte, error) {
 	hdr := []struct{ k, v string }{
 		{"From", e.from.String()},
 		{"To", strings.Join(tos, ", ")},
-		{"Subject", mime.QEncoding.Encode("utf-8", "[bilge] "+ev.Title)},
+		{"Subject", mime.QEncoding.Encode("utf-8", "[bilge-pump] "+ev.Title)},
 		{"Date", time.Now().Format(time.RFC1123Z)},
 		{"Message-ID", "<" + hex.EncodeToString(rnd[:]) + "@" + helloName(e.from.Address) + ">"},
 		{"MIME-Version", "1.0"},
 		{"Auto-Submitted", "auto-generated"},
-		{"X-Bilge-Event", ev.Type},
+		{"X-Bilge-Pump-Event", ev.Type},
 		{"Content-Type", `multipart/alternative; boundary="` + mw.Boundary() + `"`},
 	}
 	var head bytes.Buffer

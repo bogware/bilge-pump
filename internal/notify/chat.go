@@ -55,11 +55,11 @@ func slackPayload(ev Event) map[string]any {
 		txt := "*Failures*\n• " + strings.Join(lines, "\n• ")
 		blocks = append(blocks, map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": clip(txt, 2900)}})
 	}
-	ctxElems := []any{map[string]any{"type": "mrkdwn", "text": fmt.Sprintf("bilge • %s • %s", ev.Type, ev.Time.UTC().Format(time.RFC3339))}}
+	ctxElems := []any{map[string]any{"type": "mrkdwn", "text": fmt.Sprintf("bilge-pump • %s • %s", ev.Type, ev.Time.UTC().Format(time.RFC3339))}}
 	blocks = append(blocks, map[string]any{"type": "context", "elements": ctxElems})
 	if ev.URL != "" {
 		blocks = append(blocks, map[string]any{"type": "actions", "elements": []any{
-			map[string]any{"type": "button", "text": map[string]any{"type": "plain_text", "text": "Open in bilge"}, "url": ev.URL},
+			map[string]any{"type": "button", "text": map[string]any{"type": "plain_text", "text": "Open in bilge-pump"}, "url": ev.URL},
 		}})
 	}
 	return map[string]any{"text": ev.Title + ": " + ev.Summary, "blocks": blocks}
@@ -104,7 +104,7 @@ func teamsPayload(ev Event) map[string]any {
 		body = append(body, map[string]any{"type": "TextBlock", "text": "Failures", "weight": "Bolder", "wrap": true})
 		body = append(body, map[string]any{"type": "TextBlock", "text": "- " + strings.Join(truncate(ev.Failures, 15), "\n- "), "wrap": true})
 	}
-	body = append(body, map[string]any{"type": "TextBlock", "text": fmt.Sprintf("bilge · %s · %s", ev.Type, ev.Time.UTC().Format(time.RFC3339)), "isSubtle": true, "size": "Small", "wrap": true})
+	body = append(body, map[string]any{"type": "TextBlock", "text": fmt.Sprintf("bilge-pump · %s · %s", ev.Type, ev.Time.UTC().Format(time.RFC3339)), "isSubtle": true, "size": "Small", "wrap": true})
 	card := map[string]any{
 		"$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
 		"type":    "AdaptiveCard",
@@ -112,7 +112,7 @@ func teamsPayload(ev Event) map[string]any {
 		"body":    body,
 	}
 	if ev.URL != "" {
-		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in bilge", "url": ev.URL}}
+		card["actions"] = []any{map[string]any{"type": "Action.OpenUrl", "title": "Open in bilge-pump", "url": ev.URL}}
 	}
 	return map[string]any{
 		"type": "message",

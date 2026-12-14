@@ -1,4 +1,4 @@
-// Package server implements `bilge server`: the REST API, the web console,
+// Package server implements `bilge-pump server`: the REST API, the web console,
 // the scheduler, the job queue and workers, authentication (local accounts,
 // OIDC, API tokens), role-based access control and the hash-chained audit
 // log. It drives the same engine as the CLI.
@@ -97,7 +97,7 @@ func (rt *runtime) close() {
 	})
 }
 
-// Server is the bilge server.
+// Server is the bilge-pump server.
 type Server struct {
 	opts       Options
 	log        *slog.Logger
@@ -533,7 +533,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		s.log.Info("bilge server listening", "addr", ln.Addr().String(), "configMode", s.ConfigMode(), "store", s.store.Driver(), "instance", s.instanceID, "scheduler", schedEnabled)
+		s.log.Info("bilge-pump server listening", "addr", ln.Addr().String(), "configMode", s.ConfigMode(), "store", s.store.Driver(), "instance", s.instanceID, "scheduler", schedEnabled)
 		var err error
 		if srvCfg.TLS != nil {
 			err = httpSrv.ServeTLS(ln, srvCfg.TLS.CertFile, srvCfg.TLS.KeyFile)
@@ -632,14 +632,14 @@ func (s *Server) publicBase() string {
 }
 
 // checkServerConfig reports server settings that config validation does
-// not cover because they only matter to `bilge server`.
+// not cover because they only matter to `bilge-pump server`.
 func checkServerConfig(cfg *config.Config) error {
 	if cfg.Server.Auth.OIDC == nil {
 		return nil
 	}
 	u, err := url.Parse(cfg.Server.PublicURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
-		return errors.New("server.publicUrl must be the server's external URL, such as https://bilge.example.com, when server.auth.oidc is configured: the OIDC redirect URI is built from it")
+		return errors.New("server.publicUrl must be the server's external URL, such as https://bilge-pump.example.com, when server.auth.oidc is configured: the OIDC redirect URI is built from it")
 	}
 	return nil
 }

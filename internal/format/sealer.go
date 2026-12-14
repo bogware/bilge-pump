@@ -25,7 +25,7 @@ const (
 )
 
 // MetadataCodec is the object metadata key recording the codec chain.
-const MetadataCodec = "bilge-codec"
+const MetadataCodec = "bilge-pump-codec"
 
 type sealer struct {
 	alg   string

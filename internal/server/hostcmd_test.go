@@ -61,10 +61,10 @@ func TestConfigAPICannotChangeHostCommands(t *testing.T) {
 		"git binary":    {func(d map[string]any) { git(d)["binary"] = "/tmp/evil" }, "git.binary"},
 		"ssh command":   {func(d map[string]any) { git(d)["sshCommand"] = "sh -c 'id'" }, "git.sshCommand"},
 		"extra config":  {func(d map[string]any) { git(d)["extraConfig"] = map[string]any{"core.fsmonitor": "id"} }, "git.extraConfig"},
-		"rclone binary": {rclone(map[string]any{"remote": "offsite:bilge", "binary": "/tmp/evil"}), "destinations[offsite].storage.rclone.binary"},
-		"rclone args":   {rclone(map[string]any{"remote": "offsite:bilge", "extraArgs": []any{"--password-command=id"}}), "destinations[offsite].storage.rclone.extraArgs"},
-		"rclone config": {rclone(map[string]any{"remote": "offsite:bilge", "configFile": "/tmp/evil.conf"}), "destinations[offsite].storage.rclone.configFile"},
-		"rclone conn":   {rclone(map[string]any{"remote": ":sftp,host=sftp.example.com,ssh='id':bilge"}), "destinations[offsite].storage.rclone.remote"},
+		"rclone binary": {rclone(map[string]any{"remote": "offsite:bilge-pump", "binary": "/tmp/evil"}), "destinations[offsite].storage.rclone.binary"},
+		"rclone args":   {rclone(map[string]any{"remote": "offsite:bilge-pump", "extraArgs": []any{"--password-command=id"}}), "destinations[offsite].storage.rclone.extraArgs"},
+		"rclone config": {rclone(map[string]any{"remote": "offsite:bilge-pump", "configFile": "/tmp/evil.conf"}), "destinations[offsite].storage.rclone.configFile"},
+		"rclone conn":   {rclone(map[string]any{"remote": ":sftp,host=sftp.example.com,ssh='id':bilge-pump"}), "destinations[offsite].storage.rclone.remote"},
 		"rclone flag":   {rclone(map[string]any{"remote": "--password-command=id:x"}), "destinations[offsite].storage.rclone.remote"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -79,7 +79,7 @@ func TestConfigAPICannotChangeHostCommands(t *testing.T) {
 	if code, body := put(func(map[string]any) {}); code != 200 {
 		t.Fatalf("unchanged: %d %s", code, body)
 	}
-	if code, body := put(rclone(map[string]any{"remote": "offsite:bilge"})); code != 200 {
+	if code, body := put(rclone(map[string]any{"remote": "offsite:bilge-pump"})); code != 200 {
 		t.Fatalf("plain rclone destination: %d %s", code, body)
 	}
 

@@ -54,7 +54,7 @@ func (i Info) String() string {
 	if len(c) > 12 {
 		c = c[:12]
 	}
-	return fmt.Sprintf("bilge %s (commit %s, built %s, %s, %s)", i.Version, c, i.Date, i.GoVersion, i.Platform)
+	return fmt.Sprintf("bilge-pump %s (commit %s, built %s, %s, %s)", i.Version, c, i.Date, i.GoVersion, i.Platform)
 }
 
 // UserAgent is used for outbound HTTP requests. It identifies the tool only,

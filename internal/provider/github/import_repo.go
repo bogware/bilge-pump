@@ -434,7 +434,7 @@ func (im *importer) repoEnvironments(ctx context.Context) error {
 			continue
 		}
 		im.created(model.ArtifactEnvironments)
-		if pols, ok := e["bilge_deployment_branch_policies"].([]any); ok {
+		if pols, ok := e["bilge_pump_deployment_branch_policies"].([]any); ok {
 			for _, raw := range pols {
 				pol, ok := raw.(map[string]any)
 				if !ok {
@@ -520,7 +520,7 @@ func (im *importer) repoReleases(ctx context.Context) error {
 			continue
 		}
 		for _, asset := range arr(r, "assets") {
-			p := str(asset, "bilge_attachment")
+			p := str(asset, "bilge_pump_attachment")
 			if p == "" {
 				im.skipped(model.ArtifactReleaseAssets)
 				continue
@@ -548,7 +548,7 @@ func (im *importer) uploadAsset(ctx context.Context, releaseID int64, asset obj,
 		return err
 	}
 	defer rc.Close()
-	tmp, err := os.CreateTemp("", "bilge-asset-*")
+	tmp, err := os.CreateTemp("", "bilge-pump-asset-*")
 	if err != nil {
 		return err
 	}
@@ -617,7 +617,7 @@ func (im *importer) restoreHooks(ctx context.Context, base, label string) error 
 		if newCfg["insecure_ssl"] == "" {
 			newCfg["insecure_ssl"] = "0"
 		}
-		hadSecret := boolean(cfg, "bilge_secret_redacted")
+		hadSecret := boolean(cfg, "bilge_pump_secret_redacted")
 		if hadSecret {
 			newCfg["secret"] = model.SecretPlaceholder("WEBHOOK_SECRET")
 		}
@@ -735,9 +735,9 @@ func (im *importer) repoPermissions(ctx context.Context) error {
 		if err := im.send(ctx, http.MethodPut, esc("orgs", im.t.Owner, "teams", slug, "repos", im.t.Owner, im.t.Name), obj{"permission": perm}, nil); err != nil {
 			im.skipped(model.ArtifactPermissions)
 			if errors.Is(err, guard.ErrDenied) {
-				// Team grants change the organization's team, which bilge
+				// Team grants change the organization's team, which bilge-pump
 				// may only do in organizations it created or adopted.
-				im.manual("grant team %s %q access to %s/%s (bilge does not change teams of organizations it did not create)", slug, perm, im.t.Owner, im.t.Name)
+				im.manual("grant team %s %q access to %s/%s (bilge-pump does not change teams of organizations it did not create)", slug, perm, im.t.Owner, im.t.Name)
 				continue
 			}
 			im.warn("team %s permission: %v", slug, err)

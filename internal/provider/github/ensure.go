@@ -18,7 +18,7 @@ import (
 // is created. Gist sources create a new gist with a placeholder file whose
 // history the engine then replaces with a forced push.
 //
-// The write guard on ctx decides: an existing target must be owned by bilge
+// The write guard on ctx decides: an existing target must be owned by bilge-pump
 // (created by it or adopted by an operator) and must not be a backup source;
 // a missing one is created and recorded in the guard's ledger.
 func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, source *model.UnitManifest) (model.Unit, error) {
@@ -45,7 +45,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 		}
 		u := p.repoUnit(o)
 		if err := g.CheckWrite(p.unitResource(u)); err != nil {
-			return model.Unit{}, fmt.Errorf("github: will not restore into existing repository %s/%s: choose a new target name, or adopt it with `bilge guard adopt` if it is a dedicated restore target that is not a backup source: %w", target.Owner, target.Name, err)
+			return model.Unit{}, fmt.Errorf("github: will not restore into existing repository %s/%s: choose a new target name, or adopt it with `bilge-pump guard adopt` if it is a dedicated restore target that is not a backup source: %w", target.Owner, target.Name, err)
 		}
 		if !target.AllowExisting {
 			empty, err := p.repoEmpty(ctx, a, target.Owner, target.Name)
@@ -118,7 +118,7 @@ func (p *Provider) EnsureRepo(ctx context.Context, target provider.RepoTarget, s
 	}
 	u := p.repoUnit(o)
 	if err := g.Created(p.unitResource(u)); err != nil {
-		return model.Unit{}, fmt.Errorf("github: created %s/%s but could not record it as owned by bilge: %w", u.Owner, u.Name, err)
+		return model.Unit{}, fmt.Errorf("github: created %s/%s but could not record it as owned by bilge-pump: %w", u.Owner, u.Name, err)
 	}
 	return u, nil
 }
@@ -182,7 +182,7 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 	body := map[string]any{
 		"description": desc,
 		"public":      public,
-		"files":       map[string]any{"bilge-restore-placeholder.md": map[string]any{"content": "Restoring gist history with bilge…"}},
+		"files":       map[string]any{"bilge-pump-restore-placeholder.md": map[string]any{"content": "Restoring gist history with bilge-pump…"}},
 	}
 	var created json.RawMessage
 	if _, err := a.do(guard.WithScope(ctx, want), http.MethodPost, "gists", body, &created); err != nil {
@@ -196,7 +196,7 @@ func (p *Provider) ensureGist(ctx context.Context, target provider.RepoTarget, s
 	// Record the gist with its ID and both git URLs before handing out the
 	// push URL.
 	if err := g.Created(p.unitResource(u)); err != nil {
-		return model.Unit{}, fmt.Errorf("github: created gist %s but could not record it as owned by bilge: %w", u.ID, err)
+		return model.Unit{}, fmt.Errorf("github: created gist %s but could not record it as owned by bilge-pump: %w", u.ID, err)
 	}
 	// The gist starts with a placeholder commit: its history must be
 	// replaced, so pushes use the push URL with force.

@@ -45,7 +45,7 @@ func RunInit(ctx context.Context, opts InitOptions) (string, error) {
 		opts.Format = config.YAML
 	}
 	if opts.OutputPath == "" {
-		opts.OutputPath = "bilge." + string(opts.Format)
+		opts.OutputPath = "bilge-pump." + string(opts.Format)
 	}
 	w := &initWizard{ui: newUI(ctx, opts.In, opts.Out, opts.Accessible), opts: opts}
 	return w.run()
@@ -153,8 +153,8 @@ func (w *initWizard) secret(title, defaultKind, defaultValue string, optional bo
 		return SecretAnswer{}, nil
 	}
 	placeholder := map[string]string{
-		"env": "GITHUB_TOKEN", "file": "/run/secrets/token", "keyring": "bilge/github",
-		"vault": "secret/bilge#token", "aws-sm": "bilge/github#token", "aws-ssm": "/bilge/github-token",
+		"env": "GITHUB_TOKEN", "file": "/run/secrets/token", "keyring": "bilge-pump/github",
+		"vault": "secret/bilge-pump#token", "aws-sm": "bilge-pump/github#token", "aws-ssm": "/bilge-pump/github-token",
 		"azure-kv": "my-vault/github-token", "gcp-sm": "projects/my-project/secrets/github-token",
 	}[ans.Kind]
 	if ans.Kind != defaultKind {
@@ -267,7 +267,7 @@ func (w *initWizard) github(used map[string]bool) (SourceAnswers, error) {
 		)); err != nil {
 			return s, err
 		}
-		s.Secret = SecretAnswer{Kind: "keyring", Value: "bilge/github-" + s.Name}
+		s.Secret = SecretAnswer{Kind: "keyring", Value: "bilge-pump/github-" + s.Name}
 		if w.opts.DeviceLogin != nil && w.opts.StoreSecret != nil {
 			login, err := w.confirm("Log in now?", "Opens the GitHub device flow; the token is stored in the OS keychain.", true)
 			if err != nil {
@@ -282,12 +282,12 @@ func (w *initWizard) github(used map[string]bool) (SourceAnswers, error) {
 					api = "https://api.github.com"
 				}
 				token, lerr := w.opts.DeviceLogin(w.ctx, api, s.ClientID, []string{"repo", "read:org", "admin:org", "workflow", "gist", "read:project"}, func(uri, code string) {
-					w.note("Authorize bilge", fmt.Sprintf("Open %s and enter the code %s", uri, code))
+					w.note("Authorize bilge-pump", fmt.Sprintf("Open %s and enter the code %s", uri, code))
 				})
 				if lerr != nil {
 					return s, fmt.Errorf("device login: %w", lerr)
 				}
-				if err := w.opts.StoreSecret("bilge", "github-"+s.Name, token); err != nil {
+				if err := w.opts.StoreSecret("bilge-pump", "github-"+s.Name, token); err != nil {
 					return s, fmt.Errorf("storing token: %w", err)
 				}
 				w.note("Logged in", "Token stored in the OS keychain as keyring:"+s.Secret.Value)
@@ -492,7 +492,7 @@ func (w *initWizard) destination(used map[string]bool, first bool) (DestinationA
 	}
 	switch d.StorageType {
 	case "filesystem":
-		err = w.ui.run(huh.NewGroup(huh.NewInput().Title("Directory path").Placeholder("/mnt/backups/bilge or \\\\nas\\backups\\bilge").Value(&d.Path).Validate(required("a path"))))
+		err = w.ui.run(huh.NewGroup(huh.NewInput().Title("Directory path").Placeholder("/mnt/backups/bilge-pump or \\\\nas\\backups\\bilge-pump").Value(&d.Path).Validate(required("a path"))))
 	case "s3":
 		var ownKeys bool
 		err = w.ui.run(huh.NewGroup(
@@ -500,7 +500,7 @@ func (w *initWizard) destination(used map[string]bool, first bool) (DestinationA
 			huh.NewInput().Title("Region").Placeholder("us-east-1").Value(&d.Region),
 			huh.NewInput().Title("Endpoint (S3-compatible services only)").Placeholder("https://s3.example.com").Value(&d.Endpoint),
 			huh.NewConfirm().Title("Use path-style addressing? (most S3-compatible services)").Value(&d.UsePathStyle),
-			huh.NewInput().Title("Key prefix (folder)").Placeholder("bilge").Value(&d.Prefix),
+			huh.NewInput().Title("Key prefix (folder)").Placeholder("bilge-pump").Value(&d.Prefix),
 			huh.NewConfirm().Title("Use explicit access keys?").Description("No = default AWS credential chain (env, profile, ECS task role, instance role).").Value(&ownKeys),
 		))
 		if err == nil && ownKeys {
@@ -553,7 +553,7 @@ func (w *initWizard) destination(used map[string]bool, first bool) (DestinationA
 			d.WebDAVPassword, err = w.secret("Password", "env", "WEBDAV_PASSWORD", true)
 		}
 	case "rclone":
-		err = w.ui.run(huh.NewGroup(huh.NewInput().Title("rclone remote path").Placeholder("mydrive:backups/bilge").Value(&d.RcloneRemote).Validate(required("a remote"))))
+		err = w.ui.run(huh.NewGroup(huh.NewInput().Title("rclone remote path").Placeholder("mydrive:backups/bilge-pump").Value(&d.RcloneRemote).Validate(required("a remote"))))
 	}
 	if err != nil {
 		return d, err
@@ -606,7 +606,7 @@ func (w *initWizard) encryption(d *DestinationAnswers) error {
 	var err error
 	switch d.Encryption {
 	case "passphrase":
-		d.Passphrase, err = w.secret("Encryption passphrase (12+ characters; losing it means losing the backups)", "env", "BILGE_PASSPHRASE", false)
+		d.Passphrase, err = w.secret("Encryption passphrase (12+ characters; losing it means losing the backups)", "env", "BILGE_PUMP_PASSPHRASE", false)
 	case "aws-kms", "gcp-kms", "azure-keyvault":
 		title := map[string]string{"aws-kms": "KMS key ARN or alias", "gcp-kms": "Key resource name (projects/.../cryptoKeys/...)", "azure-keyvault": "Key URL (https://VAULT.vault.azure.net/keys/NAME)"}[d.Encryption]
 		fields := []huh.Field{huh.NewInput().Title(title).Value(&d.KeyID).Validate(required("a key"))}
@@ -722,12 +722,12 @@ func (w *initWizard) policy(a *InitAnswers) error {
 			huh.NewInput().Title("Keep yearly").Value(&yearly).Validate(optionalInt),
 		).WithHideFunc(func() bool { return a.Retention != "custom" }),
 		huh.NewGroup(
-			huh.NewSelect[string]().Title("Schedule (used by `bilge daemon` and `bilge server`)").Options(
+			huh.NewSelect[string]().Title("Schedule (used by `bilge-pump daemon` and `bilge-pump server`)").Options(
 				huh.NewOption("Nightly at 02:00", "nightly"),
 				huh.NewOption("Every 6 hours", "every-6h"),
 				huh.NewOption("Hourly", "hourly"),
 				huh.NewOption("Custom cron expression", "custom"),
-				huh.NewOption("None (run `bilge backup` from your own scheduler)", "none"),
+				huh.NewOption("None (run `bilge-pump backup` from your own scheduler)", "none"),
 			).Value(&a.Schedule),
 		),
 		huh.NewGroup(
@@ -797,7 +797,7 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 			n.Secret, err = w.secret("PagerDuty Events v2 routing key", "env", "PAGERDUTY_ROUTING_KEY", false)
 		case "webhook":
 			if err = w.ui.run(huh.NewGroup(huh.NewInput().Title("Webhook URL").Value(&n.URL).Validate(required("a URL")))); err == nil {
-				n.Secret, err = w.secret("HMAC signing secret (optional)", "env", "BILGE_WEBHOOK_SECRET", true)
+				n.Secret, err = w.secret("HMAC signing secret (optional)", "env", "BILGE_PUMP_WEBHOOK_SECRET", true)
 			}
 		case "email":
 			var port, to string
@@ -872,7 +872,7 @@ func (w *initWizard) review(cfg *config.Config) (string, error) {
 		}
 		if run {
 			if err := w.opts.Check(w.ctx, path); err != nil {
-				w.note("Some checks failed", err.Error()+"\nFix the configuration and re-run `bilge doctor`.")
+				w.note("Some checks failed", err.Error()+"\nFix the configuration and re-run `bilge-pump doctor`.")
 				return path, nil //nolint:nilerr // check failures are shown to the user; the config is already written
 
 			}
@@ -893,7 +893,7 @@ func (w *initWizard) review(cfg *config.Config) (string, error) {
 			}
 		}
 	}
-	w.note("Next steps", "  bilge doctor          check everything\n  bilge backup          run a backup now\n  bilge daemon          run the schedules\n  bilge server          run the web console")
+	w.note("Next steps", "  bilge-pump doctor          check everything\n  bilge-pump backup          run a backup now\n  bilge-pump daemon          run the schedules\n  bilge-pump server          run the web console")
 	return path, nil
 }
 

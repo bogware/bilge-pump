@@ -356,7 +356,7 @@ func TestDeviceLogin(t *testing.T) {
 
 func TestDeleteRepoSafetyRail(t *testing.T) {
 	f := newFakeGitHub(t)
-	drill := "widgets-bilge-drill-20260101"
+	drill := "widgets-bilge-pump-drill-20260101"
 	f.json(http.MethodGet, "/repos/example-org/"+drill, 200, repoJSON(f, "example-org", drill, nil))
 	f.json(http.MethodDelete, "/repos/example-org/"+drill, 204, nil)
 	p := newTestProvider(t, f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
@@ -410,7 +410,7 @@ func TestEnsureRepo(t *testing.T) {
 	if created["visibility"] != "internal" || created["description"] != "Widgets" || created["homepage"] != "https://example.com" || created["has_wiki"] != true {
 		t.Fatalf("created=%v", created)
 	}
-	// An existing repository bilge did not create is refused, even when
+	// An existing repository bilge-pump did not create is refused, even when
 	// restoring into existing repositories is allowed.
 	tgt := providerTarget("example-org", "existing", false)
 	tgt.AllowExisting = true

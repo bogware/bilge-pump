@@ -191,7 +191,7 @@ func projectResource(p *Provider, org, name, id string) guard.Resource {
 }
 
 // ownedProjectCtx returns a write context whose ledger records the project
-// as created by bilge.
+// as created by bilge-pump.
 func ownedProjectCtx(t *testing.T, p *Provider, org, name, id string) (context.Context, *guard.Ledger) {
 	t.Helper()
 	l := guard.NewMemoryLedger()

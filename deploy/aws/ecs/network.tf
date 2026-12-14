@@ -1,6 +1,6 @@
 resource "aws_security_group" "alb" {
   name        = "${var.name}-alb"
-  description = "bilge load balancer"
+  description = "bilge-pump load balancer"
   vpc_id      = var.vpc_id
   tags        = local.tags
 }
@@ -27,7 +27,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   security_group_id            = aws_security_group.alb.id
-  description                  = "To bilge tasks"
+  description                  = "To bilge-pump tasks"
   referenced_security_group_id = aws_security_group.task.id
   from_port                    = 8080
   to_port                      = 8080
@@ -36,7 +36,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
 
 resource "aws_security_group" "task" {
   name        = "${var.name}-task"
-  description = "bilge tasks"
+  description = "bilge-pump tasks"
   vpc_id      = var.vpc_id
   tags        = local.tags
 }

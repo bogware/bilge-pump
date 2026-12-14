@@ -15,7 +15,7 @@
 // keyed from that identity (see DocMAC). It lists every payload object with
 // the SHA-256 of its stored bytes, so the MAC covers the whole snapshot.
 // state.json is not authenticated; it only carries legal hold and extended
-// retention, which never weaken what bilge reads.
+// retention, which never weaken what bilge-pump reads.
 package common
 
 import (

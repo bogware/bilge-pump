@@ -204,7 +204,7 @@ sources:
     github:
       auth:
         method: token
-        token: env:BILGE_TEST_UNSET_TOKEN
+        token: env:BILGE_PUMP_TEST_UNSET_TOKEN
       organizations: [example-org]
 destinations:
   - name: local
@@ -328,7 +328,7 @@ func (c *client) do(method, path string, body any, ctype string) *httptest.Respo
 			ctype = "application/json"
 		}
 	}
-	req := httptest.NewRequest(method, "http://bilge.example.com"+path, rd)
+	req := httptest.NewRequest(method, "http://bilge-pump.example.com"+path, rd)
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
@@ -514,7 +514,7 @@ func TestSessionCookieAttributes(t *testing.T) {
 	expect(t, rec, 200)
 	var found bool
 	for _, ck := range rec.Result().Cookies() {
-		if strings.Contains(ck.Name, "bilge_session") {
+		if strings.Contains(ck.Name, "bilge_pump_session") {
 			found = true
 			if !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Path != "/" {
 				t.Errorf("weak session cookie: %+v", ck)
@@ -525,14 +525,14 @@ func TestSessionCookieAttributes(t *testing.T) {
 		t.Fatal("no session cookie")
 	}
 	// Behind TLS the cookie is Secure and uses the __Host- prefix.
-	req := httptest.NewRequest(http.MethodPost, "https://bilge.example.com/api/v1/auth/login", strings.NewReader(`{"username":"example-user","password":"`+testPassword+`"}`))
+	req := httptest.NewRequest(http.MethodPost, "https://bilge-pump.example.com/api/v1/auth/login", strings.NewReader(`{"username":"example-user","password":"`+testPassword+`"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.TLS = &tlsState
 	rec = httptest.NewRecorder()
 	h.h.ServeHTTP(rec, req)
 	expect(t, rec, 200)
 	ck := rec.Result().Cookies()[0]
-	if ck.Name != "__Host-bilge_session" || !ck.Secure {
+	if ck.Name != "__Host-bilge_pump_session" || !ck.Secure {
 		t.Errorf("TLS cookie = %+v", ck)
 	}
 	if rec.Header().Get("Strict-Transport-Security") == "" {
@@ -663,7 +663,7 @@ func TestAPITokens(t *testing.T) {
 	expect(t, tc.do("POST", "/api/v1/tokens", map[string]any{"name": "x"}, ""), 403)
 	// Garbage and revoked tokens fail.
 	bad := h.client()
-	bad.bearer = "bilge_deadbeef_notatoken"
+	bad.bearer = "bilge_pump_deadbeef_notatoken"
 	expect(t, bad.do("GET", "/api/v1/auth/me", nil, ""), 401)
 	expect(t, c.do("DELETE", "/api/v1/tokens/"+resp.Info.ID, nil, ""), 204)
 	expect(t, tc.do("GET", "/api/v1/auth/me", nil, ""), 401)
@@ -1029,12 +1029,12 @@ func TestConfigFileModeReadOnly(t *testing.T) {
 }
 
 func TestConfigNeverExpandsEnvOrShowsSecrets(t *testing.T) {
-	t.Setenv("BILGE_TEST_LEAKY", "super-secret-value-123456")
+	t.Setenv("BILGE_PUMP_TEST_LEAKY", "super-secret-value-123456")
 	h := newHarness(t, "database")
 	admin := h.client()
 	admin.bearer = h.token(auth.RoleAdmin)
 	view := decode[configView](t, admin.do("GET", "/api/v1/config", nil, ""))
-	yml := strings.Replace(view.YAML, "example-org", "${BILGE_TEST_LEAKY}", 1)
+	yml := strings.Replace(view.YAML, "example-org", "${BILGE_PUMP_TEST_LEAKY}", 1)
 	if yml == view.YAML {
 		t.Fatal("test setup: organization not found in config YAML")
 	}
@@ -1286,21 +1286,21 @@ func TestConsolePagesRender(t *testing.T) {
 
 	// A few POST flows through the console.
 	csrf := sessionCSRF(t, h, c)
-	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge"}, "hmacSecret": {"env:HOOK_SECRET"}}, "")
+	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge-pump"}, "hmacSecret": {"env:HOOK_SECRET"}}, "")
 	expect(t, rec, 200)
 	if !strings.Contains(rec.Body.String(), "ops-hook") {
 		t.Error("snippet not rendered")
 	}
-	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge"}, "hmacSecret": {"plain:oops"}}, "")
+	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge-pump"}, "hmacSecret": {"plain:oops"}}, "")
 	expect(t, rec, 400)
-	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge"}, "apply": {"1"}}, "")
+	rec = c.do("POST", "/config/new", url.Values{"csrf": {csrf}, "kind": {"notification"}, "name": {"ops-hook"}, "ntype": {"webhook"}, "url": {"https://hooks.example.com/bilge-pump"}, "apply": {"1"}}, "")
 	expect(t, rec, http.StatusSeeOther)
 	if _, ok := h.s.current().cfg.Notifier("ops-hook"); !ok {
 		t.Error("notification not added to the active configuration")
 	}
 	rec = c.do("POST", "/tokens", url.Values{"csrf": {csrf}, "name": {"console"}, "role": {"viewer"}, "expiresInDays": {"7"}}, "")
 	expect(t, rec, 201)
-	if !strings.Contains(rec.Body.String(), "bilge_") {
+	if !strings.Contains(rec.Body.String(), "bilge_pump_") {
 		t.Error("new token not shown once")
 	}
 	rec = c.do("POST", "/restore", url.Values{"csrf": {csrf}, "dest": {"local"}, "snapshot": {"snap-0001"}, "unit": {"github/gh/example-org/widgets"}, "ttype": {"local"}}, "")

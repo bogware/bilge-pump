@@ -21,7 +21,7 @@ import (
 
 func TestEnvFilePlain(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("BILGE_TEST_SECRET", "env-EXAMPLE-value")
+	t.Setenv("BILGE_PUMP_TEST_SECRET", "env-EXAMPLE-value")
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.txt")
 	if err := os.WriteFile(p, []byte("file-EXAMPLE-value\r\n"), 0o600); err != nil {
@@ -32,7 +32,7 @@ func TestEnvFilePlain(t *testing.T) {
 	r.OnPlain = func(ref string) { plainWarned = ref }
 
 	cases := map[config.SecretRef]string{
-		"env:BILGE_TEST_SECRET":       "env-EXAMPLE-value",
+		"env:BILGE_PUMP_TEST_SECRET":  "env-EXAMPLE-value",
 		config.SecretRef("file:" + p): "file-EXAMPLE-value",
 		"plain:literal-EXAMPLE":       "literal-EXAMPLE",
 		"":                            "",
@@ -46,7 +46,7 @@ func TestEnvFilePlain(t *testing.T) {
 	if plainWarned != "plain:literal-EXAMPLE" {
 		t.Errorf("OnPlain not called: %q", plainWarned)
 	}
-	if _, err := r.Resolve(ctx, "env:BILGE_TEST_UNSET_VAR"); err == nil {
+	if _, err := r.Resolve(ctx, "env:BILGE_PUMP_TEST_UNSET_VAR"); err == nil {
 		t.Error("expected unset env error")
 	}
 	if _, err := r.Resolve(ctx, "nope:x"); err == nil || !strings.Contains(err.Error(), "unsupported secret scheme") {
@@ -94,7 +94,7 @@ func TestResolveErrorDoesNotLeakValue(t *testing.T) {
 }
 
 func TestParsers(t *testing.T) {
-	if s, a, err := parseKeyringRef("bilge/github/token"); err != nil || s != "bilge" || a != "github/token" {
+	if s, a, err := parseKeyringRef("bilge-pump/github/token"); err != nil || s != "bilge-pump" || a != "github/token" {
 		t.Errorf("keyring parse: %q %q %v", s, a, err)
 	}
 	if _, _, err := parseKeyringRef("nope"); err == nil {
@@ -188,10 +188,10 @@ func TestAWSSecretsManagerAndSSM(t *testing.T) {
 		switch r.Header.Get("X-Amz-Target") {
 		case "secretsmanager.GetSecretValue":
 			switch req["SecretId"] {
-			case "bilge/github":
-				_ = json.NewEncoder(w).Encode(map[string]any{"Name": "bilge/github", "SecretString": `{"token":"sm-EXAMPLE-token","n":5}`})
-			case "bilge/plain":
-				_ = json.NewEncoder(w).Encode(map[string]any{"Name": "bilge/plain", "SecretString": "plain-EXAMPLE"})
+			case "bilge-pump/github":
+				_ = json.NewEncoder(w).Encode(map[string]any{"Name": "bilge-pump/github", "SecretString": `{"token":"sm-EXAMPLE-token","n":5}`})
+			case "bilge-pump/plain":
+				_ = json.NewEncoder(w).Encode(map[string]any{"Name": "bilge-pump/plain", "SecretString": "plain-EXAMPLE"})
 			default:
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = w.Write([]byte(`{"__type":"ResourceNotFoundException","message":"not found"}`))
@@ -222,22 +222,22 @@ func TestAWSSecretsManagerAndSSM(t *testing.T) {
 	ps := &awsSSMBackend{s: s}
 	ctx := context.Background()
 
-	if v, err := sm.Resolve(ctx, "bilge/github#token"); err != nil || v != "sm-EXAMPLE-token" {
+	if v, err := sm.Resolve(ctx, "bilge-pump/github#token"); err != nil || v != "sm-EXAMPLE-token" {
 		t.Fatalf("sm field: %q %v", v, err)
 	}
-	if v, err := sm.Resolve(ctx, "bilge/github#n"); err != nil || v != "5" {
+	if v, err := sm.Resolve(ctx, "bilge-pump/github#n"); err != nil || v != "5" {
 		t.Fatalf("sm numeric field: %q %v", v, err)
 	}
-	if v, err := sm.Resolve(ctx, "bilge/plain"); err != nil || v != "plain-EXAMPLE" {
+	if v, err := sm.Resolve(ctx, "bilge-pump/plain"); err != nil || v != "plain-EXAMPLE" {
 		t.Fatalf("sm whole: %q %v", v, err)
 	}
-	if _, err := sm.Resolve(ctx, "bilge/plain#field"); err == nil {
+	if _, err := sm.Resolve(ctx, "bilge-pump/plain#field"); err == nil {
 		t.Fatal("expected not-JSON error")
 	}
-	if _, err := sm.Resolve(ctx, "bilge/missing"); err == nil {
+	if _, err := sm.Resolve(ctx, "bilge-pump/missing"); err == nil {
 		t.Fatal("expected not found error")
 	}
-	if v, err := ps.Resolve(ctx, "/bilge/github/token"); err != nil || v != "ssm-EXAMPLE-value" {
+	if v, err := ps.Resolve(ctx, "/bilge-pump/github/token"); err != nil || v != "ssm-EXAMPLE-value" {
 		t.Fatalf("ssm: %q %v", v, err)
 	}
 }

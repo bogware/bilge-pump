@@ -21,10 +21,10 @@ import (
 
 // The suite runs against one of two targets:
 //
-//   - the Azurite emulator, selected by BILGE_IT_AZURE_ENDPOINT. The
+//   - the Azurite emulator, selected by BILGE_PUMP_IT_AZURE_ENDPOINT. The
 //     container is created on demand.
-//   - a real storage account, selected by BILGE_IT_AZURE_ACCOUNT and
-//     BILGE_IT_AZURE_CONTAINER (which must exist). BILGE_IT_AZURE_AUTH picks
+//   - a real storage account, selected by BILGE_PUMP_IT_AZURE_ACCOUNT and
+//     BILGE_PUMP_IT_AZURE_CONTAINER (which must exist). BILGE_PUMP_IT_AZURE_AUTH picks
 //     the Entra ID method (default "azure-cli"). Immutability tests need
 //     version-level immutability support on the container; they only use
 //     unlocked (governance) policies of a few seconds, so everything they
@@ -46,9 +46,9 @@ func itBackend(t *testing.T) storage.Backend {
 	t.Helper()
 	ctx := context.Background()
 	var cfg config.Storage
-	if ep := os.Getenv("BILGE_IT_AZURE_ENDPOINT"); ep != "" {
+	if ep := os.Getenv("BILGE_PUMP_IT_AZURE_ENDPOINT"); ep != "" {
 		cfg = config.Storage{Type: "azure", Prefix: "it", Azure: &config.AzureStorage{
-			AccountName: azuriteAccount, Container: "bilge-it", Endpoint: ep,
+			AccountName: azuriteAccount, Container: "bilge-pump-it", Endpoint: ep,
 			Auth: config.AzureAuth{Method: "shared-key", AccountKey: "plain:" + azuriteKey},
 		}}
 		// Create the container through a backend-independent client.
@@ -56,11 +56,11 @@ func itBackend(t *testing.T) storage.Backend {
 			t.Fatal(err)
 		}
 	} else {
-		account, ctr := os.Getenv("BILGE_IT_AZURE_ACCOUNT"), os.Getenv("BILGE_IT_AZURE_CONTAINER")
+		account, ctr := os.Getenv("BILGE_PUMP_IT_AZURE_ACCOUNT"), os.Getenv("BILGE_PUMP_IT_AZURE_CONTAINER")
 		if account == "" || ctr == "" {
-			t.Skip("neither BILGE_IT_AZURE_ENDPOINT nor BILGE_IT_AZURE_ACCOUNT/BILGE_IT_AZURE_CONTAINER set")
+			t.Skip("neither BILGE_PUMP_IT_AZURE_ENDPOINT nor BILGE_PUMP_IT_AZURE_ACCOUNT/BILGE_PUMP_IT_AZURE_CONTAINER set")
 		}
-		method := os.Getenv("BILGE_IT_AZURE_AUTH")
+		method := os.Getenv("BILGE_PUMP_IT_AZURE_AUTH")
 		if method == "" {
 			method = "azure-cli"
 		}
@@ -189,7 +189,7 @@ func TestIntegrationLockedPreviousVersion(t *testing.T) {
 }
 
 // TestIntegrationLockIsEnforced proves the service itself refuses to delete
-// a blob version under an active policy (not only bilge's pre-check).
+// a blob version under an active policy (not only bilge-pump's pre-check).
 func TestIntegrationLockIsEnforced(t *testing.T) {
 	b := wormBackend(t)
 	defer b.Close()

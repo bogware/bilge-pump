@@ -71,7 +71,7 @@ type PushOptions struct {
 	// RefPrefixes selects refs to push (default: refs/heads/, refs/tags/, refs/notes/).
 	RefPrefixes []string
 	// Rename maps a source ref prefix to a destination prefix
-	// (e.g. "refs/pull/" -> "refs/bilge/pull/").
+	// (e.g. "refs/pull/" -> "refs/bilge-pump/pull/").
 	Rename map[string]string
 	// Prune deletes remote refs that do not exist locally (mirror semantics).
 	Prune bool

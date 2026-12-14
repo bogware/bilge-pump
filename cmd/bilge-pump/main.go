@@ -1,4 +1,4 @@
-// Command bilge is the bilge-pump CLI: backup, restore, verification and the
+// Command bilge-pump is the bilge-pump CLI: backup, restore, verification and the
 // server for VCS platforms.
 //
 // The binary also serves as its own git askpass helper: when git invokes it

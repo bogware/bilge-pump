@@ -2,7 +2,7 @@
 
 ## Azure Container Apps
 
-Container Apps runs `bilge server` well, using managed identity for Azure
+Container Apps runs `bilge-pump server` well, using managed identity for Azure
 DevOps, Blob Storage and Key Vault.
 
 1. Create a **user-assigned managed identity** and grant it:
@@ -19,13 +19,13 @@ DevOps, Blob Storage and Key Vault.
 4. Deploy:
 
 ```sh
-az containerapp create -n bilge -g rg-bilge \
-  --environment cae-bilge \
-  --image ghcr.io/bogware/bilge:0.1.0 \
+az containerapp create -n bilge-pump -g rg-bilge-pump \
+  --environment cae-bilge-pump \
+  --image ghcr.io/bogware/bilge-pump:0.5.0 \
   --user-assigned <identity-resource-id> \
   --ingress external --target-port 8080 \
   --min-replicas 1 --max-replicas 1 \
-  --env-vars BILGE_CONFIG=/data/bilge.yaml BILGE_CACHE_DIR=/data AZURE_CLIENT_ID=<identity-client-id> \
+  --env-vars BILGE_PUMP_CONFIG=/data/bilge-pump.yaml BILGE_PUMP_CACHE_DIR=/data AZURE_CLIENT_ID=<identity-client-id> \
   --cpu 1 --memory 4Gi
 ```
 
@@ -43,5 +43,5 @@ Use the [Helm chart](kubernetes.md) with Azure Workload Identity (the
 ## Azure VMs
 
 Install the binary, assign a managed identity to the VM, and run
-`bilge daemon` under systemd, or as a Windows service using the platform's
+`bilge-pump daemon` under systemd, or as a Windows service using the platform's
 service tooling.

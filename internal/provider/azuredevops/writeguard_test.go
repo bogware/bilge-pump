@@ -401,7 +401,7 @@ func TestNewRepoInUnownedProjectIsRepoScoped(t *testing.T) {
 		rep.Skipped[model.ArtifactBranchPolicies] != 1 || rep.Skipped[model.ArtifactPipelines] != 1 {
 		t.Fatalf("report = %+v", rep)
 	}
-	if !strings.Contains(strings.Join(rep.ManualSteps, "\n"), "Restore into a project bilge created") || len(rep.Warnings) < 3 {
+	if !strings.Contains(strings.Join(rep.ManualSteps, "\n"), "Restore into a project bilge-pump created") || len(rep.Warnings) < 3 {
 		t.Fatalf("manual steps = %v, warnings = %v", rep.ManualSteps, rep.Warnings)
 	}
 	for _, r := range f.requests("POST", ".*/(pullrequests|threads)") {
@@ -438,7 +438,7 @@ func TestEnsureRepoRefusesExistingRepos(t *testing.T) {
 	for _, name := range []string{"empty", "full"} {
 		_, err := p.EnsureRepo(ctx, provider.RepoTarget{Owner: "contoso/Fabrikam", Name: name, Create: true, AllowExisting: true}, nil)
 		mustDeny(t, err)
-		if !strings.Contains(err.Error(), "new repository name") || !strings.Contains(err.Error(), "bilge guard adopt") {
+		if !strings.Contains(err.Error(), "new repository name") || !strings.Contains(err.Error(), "bilge-pump guard adopt") {
 			t.Errorf("unhelpful error: %v", err)
 		}
 	}
@@ -470,7 +470,7 @@ func TestRestoreOntoProtectedSourceRefused(t *testing.T) {
 	l := guard.NewMemoryLedger()
 	exportAll(t, p, l)
 	// Even if the ledger wrongly lists the source project and repository as
-	// created by bilge, protection wins.
+	// created by bilge-pump, protection wins.
 	if err := l.Own(guard.Entry{Resource: projectResource(p, "contoso", "Fabrikam", "p-fab"), How: guard.HowCreated}); err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +485,7 @@ func TestRestoreOntoProtectedSourceRefused(t *testing.T) {
 	mustDeny(t, err)
 	_, err = p.Import(ctx, model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactWorkItems), provider.NewWorkspaceReader(workItemsWorkspace(t)), provider.ImportOptions{})
 	mustDeny(t, err)
-	err = p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "widgets-bilge-drill-1"})
+	err = p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "widgets-bilge-pump-drill-1"})
 	if err != nil {
 		t.Fatal(err) // not found: nothing to delete
 	}
@@ -505,7 +505,7 @@ func TestRestoreOntoProtectedSourceRefused(t *testing.T) {
 func TestNoGuardRefusesEveryChange(t *testing.T) {
 	f := newFake(t)
 	fabrikamProject(f)
-	newRepoStore(f, "Fabrikam", "p-fab", map[string]any{"id": "r-drill", "name": "w-bilge-drill-1"})
+	newRepoStore(f, "Fabrikam", "p-fab", map[string]any{"id": "r-drill", "name": "w-bilge-pump-drill-1"})
 	f.on("POST", ".*", func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {
 		writeJSON(w, map[string]any{"id": 1})
 	})
@@ -516,7 +516,7 @@ func TestNoGuardRefusesEveryChange(t *testing.T) {
 	mustDeny(t, err)
 	_, err = p.Import(ctx, model.Unit{Type: model.UnitOrg, Owner: "contoso/Fabrikam"}, model.NewArtifactSet(model.ArtifactWorkItems), provider.NewWorkspaceReader(workItemsWorkspace(t)), provider.ImportOptions{})
 	mustDeny(t, err)
-	mustDeny(t, p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "w-bilge-drill-1"}))
+	mustDeny(t, p.DeleteRepo(ctx, model.Unit{Owner: "contoso/Fabrikam", Name: "w-bilge-pump-drill-1"}))
 	before := len(f.reqs)
 	for _, r := range []request{
 		{method: http.MethodPost, url: p.c.api(svcCore, "contoso", "_apis/projects", nil, ""), body: map[string]any{"name": "x"}},
@@ -543,7 +543,7 @@ func TestNoGuardRefusesEveryChange(t *testing.T) {
 }
 
 func TestDeleteRepoGuard(t *testing.T) {
-	const name = "widgets-bilge-drill-1"
+	const name = "widgets-bilge-pump-drill-1"
 	res := func(p *Provider, id string) guard.Resource {
 		return guard.Resource{Provider: Kind, Host: p.hostName(), Kind: guard.KindRepo, Owner: "contoso/Fabrikam", Name: name, ID: id}
 	}
@@ -752,7 +752,7 @@ func TestClassifier(t *testing.T) {
 }
 
 // TestDeleteNeedsCreatedViaTransport: the transport refuses deleting a
-// repository bilge did not create, for both the repo and its recycle-bin
+// repository bilge-pump did not create, for both the repo and its recycle-bin
 // entry, before any request is sent.
 func TestDeleteNeedsCreatedViaTransport(t *testing.T) {
 	f := newFake(t)

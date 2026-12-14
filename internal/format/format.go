@@ -200,7 +200,7 @@ func Open(ctx context.Context, opts Options) (Format, error) {
 //
 //	plaintext -> compress (zstd|gzip|s2|none) -> age encrypt (optional)
 //
-// Object metadata records the codec chain ("bilge-codec": "zstd+age").
+// Object metadata records the codec chain ("bilge-pump-codec": "zstd+age").
 type Sealer interface {
 	// Seal returns a writer that encodes into w; Close flushes everything.
 	Seal(w io.Writer) (io.WriteCloser, error)

@@ -29,7 +29,7 @@ const chrome = candidates.find((p) => existsSync(p));
 if (!chrome) throw new Error("Chrome not found; set CHROME");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(join(tmpdir(), "bilge-shots-"));
+const profile = mkdtempSync(join(tmpdir(), "bilge-pump-shots-"));
 const port = 9300 + Math.floor(Math.random() * 500);
 const proc = spawn(chrome, [
   "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,

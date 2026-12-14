@@ -4,11 +4,11 @@
 // Layout: each key maps to a file below <path>/<prefix>. Key segments are
 // encoded with a reversible, platform-independent escaping (see
 // objkey.EncodeSegment) so the same directory can be read on Windows, macOS
-// and Linux. Writes are atomic: data goes to a temp file under .bilge-tmp,
+// and Linux. Writes are atomic: data goes to a temp file under .bilge-pump-tmp,
 // is fsynced and renamed into place.
 //
 // Immutability is best-effort: retention and legal holds are recorded in
-// sidecar files under .bilge-meta and enforced by this backend, optionally
+// sidecar files under .bilge-pump-meta and enforced by this backend, optionally
 // combined with read-only file permissions. Anyone with filesystem access can
 // bypass this; use object storage with Object Lock for tamper-proof WORM.
 package filesystem
@@ -85,7 +85,7 @@ func New(name, prefix string, cfg config.FilesystemStorage) (*Backend, error) {
 // in progress in other processes are never touched.
 const staleTempAge = 24 * time.Hour
 
-// sweepTemp removes temp files left under .bilge-tmp by writers that were
+// sweepTemp removes temp files left under .bilge-pump-tmp by writers that were
 // killed or crashed mid-write. Best effort: errors are ignored.
 func (b *Backend) sweepTemp(olderThan time.Duration) {
 	dir := filepath.Join(b.root, objkey.TmpDir)
@@ -166,7 +166,7 @@ func randName() string {
 	return hex.EncodeToString(r[:])
 }
 
-// writeTemp writes r to a new temp file under .bilge-tmp and returns its path.
+// writeTemp writes r to a new temp file under .bilge-pump-tmp and returns its path.
 func (b *Backend) writeTemp(r io.Reader) (string, error) {
 	dir := filepath.Join(b.root, objkey.TmpDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

@@ -1,10 +1,10 @@
 {{/* Chart name. */}}
-{{- define "bilge.name" -}}
+{{- define "bilge-pump.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/* Fully qualified app name. */}}
-{{- define "bilge.fullname" -}}
+{{- define "bilge-pump.fullname" -}}
 {{- if .Values.fullnameOverride -}}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
@@ -17,31 +17,31 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "bilge.chart" -}}
+{{- define "bilge-pump.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "bilge.labels" -}}
-helm.sh/chart: {{ include "bilge.chart" . }}
-{{ include "bilge.selectorLabels" . }}
+{{- define "bilge-pump.labels" -}}
+helm.sh/chart: {{ include "bilge-pump.chart" . }}
+{{ include "bilge-pump.selectorLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
-{{- define "bilge.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "bilge.name" . }}
+{{- define "bilge-pump.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "bilge-pump.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
-{{- define "bilge.serviceAccountName" -}}
+{{- define "bilge-pump.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create -}}
-{{- default (include "bilge.fullname" .) .Values.serviceAccount.name -}}
+{{- default (include "bilge-pump.fullname" .) .Values.serviceAccount.name -}}
 {{- else -}}
 {{- default "default" .Values.serviceAccount.name -}}
 {{- end -}}
 {{- end -}}
 
-{{- define "bilge.image" -}}
+{{- define "bilge-pump.image" -}}
 {{- $tag := default .Chart.AppVersion .Values.image.tag -}}
 {{- if .Values.image.digest -}}
 {{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
@@ -50,23 +50,23 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end -}}
 
-{{- define "bilge.configMapName" -}}
+{{- define "bilge-pump.configMapName" -}}
 {{- if .Values.config.create -}}
-{{- include "bilge.fullname" . -}}
+{{- include "bilge-pump.fullname" . -}}
 {{- else -}}
 {{- required "config.existingConfigMap is required when config.create=false" .Values.config.existingConfigMap -}}
 {{- end -}}
 {{- end -}}
 
-{{- define "bilge.pvcName" -}}
-{{- default (printf "%s-data" (include "bilge.fullname" .)) .Values.persistence.existingClaim -}}
+{{- define "bilge-pump.pvcName" -}}
+{{- default (printf "%s-data" (include "bilge-pump.fullname" .)) .Values.persistence.existingClaim -}}
 {{- end -}}
 
 {{/* Container env shared by server and cronjobs. */}}
-{{- define "bilge.env" -}}
-- name: BILGE_CONFIG
-  value: /etc/bilge/bilge.yaml
-- name: BILGE_CACHE_DIR
+{{- define "bilge-pump.env" -}}
+- name: BILGE_PUMP_CONFIG
+  value: /etc/bilge-pump/bilge-pump.yaml
+- name: BILGE_PUMP_CACHE_DIR
   value: /data
 - name: TMPDIR
   value: /tmp
@@ -75,7 +75,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end -}}
 
-{{- define "bilge.envFrom" -}}
+{{- define "bilge-pump.envFrom" -}}
 {{- range .Values.envFromSecrets }}
 - secretRef:
     name: {{ . }}
@@ -83,14 +83,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/* Volumes shared by server and cronjobs. */}}
-{{- define "bilge.volumes" -}}
+{{- define "bilge-pump.volumes" -}}
 - name: config
   configMap:
-    name: {{ include "bilge.configMapName" . }}
+    name: {{ include "bilge-pump.configMapName" . }}
 - name: data
 {{- if .Values.persistence.enabled }}
   persistentVolumeClaim:
-    claimName: {{ include "bilge.pvcName" . }}
+    claimName: {{ include "bilge-pump.pvcName" . }}
 {{- else }}
   emptyDir: {}
 {{- end }}
@@ -102,9 +102,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- end -}}
 
-{{- define "bilge.volumeMounts" -}}
+{{- define "bilge-pump.volumeMounts" -}}
 - name: config
-  mountPath: /etc/bilge
+  mountPath: /etc/bilge-pump
   readOnly: true
 - name: data
   mountPath: /data

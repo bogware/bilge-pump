@@ -15,7 +15,7 @@ sources:
       auth:
         method: app
         appId: 123456
-        privateKey: aws-sm:bilge/github-app#privateKey
+        privateKey: aws-sm:bilge-pump/github-app#privateKey
     scope:
       exclude: ["example-org/scratch-*"]
       includeForks: false
@@ -27,7 +27,7 @@ destinations:
       type: s3
       prefix: github
       s3:
-        bucket: example-bilge-backups
+        bucket: example-bilge-pump-backups
         region: us-east-1
         storageClass: STANDARD_IA
         sse: aws:kms
@@ -81,12 +81,12 @@ notifications:
     type: slack
     events: [failure, partial, drill-failure, verify-failure, success]
     slack:
-      webhookUrl: aws-sm:bilge/slack-webhook
+      webhookUrl: aws-sm:bilge-pump/slack-webhook
   - name: oncall
     type: pagerduty
     events: [failure, drill-failure, verify-failure]
     pagerduty:
-      routingKey: aws-sm:bilge/pagerduty#routingKey
+      routingKey: aws-sm:bilge-pump/pagerduty#routingKey
       severity: error
 
 telemetry:

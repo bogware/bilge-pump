@@ -27,8 +27,8 @@ destinations:
       type: azure
       prefix: azure-devops
       azure:
-        accountName: examplebilgebackups
-        container: bilge
+        accountName: examplebilgepumpbackups
+        container: bilge-pump
         accessTier: Cool
         auth:
           method: managed-identity
@@ -37,12 +37,12 @@ destinations:
       mode: age
       wrappers:
         - type: azure-keyvault
-          keyId: https://example-bilge-kv.vault.azure.net/keys/bilge-keyring
+          keyId: https://example-bilge-pump-kv.vault.azure.net/keys/bilge-pump-keyring
           azure:
             method: managed-identity
             clientId: 00000000-0000-0000-0000-000000000000
         - type: passphrase
-          passphrase: azure-kv:example-bilge-kv/bilge-recovery-passphrase
+          passphrase: azure-kv:example-bilge-pump-kv/bilge-pump-recovery-passphrase
     immutability:
       mode: governance
       period: 30d
@@ -70,4 +70,4 @@ notifications:
   - name: teams-ops
     type: teams
     teams:
-      webhookUrl: azure-kv:example-bilge-kv/teams-webhook
+      webhookUrl: azure-kv:example-bilge-pump-kv/teams-webhook

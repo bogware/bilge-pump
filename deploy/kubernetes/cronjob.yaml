@@ -1,19 +1,19 @@
-# Plain Kubernetes example: nightly `bilge backup` as a CronJob (no Helm, no server).
+# Plain Kubernetes example: nightly `bilge-pump backup` as a CronJob (no Helm, no server).
 #
-#   kubectl create namespace bilge
-#   kubectl -n bilge create secret generic bilge-secrets \
-#     --from-literal=GITHUB_TOKEN=... --from-literal=BILGE_PASSPHRASE=...
-#   kubectl -n bilge apply -f cronjob.yaml
+#   kubectl create namespace bilge-pump
+#   kubectl -n bilge-pump create secret generic bilge-pump-secrets \
+#     --from-literal=GITHUB_TOKEN=... --from-literal=BILGE_PUMP_PASSPHRASE=...
+#   kubectl -n bilge-pump apply -f cronjob.yaml
 #
 # Edit the ConfigMap below (example names only). Secrets are referenced with
-# env: and supplied by the bilge-secrets Secret.
+# env: and supplied by the bilge-pump-secrets Secret.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: bilge-config
-  namespace: bilge
+  name: bilge-pump-config
+  namespace: bilge-pump
 data:
-  bilge.yaml: |
+  bilge-pump.yaml: |
     version: 1
     sources:
       - name: github
@@ -29,12 +29,12 @@ data:
         storage:
           type: s3
           s3:
-            bucket: example-bilge-backups
+            bucket: example-bilge-pump-backups
             region: us-east-1
         encryption:
           wrappers:
             - type: passphrase
-              passphrase: env:BILGE_PASSPHRASE
+              passphrase: env:BILGE_PUMP_PASSPHRASE
     policies:
       - name: nightly
         sources: [github]
@@ -47,8 +47,8 @@ data:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: bilge-cache
-  namespace: bilge
+  name: bilge-pump-cache
+  namespace: bilge-pump
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
@@ -58,17 +58,17 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: bilge
-  namespace: bilge
+  name: bilge-pump
+  namespace: bilge-pump
   # annotations:
-  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::111111111111:role/bilge-pump
 automountServiceAccountToken: false
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: bilge-nightly
-  namespace: bilge
+  name: bilge-pump-nightly
+  namespace: bilge-pump
 spec:
   schedule: "0 2 * * *"
   timeZone: Etc/UTC
@@ -82,7 +82,7 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          serviceAccountName: bilge
+          serviceAccountName: bilge-pump
           securityContext:
             runAsNonRoot: true
             runAsUser: 65532
@@ -91,17 +91,17 @@ spec:
             seccompProfile:
               type: RuntimeDefault
           containers:
-            - name: bilge
-              image: ghcr.io/bogware/bilge:0.1.0
+            - name: bilge-pump
+              image: ghcr.io/bogware/bilge-pump:0.5.0
               args: ["backup", "--policy", "nightly", "--log-format", "json"]
               env:
-                - name: BILGE_CONFIG
-                  value: /etc/bilge/bilge.yaml
-                - name: BILGE_CACHE_DIR
+                - name: BILGE_PUMP_CONFIG
+                  value: /etc/bilge-pump/bilge-pump.yaml
+                - name: BILGE_PUMP_CACHE_DIR
                   value: /data
               envFrom:
                 - secretRef:
-                    name: bilge-secrets
+                    name: bilge-pump-secrets
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -111,13 +111,13 @@ spec:
                 requests: {cpu: 500m, memory: 1Gi}
                 limits: {memory: 8Gi}
               volumeMounts:
-                - {name: config, mountPath: /etc/bilge, readOnly: true}
+                - {name: config, mountPath: /etc/bilge-pump, readOnly: true}
                 - {name: data, mountPath: /data}
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - name: config
-              configMap: {name: bilge-config}
+              configMap: {name: bilge-pump-config}
             - name: data
-              persistentVolumeClaim: {claimName: bilge-cache}
+              persistentVolumeClaim: {claimName: bilge-pump-cache}
             - name: tmp
               emptyDir: {sizeLimit: 20Gi}

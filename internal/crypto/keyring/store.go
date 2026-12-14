@@ -47,7 +47,7 @@ func Save(ctx context.Context, b storage.Backend, f File, create bool) error {
 	if err := b.Put(ctx, ObjectKey, bytes.NewReader(data), int64(len(data)), opts); err != nil {
 		return fmt.Errorf("writing keyring: %w", err)
 	}
-	hist := fmt.Sprintf("bilge/keyring-history/%s.json", time.Now().UTC().Format("20060102T150405.000000000Z"))
+	hist := fmt.Sprintf("bilge-pump/keyring-history/%s.json", time.Now().UTC().Format("20060102T150405.000000000Z"))
 	if err := b.Put(ctx, hist, bytes.NewReader(data), int64(len(data)), storage.PutOptions{ContentType: "application/json"}); err != nil {
 		return fmt.Errorf("writing keyring history: %w", err)
 	}
