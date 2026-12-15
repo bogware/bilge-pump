@@ -120,6 +120,9 @@ type Engine interface {
 	// names start with one of refPrefixes. An error from fn stops the walk
 	// and is returned.
 	Commits(ctx context.Context, dir string, refPrefixes []string, fn func(Commit) error) error
+	// IsAncestor reports whether commit old is contained in the history of
+	// commit now. It returns an error if either is not in the repository.
+	IsAncestor(ctx context.Context, dir, old, now string) (bool, error)
 	// Head returns the symbolic target of HEAD (e.g. refs/heads/main).
 	Head(ctx context.Context, dir string) (string, error)
 	// SetHead updates the symbolic HEAD.

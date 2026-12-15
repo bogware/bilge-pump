@@ -478,6 +478,16 @@ func (s *System) syncHead(ctx context.Context, url, dir string, creds *Credentia
 	}
 }
 
+// IsAncestor implements Engine.
+func (s *System) IsAncestor(ctx context.Context, dir, old, now string) (bool, error) {
+	err := s.run(ctx, gitCmd{dir: dir, args: []string{"merge-base", "--is-ancestor", "--end-of-options", old, now}})
+	var ce *CommandError
+	if errors.As(err, &ce) && ce.ExitCode == 1 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // ListRefs implements Engine.
 func (s *System) ListRefs(ctx context.Context, dir string) ([]Ref, error) {
 	out, err := s.output(ctx, dir, "for-each-ref", "--format=%(objectname) %(refname)")

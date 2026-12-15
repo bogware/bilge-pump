@@ -857,6 +857,7 @@
             "slack",
             "teams",
             "email",
+            "sns",
             "webhook",
             "pagerduty"
           ]
@@ -875,6 +876,9 @@
         },
         "email": {
           "$ref": "#/$defs/EmailNotifier"
+        },
+        "sns": {
+          "$ref": "#/$defs/SNSNotifier"
         },
         "webhook": {
           "$ref": "#/$defs/WebhookNotifier"
@@ -1260,6 +1264,18 @@
         "host",
         "username",
         "path"
+      ]
+    },
+    "SNSNotifier": {
+      "properties": {
+        "topicArn": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "topicArn"
       ]
     },
     "Schedule": {

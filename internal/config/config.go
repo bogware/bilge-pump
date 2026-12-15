@@ -580,18 +580,19 @@ type Drill struct {
 // Notifier sends run events somewhere.
 type Notifier struct {
 	Name string `json:"name"`
-	// Type: slack | teams | email | webhook | pagerduty
-	Type string `json:"type" jsonschema:"enum=slack,enum=teams,enum=email,enum=webhook,enum=pagerduty"`
+	// Type: slack | teams | email | sns | webhook | pagerduty
+	Type string `json:"type" jsonschema:"enum=slack,enum=teams,enum=email,enum=sns,enum=webhook,enum=pagerduty"`
 	// On lists the events to send: success, failure, partial, warning,
 	// drill-success, drill-failure, verify-failure, restore-success,
-	// restore-failure (default: failure, partial, drill-failure,
-	// verify-failure). Written as "events" in config files; "on" is accepted
+	// restore-failure, source-alert (default: failure, partial,
+	// drill-failure, verify-failure, source-alert). Written as "events" in config files; "on" is accepted
 	// as an alias (a bare YAML `on:` key, which YAML 1.1 reads as boolean
 	// true, is handled too).
 	On        []string         `json:"events,omitempty"`
 	Slack     *SlackNotifier   `json:"slack,omitempty"`
 	Teams     *TeamsNotifier   `json:"teams,omitempty"`
 	Email     *EmailNotifier   `json:"email,omitempty"`
+	SNS       *SNSNotifier     `json:"sns,omitempty"`
 	Webhook   *WebhookNotifier `json:"webhook,omitempty"`
 	PagerDuty *PagerDuty       `json:"pagerduty,omitempty"`
 }
@@ -616,6 +617,12 @@ type EmailNotifier struct {
 	To       []string  `json:"to"`
 	// TLS: starttls (default) | tls | none
 	TLS string `json:"tls,omitempty" jsonschema:"enum=starttls,enum=tls,enum=none"`
+}
+
+// SNSNotifier publishes to an Amazon SNS topic with the AWS credentials of
+// the process (environment, profile or task role).
+type SNSNotifier struct {
+	TopicARN string `json:"topicArn"`
 }
 
 // WebhookNotifier POSTs JSON events, signed with HMAC-SHA256 when Secret is set.

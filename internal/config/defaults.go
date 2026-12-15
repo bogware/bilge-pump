@@ -142,7 +142,7 @@ func ApplyDefaults(c *Config) {
 	for i := range c.Notifications {
 		n := &c.Notifications[i]
 		if len(n.On) == 0 {
-			n.On = []string{"failure", "partial", "drill-failure", "verify-failure"}
+			n.On = []string{"failure", "partial", "drill-failure", "verify-failure", "source-alert"}
 		}
 		if n.Email != nil {
 			if n.Email.Port == 0 {

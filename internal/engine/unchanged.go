@@ -32,7 +32,9 @@ import (
 // of past runs: a snapshot that was deleted, or that never got written, is
 // simply not there to match. That also makes an interrupted run resumable.
 type changeDetector struct {
-	e         *Engine
+	e *Engine
+	// skip is false when every unit has to be captured.
+	skip      bool
 	fullEvery time.Duration
 	kinds     model.ArtifactSet
 	lister    gitx.RemoteLister
@@ -47,15 +49,29 @@ type changeDetector struct {
 	firstErr error
 }
 
-// newChangeDetector returns nil when every unit has to be captured. ctx must
-// carry a capture guard.
+// newChangeDetector loads the newest snapshots and, unless full is set, the
+// fingerprints of the sources. ctx must carry a capture guard.
 func (e *Engine) newChangeDetector(ctx context.Context, pol *config.Policy, units []discovered, kinds model.ArtifactSet, dests map[string]*destination, full bool) *changeDetector {
-	lister, ok := e.git.(gitx.RemoteLister)
-	if !ok || !config.BoolOr(pol.Incremental.SkipUnchanged, true) || len(units) == 0 {
-		return nil
-	}
-	c := &changeDetector{e: e, fullEvery: pol.Incremental.FullEvery.D(), kinds: kinds, lister: lister,
+	lister, _ := e.git.(gitx.RemoteLister)
+	c := &changeDetector{e: e, skip: !full, fullEvery: pol.Incremental.FullEvery.D(), kinds: kinds, lister: lister,
 		prints: map[string]string{}, newest: map[string]map[string]model.SnapshotInfo{}, now: nowUTC()}
+
+	for _, name := range keys(dests) {
+		list, err := dests[name].format.List(ctx, model.SnapshotFilter{Tags: map[string]string{model.TagPolicy: pol.Name}})
+		if err != nil {
+			e.log.Warn("could not list existing snapshots; every repository is captured", "destination", name, "error", redact.Error(err))
+			continue
+		}
+		byUnit := map[string]model.SnapshotInfo{}
+		for _, s := range latestPerUnit(list) {
+			byUnit[s.UnitKey] = s
+		}
+		c.newest[name] = byUnit
+	}
+	if lister == nil || !config.BoolOr(pol.Incremental.SkipUnchanged, true) {
+		c.lister, c.skip = nil, false
+		return c
+	}
 
 	bySource := map[string][]model.Unit{}
 	provs := map[string]provider.Provider{}
@@ -77,22 +93,18 @@ func (e *Engine) newChangeDetector(ctx context.Context, pol *config.Policy, unit
 		}
 		maps.Copy(c.prints, got)
 	}
-	if full {
-		return c // record source states, but match nothing
-	}
-	for _, name := range keys(dests) {
-		list, err := dests[name].format.List(ctx, model.SnapshotFilter{Tags: map[string]string{model.TagPolicy: pol.Name}})
-		if err != nil {
-			e.log.Warn("could not list existing snapshots; every repository is captured", "destination", name, "error", redact.Error(err))
-			continue
-		}
-		byUnit := map[string]model.SnapshotInfo{}
-		for _, s := range latestPerUnit(list) {
-			byUnit[s.UnitKey] = s
-		}
-		c.newest[name] = byUnit
-	}
 	return c
+}
+
+// previous returns the newest snapshot of a unit at any destination.
+func (c *changeDetector) previous(unitKey string) model.SnapshotInfo {
+	var out model.SnapshotInfo
+	for _, name := range slices.Sorted(maps.Keys(c.newest)) {
+		if s, ok := c.newest[name][unitKey]; ok && s.Time.After(out.Time) {
+			out = s
+		}
+	}
+	return out
 }
 
 // skippableUnit reports whether changes to u can be detected. Organization,
@@ -131,7 +143,7 @@ type sourceState struct {
 // the capture: a change made while capturing then shows up as a difference
 // in the next run.
 func (c *changeDetector) observe(ctx context.Context, d discovered) sourceState {
-	if c == nil || !skippableUnit(d.unit) {
+	if c.lister == nil || !skippableUnit(d.unit) {
 		return sourceState{}
 	}
 	fp := ""
@@ -192,7 +204,7 @@ func (c *changeDetector) observe(ctx context.Context, d discovered) sourceState 
 // same source state and really holds the refs the source has now; a write
 // that failed verification does not.
 func (c *changeDetector) pending(unitKey string, state sourceState, dests map[string]*destination) map[string]*destination {
-	if c == nil || state.digest == "" {
+	if !c.skip || state.digest == "" {
 		return dests
 	}
 	out := map[string]*destination{}
@@ -207,7 +219,7 @@ func (c *changeDetector) pending(unitKey string, state sourceState, dests map[st
 
 // report warns once per run about repositories that could not be checked.
 func (c *changeDetector) report() {
-	if c != nil && c.unlisted > 0 {
+	if c.unlisted > 0 {
 		c.e.log.Warn("could not list the refs of some repositories to check them for changes; they are captured in full", "repositories", c.unlisted, "firstError", redact.Error(c.firstErr))
 	}
 }
@@ -290,18 +302,8 @@ func (e *Engine) confirmationsPath(policy string) string {
 // loadConfirmations returns nil when there is no record, for example when
 // the cache directory does not survive between runs.
 func (e *Engine) loadConfirmations(policy string) confirmations {
-	b, err := os.ReadFile(e.confirmationsPath(policy))
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			e.log.Warn("could not read the record of unchanged repositories", "policy", policy, "error", err.Error())
-		}
-		return nil
-	}
-	c := confirmations{}
-	if err := json.Unmarshal(b, &c); err != nil {
-		e.log.Warn("ignoring an unreadable record of unchanged repositories", "policy", policy, "error", err.Error())
-		return nil
-	}
+	var c confirmations
+	e.readState(e.confirmationsPath(policy), &c)
 	return c
 }
 
@@ -316,15 +318,30 @@ func (e *Engine) saveConfirmations(policy string, add confirmations) error {
 		}
 		maps.Copy(c[dest], units)
 	}
-	b, err := json.Marshal(c)
+	return writeState(e.confirmationsPath(policy), c)
+}
+
+// readState reads a JSON record of earlier runs into v. These records only
+// affect reporting, so one that is missing or damaged counts as empty.
+func (e *Engine) readState(path string, v any) {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		e.log.Warn("ignoring an unreadable record of earlier runs", "file", filepath.Base(path), "error", err.Error())
+	}
+}
+
+func writeState(path string, v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	p := e.confirmationsPath(policy)
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(p), ".unchanged-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".state-*")
 	if err != nil {
 		return err
 	}
@@ -336,7 +353,7 @@ func (e *Engine) saveConfirmations(policy string, add confirmations) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), p)
+	return os.Rename(tmp.Name(), path)
 }
 
 // checkAge fails a drill check whose snapshot is older than the policy

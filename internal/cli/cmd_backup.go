@@ -143,6 +143,12 @@ func (a *app) renderRun(res *engine.RunResult) error {
 			p.Table(t)
 		}
 	}
+	if n := len(res.NewUnits); n > 0 {
+		p.Printf("%s backed up for the first time\n", plural(n, "repository or unit was", "repositories and units were"))
+	}
+	for _, al := range res.SourceAlerts() {
+		p.Printf("%s %s\n", p.style(styleWarn, "source alert:"), al)
+	}
 	for _, pr := range res.Pruned {
 		p.Printf("retention %s: kept %d, deleted %d, locked %d\n", pr.Destination, len(pr.Kept), len(pr.Deleted), len(pr.Locked))
 		for _, e := range pr.Errors {

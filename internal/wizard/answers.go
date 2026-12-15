@@ -150,7 +150,7 @@ type DestinationAnswers struct {
 // NotificationAnswers configures one notifier.
 type NotificationAnswers struct {
 	Name         string
-	Type         string       // slack | teams | email | webhook | pagerduty
+	Type         string       // slack | teams | email | sns | webhook | pagerduty
 	Secret       SecretAnswer // webhook URL (slack/teams), signing secret (webhook), routing key (pagerduty), SMTP password (email)
 	URL          string       // webhook URL (generic webhook)
 	SMTPHost     string
@@ -159,6 +159,7 @@ type NotificationAnswers struct {
 	From         string
 	To           []string
 	On           []string
+	TopicARN     string // sns
 }
 
 // InitAnswers holds everything the init wizard collects.
@@ -395,6 +396,8 @@ func buildNotifier(n NotificationAnswers) (config.Notifier, error) {
 		out.Slack = &config.SlackNotifier{WebhookURL: n.Secret.Ref()}
 	case "teams":
 		out.Teams = &config.TeamsNotifier{WebhookURL: n.Secret.Ref()}
+	case "sns":
+		out.SNS = &config.SNSNotifier{TopicARN: n.TopicARN}
 	case "webhook":
 		out.Webhook = &config.WebhookNotifier{URL: n.URL, Secret: n.Secret.Ref()}
 	case "pagerduty":

@@ -64,7 +64,7 @@ func TestPendingNeedsStoredRefs(t *testing.T) {
 	snap := func(state string, refs map[string]string) map[string]model.SnapshotInfo {
 		return map[string]model.SnapshotInfo{"unit": {ID: "s", Time: now, Refs: refs, Tags: map[string]string{model.TagSourceState: state}}}
 	}
-	c := &changeDetector{now: now, fullEvery: 1000 * time.Hour, newest: map[string]map[string]model.SnapshotInfo{
+	c := &changeDetector{skip: true, now: now, fullEvery: 1000 * time.Hour, newest: map[string]map[string]model.SnapshotInfo{
 		"same":      snap("d1", refs),
 		"older":     snap("d0", refs),
 		"untagged":  snap("", refs),
@@ -81,8 +81,9 @@ func TestPendingNeedsStoredRefs(t *testing.T) {
 	if got := c.pending("unit", sourceState{}, dests); len(got) != 5 {
 		t.Fatalf("unknown state: pending = %v, want every destination", keys(got))
 	}
-	if got := (*changeDetector)(nil).pending("unit", sourceState{}, dests); len(got) != 5 {
-		t.Fatalf("no detector: pending = %v, want every destination", keys(got))
+	c.skip = false
+	if got := c.pending("unit", sourceState{digest: "d1", refs: refs}, dests); len(got) != 5 {
+		t.Fatalf("full run: pending = %v, want every destination", keys(got))
 	}
 }
 

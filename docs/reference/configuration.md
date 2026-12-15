@@ -86,7 +86,7 @@ reference to an unset variable with no default is an error. A bare `$VAR`
 | `policies[].verify.readDataPercent` | `10` |
 | `policies[].drill.sampleSize` / `target` / `cleanup` / `maxAge` | `5` / `local` / `true` / `48h` |
 | `sources[].scope.includeForks` / `includeArchived` / `includeEmpty` / `includeDisabled` | `true` |
-| `notifications[].on` | `failure, partial, drill-failure, verify-failure` |
+| `notifications[].events` | `failure, partial, drill-failure, verify-failure, source-alert` |
 | `notifications[].email.port` / `tls` | `587` / `starttls` |
 | `server.listen` | `:8080` |
 | `server.store.driver` / `path` | `sqlite` / `<cacheDir>/server.db` |
@@ -623,11 +623,12 @@ Notifier sends run events somewhere.
 | Field | Type | Description |
 |-------|------|-------------|
 | `name` | `string` |  |
-| `type` | `string` | Type: slack \| teams \| email \| webhook \| pagerduty One of: `slack`, `teams`, `email`, `webhook`, `pagerduty`. |
-| `on` | `[]string` | On: events to send — success, failure, partial, warning, drill-success, drill-failure, verify-failure (default: failure, partial, drill-failure, verify-failure). |
+| `type` | `string` | One of: `slack`, `teams`, `email`, `sns`, `webhook`, `pagerduty`. |
+| `events` | `[]string` | Events to send: success, failure, partial, warning, drill-success, drill-failure, verify-failure, restore-success, restore-failure, source-alert (default: failure, partial, drill-failure, verify-failure, source-alert). `on` is accepted as an alias. |
 | `slack` | `SlackNotifier` |  |
 | `teams` | `TeamsNotifier` |  |
 | `email` | `EmailNotifier` |  |
+| `sns` | `SNSNotifier` |  |
 | `webhook` | `WebhookNotifier` |  |
 | `pagerduty` | `PagerDuty` |  |
 
@@ -660,6 +661,14 @@ EmailNotifier sends mail over SMTP.
 | `from` | `string` |  |
 | `to` | `[]string` |  |
 | `tls` | `string` | TLS: starttls (default) \| tls \| none One of: `starttls`, `tls`, `none`. |
+
+### SNSNotifier
+
+SNSNotifier publishes to an Amazon SNS topic with the AWS credentials of the process (environment, profile or task role).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `topicArn` | `string` |  |
 
 ### WebhookNotifier
 

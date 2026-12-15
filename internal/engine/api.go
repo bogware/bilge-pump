@@ -62,19 +62,24 @@ type BackupRequest struct {
 
 // RunResult describes a finished backup run.
 type RunResult struct {
-	RunID      string            `json:"runId"`
-	Policy     string            `json:"policy"`
-	Trigger    string            `json:"trigger"`
-	Status     Status            `json:"status"`
-	DryRun     bool              `json:"dryRun,omitempty"`
-	Full       bool              `json:"full,omitempty"`
-	StartedAt  time.Time         `json:"startedAt"`
-	FinishedAt time.Time         `json:"finishedAt"`
-	Units      []UnitResult      `json:"units"`
-	Pruned     []PruneResult     `json:"pruned,omitempty"`
-	Stats      RunStats          `json:"stats"`
-	Errors     []string          `json:"errors,omitempty"` // run-level errors (discovery, destination init)
-	Tags       map[string]string `json:"tags,omitempty"`
+	RunID      string        `json:"runId"`
+	Policy     string        `json:"policy"`
+	Trigger    string        `json:"trigger"`
+	Status     Status        `json:"status"`
+	DryRun     bool          `json:"dryRun,omitempty"`
+	Full       bool          `json:"full,omitempty"`
+	StartedAt  time.Time     `json:"startedAt"`
+	FinishedAt time.Time     `json:"finishedAt"`
+	Units      []UnitResult  `json:"units"`
+	Pruned     []PruneResult `json:"pruned,omitempty"`
+	Stats      RunStats      `json:"stats"`
+	// NewUnits were backed up for the first time. MissingUnits have
+	// snapshots but are no longer found in the sources; each is listed
+	// once, by the first run that misses it.
+	NewUnits     []string          `json:"newUnits,omitempty"`
+	MissingUnits []string          `json:"missingUnits,omitempty"`
+	Errors       []string          `json:"errors,omitempty"` // run-level errors (discovery, destination init)
+	Tags         map[string]string `json:"tags,omitempty"`
 }
 
 // RunStats aggregates a run.
@@ -101,6 +106,9 @@ type UnitResult struct {
 	Error       string                  `json:"error,omitempty"`
 	Warnings    []string                `json:"warnings,omitempty"`
 	Skipped     []model.SkippedArtifact `json:"skipped,omitempty"`
+	// Changes compares the refs with the previous snapshot (nil: no
+	// previous snapshot, or the same refs).
+	Changes *RefChanges `json:"changes,omitempty"`
 	// SkipReason is set when the unit was skipped entirely (dry-run, filter)
 	// or left as it was (unchanged).
 	SkipReason string `json:"skipReason,omitempty"`

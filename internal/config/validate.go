@@ -286,6 +286,10 @@ func Validate(c *Config) error {
 			} else {
 				v.secret(p+".email.password", n.Email.Password)
 			}
+		case "sns":
+			if n.SNS == nil || !strings.HasPrefix(n.SNS.TopicARN, "arn:") || strings.Count(n.SNS.TopicARN, ":") != 5 {
+				v.add("%s: sns.topicArn must be the ARN of an SNS topic", p)
+			}
 		case "webhook":
 			if n.Webhook == nil || n.Webhook.URL == "" {
 				v.add("%s: webhook.url required", p)
@@ -412,7 +416,7 @@ func Validate(c *Config) error {
 }
 
 // Events are the notification event names.
-var Events = []string{"success", "failure", "partial", "warning", "drill-success", "drill-failure", "verify-failure", "restore-success", "restore-failure"}
+var Events = []string{"success", "failure", "partial", "warning", "drill-success", "drill-failure", "verify-failure", "restore-success", "restore-failure", "source-alert"}
 
 func validateAzureAuth(v *validator, p string, a AzureAuth, methods ...string) {
 	if !oneOf(a.Method, methods...) {

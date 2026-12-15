@@ -764,7 +764,8 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 		if err := w.ui.run(huh.NewGroup(huh.NewSelect[string]().Title(title).Description("Get told about failed backups, drills and verification.").Options(
 			huh.NewOption("No (done)", ""),
 			huh.NewOption("Slack", "slack"), huh.NewOption("Microsoft Teams", "teams"),
-			huh.NewOption("Email (SMTP)", "email"), huh.NewOption("Webhook (signed JSON)", "webhook"),
+			huh.NewOption("Email (SMTP)", "email"), huh.NewOption("Amazon SNS topic", "sns"),
+			huh.NewOption("Webhook (signed JSON)", "webhook"),
 			huh.NewOption("PagerDuty", "pagerduty"),
 		).Value(&typ))); err != nil {
 			return err
@@ -773,7 +774,7 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 			return nil
 		}
 		n := NotificationAnswers{Type: typ, Name: uniqueName(typ, used), SMTPPort: 587}
-		on := []string{"failure", "partial", "drill-failure", "verify-failure"}
+		on := []string{"failure", "partial", "drill-failure", "verify-failure", "source-alert"}
 		var err error
 		if err = w.ui.run(huh.NewGroup(
 			huh.NewInput().Title("Name").Value(&n.Name).Validate(notUsed(used)),
@@ -782,6 +783,7 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 				huh.NewOption("success", "success"), huh.NewOption("warning", "warning"),
 				huh.NewOption("drill-failure", "drill-failure").Selected(true), huh.NewOption("drill-success", "drill-success"),
 				huh.NewOption("verify-failure", "verify-failure").Selected(true),
+				huh.NewOption("source-alert (rewritten history, missing repositories)", "source-alert").Selected(true),
 				huh.NewOption("restore-success", "restore-success"), huh.NewOption("restore-failure", "restore-failure"),
 			).Value(&on),
 		)); err != nil {
@@ -795,6 +797,8 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 			n.Secret, err = w.secret("Teams workflow / incoming webhook URL", "env", "TEAMS_WEBHOOK_URL", false)
 		case "pagerduty":
 			n.Secret, err = w.secret("PagerDuty Events v2 routing key", "env", "PAGERDUTY_ROUTING_KEY", false)
+		case "sns":
+			err = w.ui.run(huh.NewGroup(huh.NewInput().Title("SNS topic ARN").Description("bilge-pump publishes with its AWS credentials (needs sns:Publish).").Value(&n.TopicARN).Validate(required("a topic ARN"))))
 		case "webhook":
 			if err = w.ui.run(huh.NewGroup(huh.NewInput().Title("Webhook URL").Value(&n.URL).Validate(required("a URL")))); err == nil {
 				n.Secret, err = w.secret("HMAC signing secret (optional)", "env", "BILGE_PUMP_WEBHOOK_SECRET", true)

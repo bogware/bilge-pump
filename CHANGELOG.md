@@ -18,9 +18,17 @@ this file summarizes what matters to operators.
 - In a repository or project that did change, reviews, comments, revisions,
   threads, release assets and attachments are fetched only for the items
   that changed.
+- Source alerts: runs compare branches and tags with the previous snapshot
+  and warn about rewritten default branches, moved or deleted tags, mass
+  deletion, and repositories that disappeared. The new `source-alert` event is
+  part of the default notification subscription.
+- Amazon SNS notifications (`type: sns`).
 
 ### Fixed
 
+- GitHub: an exhausted rate limit held up every organization and API of a
+  source. Limits are now tracked per App installation and API, and long
+  waits are logged.
 - Git remotes over HTTPS that need credentials: verifying a replica and the
   first write to a new remote failed with an authentication error when using
   system git.
