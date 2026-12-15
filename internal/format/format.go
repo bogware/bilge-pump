@@ -92,7 +92,9 @@ type Format interface {
 	ExtendRetention(ctx context.Context, id string, until time.Time) error
 	// Verify checks repository integrity.
 	Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, error)
-	// Maintenance performs housekeeping (compaction, orphan cleanup).
+	// Maintenance performs housekeeping (compaction, orphan cleanup). Formats
+	// that keep a schedule of their own run what is due; full forces
+	// everything.
 	Maintenance(ctx context.Context, full bool) error
 	// Close releases resources.
 	Close() error

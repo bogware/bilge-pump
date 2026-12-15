@@ -13,6 +13,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/notify"
 	"github.com/bogware/bilge-pump/internal/provider"
+	"github.com/bogware/bilge-pump/internal/redact"
 	"github.com/bogware/bilge-pump/internal/secret"
 )
 
@@ -141,7 +142,20 @@ func (e *Engine) SetLegalHold(ctx context.Context, destination, id string, on bo
 // Prune applies a policy's retention rules.
 func (e *Engine) Prune(ctx context.Context, req PruneRequest) ([]PruneResult, error) {
 	ctx = e.guarded(ctx, guard.ReadOnly)
-	return e.prune(ctx, req)
+	out, err := e.prune(ctx, req, shard{})
+	if err != nil || req.DryRun {
+		return out, err
+	}
+	for i, pr := range out {
+		d, err := e.destination(ctx, pr.Destination)
+		if err != nil {
+			continue // already reported
+		}
+		if err := e.maintain(ctx, pr.Destination, d); err != nil {
+			out[i].Errors = append(out[i].Errors, "maintenance: "+redact.Error(err))
+		}
+	}
+	return out, nil
 }
 
 // Restore restores a snapshot to a target.

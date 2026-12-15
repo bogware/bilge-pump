@@ -204,6 +204,10 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	if err != nil {
 		return nil, err
 	}
+	part, err := parseShard(req.Shard)
+	if err != nil {
+		return nil, err
+	}
 	if req.Trigger == "" {
 		req.Trigger = TriggerManual
 	}
@@ -212,8 +216,20 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	if runID == "" {
 		runID = model.NewID(start)
 	}
-	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags,
+	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags, Shard: req.Shard,
 		Full: req.Full || len(req.Tags) > 0} // a run with its own tags is meant to leave tagged snapshots behind
+	whole := wholePolicy(req)
+	if whole {
+		release, ok, err := e.lockRun(pol, part)
+		switch {
+		case err != nil:
+			e.log.Warn("could not check for another run of this policy", "policy", pol.Name, "error", err.Error())
+		case !ok:
+			return e.skipRun(pol, res), nil
+		default:
+			defer release()
+		}
+	}
 	if pol.RunTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, pol.RunTimeout.D())
@@ -238,8 +254,12 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	for _, g := range unmatchedFilters(units, req.Units) {
 		res.Errors = append(res.Errors, fmt.Sprintf("unit filter %q matched no discovered unit (give a unit key, or an owner/name glob in which * does not match \"/\"; Azure DevOps owners are org/project)", g))
 	}
+	// Every source is protected, including those of other shards.
+	err = e.protectUnits(capCtx, units)
+	all := units
+	units = part.of(all)
 	res.Stats.UnitsTotal = len(units)
-	if err := e.protectUnits(capCtx, units); err != nil {
+	if err != nil {
 		res.Errors = append(res.Errors, err.Error())
 		res.Status = StatusFailed
 		return e.finishRun(ctx, pol, res), nil
@@ -270,8 +290,8 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	}
 
 	det := e.newChangeDetector(capCtx, pol, units, kinds, opened, res.Full)
-	if len(req.Units) == 0 && len(derrs) == 0 && len(sources) == len(pol.Sources) {
-		e.compareUnits(pol, res, units, det.newest)
+	if whole && part.first() && len(derrs) == 0 {
+		e.compareUnits(pol, res, all, det.newest)
 	}
 	confirmed := confirmations{}
 	var mu sync.Mutex
@@ -304,18 +324,35 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	_ = g.Wait()
 	det.report()
 	sort.Slice(res.Units, func(i, j int) bool { return res.Units[i].UnitKey < res.Units[j].UnitKey })
-	if err := e.saveConfirmations(pol.Name, confirmed); err != nil {
+	if err := e.saveConfirmations(context.WithoutCancel(ctx), pol.Name, confirmed); err != nil {
 		e.log.Warn("could not record unchanged repositories; drills may report them as old", "policy", pol.Name, "error", err.Error())
 	}
 
 	if config.BoolOr(pol.Retention.Prune, true) && ctx.Err() == nil {
-		prs, err := e.prune(ctx, PruneRequest{Policy: pol.Name, Destinations: keys(opened)})
+		prs, err := e.prune(ctx, PruneRequest{Policy: pol.Name, Destinations: keys(opened)}, part)
 		if err != nil {
 			res.Errors = append(res.Errors, "prune: "+redact.Error(err))
 		}
 		res.Pruned = prs
 	}
+	for _, name := range keys(opened) {
+		if ctx.Err() != nil {
+			break
+		}
+		if err := e.maintain(ctx, name, opened[name]); err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("maintenance of destination %s: %s", name, redact.Error(err)))
+		}
+	}
 	return e.finishRun(ctx, pol, res), nil
+}
+
+// skipRun ends a run that found another one of the same policy in progress.
+func (e *Engine) skipRun(pol *config.Policy, res *RunResult) *RunResult {
+	res.FinishedAt, res.Status = nowUTC(), StatusSkipped
+	res.SkipReason = "another run of this policy is still in progress"
+	e.emit(Event{Type: EvRunDone, Level: "warn", RunID: res.RunID, Policy: pol.Name,
+		Message: fmt.Sprintf("backup run %s skipped: %s", res.RunID, res.SkipReason), Fields: map[string]any{"status": string(res.Status)}})
+	return res
 }
 
 func keys(m map[string]*destination) []string {

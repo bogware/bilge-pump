@@ -697,16 +697,7 @@ func (s *Store) AcquireUnitLease(ctx context.Context, unitKey, owner string) (fu
 	if err != nil {
 		return nil, fmt.Errorf("another writer is active for %s: %w", unitKey, err)
 	}
-	kctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	go func() { defer close(done); l.KeepAlive(kctx, nil) }()
-	return func() {
-		cancel()
-		<-done
-		rctx, rcancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-		defer rcancel()
-		_ = l.Release(rctx)
-	}, nil
+	return l.Hold(ctx), nil
 }
 
 // Owner returns a lease owner string.

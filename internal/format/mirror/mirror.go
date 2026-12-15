@@ -49,6 +49,7 @@ import (
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/format/internal/common"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/storage"
 )
@@ -750,49 +751,58 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 	if _, err := common.CleanupOrphans(ctx, f.Store, 24*time.Hour); err != nil {
 		return err
 	}
-	docs, err := f.Store.ListDocs(ctx, model.SnapshotFilter{})
+	all, err := f.references(ctx, model.SnapshotFilter{})
 	if err != nil {
 		return err
 	}
-	referenced := map[string]bool{}
-	units := map[string]bool{}
-	// Units with an unreadable snapshot index are not swept at all: their
-	// references are unknown, so deleting anything could break a restore.
-	unsafe := map[string]bool{}
-	for _, d := range docs {
-		units[d.UnitKey] = true
-		idx, err := f.loadIndex(ctx, d)
-		if err != nil {
-			unsafe[d.UnitKey] = true
-			continue
-		}
-		for _, part := range idx.Parts {
-			for _, e := range part {
-				referenced[e.Key] = true
-			}
-		}
-	}
 	cutoff := time.Now().Add(-24 * time.Hour)
-	var garbage []string
+	garbage := map[string][]string{} // unit key -> keys
 	err = f.Store.B.List(ctx, common.UnitsPrefix, func(oi storage.ObjectInfo) error {
-		if referenced[oi.Key] || oi.ModTime.After(cutoff) {
+		if all.files[oi.Key] || oi.ModTime.After(cutoff) {
 			return nil
 		}
-		if _, ok := mirrorFile(oi.Key, units); ok {
-			garbage = append(garbage, oi.Key)
+		if mf, ok := mirrorFile(oi.Key, all.units); ok && !all.unsafe[mf.unitKey] {
+			garbage[mf.unitKey] = append(garbage[mf.unitKey], oi.Key)
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	for _, k := range garbage {
-		mf, _ := mirrorFile(k, units)
-		if unsafe[mf.unitKey] {
+	for unitKey, keys := range garbage {
+		if err := f.sweepUnit(ctx, unitKey, keys); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sweepUnit deletes those of keys that no snapshot of the unit uses. A write
+// reuses files that are already there, whatever their age, so the unit is
+// locked against writers and its references are read again.
+func (f *Format) sweepUnit(ctx context.Context, unitKey string, keys []string) error {
+	release, err := f.Store.AcquireUnitLease(ctx, unitKey, common.Owner(f.Opts.Hostname))
+	if errors.Is(err, lock.ErrLeaseHeld) {
+		return nil // being written to; the next run gets it
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	now, err := f.references(ctx, model.SnapshotFilter{UnitKey: unitKey})
+	if err != nil {
+		return err
+	}
+	if now.unsafe[unitKey] {
+		return nil
+	}
+	for _, k := range keys {
+		mf, ok := mirrorFile(k, map[string]bool{unitKey: true})
+		if !ok || now.files[k] {
 			continue
 		}
 		// Mutable browsable files of units that still have snapshots are kept.
-		if units[mf.unitKey] && (mf.part == partRepo || mf.part == partWiki) && !immutablePath.MatchString(mf.rel) {
+		if now.units[unitKey] && (mf.part == partRepo || mf.part == partWiki) && !immutablePath.MatchString(mf.rel) {
 			continue
 		}
 		if err := f.Store.B.Delete(ctx, k); err != nil && !errors.Is(err, storage.ErrImmutable) {
@@ -800,6 +810,37 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 		}
 	}
 	return nil
+}
+
+// refSet holds what the snapshots of some units refer to.
+type refSet struct {
+	files, units map[string]bool
+	// unsafe units have an unreadable snapshot index. They are not swept at
+	// all: their references are unknown, so deleting anything could break a
+	// restore.
+	unsafe map[string]bool
+}
+
+func (f *Format) references(ctx context.Context, filter model.SnapshotFilter) (refSet, error) {
+	r := refSet{files: map[string]bool{}, units: map[string]bool{}, unsafe: map[string]bool{}}
+	docs, err := f.Store.ListDocs(ctx, filter)
+	if err != nil {
+		return r, err
+	}
+	for _, d := range docs {
+		r.units[d.UnitKey] = true
+		idx, err := f.loadIndex(ctx, d)
+		if err != nil {
+			r.unsafe[d.UnitKey] = true
+			continue
+		}
+		for _, part := range idx.Parts {
+			for _, e := range part {
+				r.files[e.Key] = true
+			}
+		}
+	}
+	return r, nil
 }
 
 type mirrorKey struct {

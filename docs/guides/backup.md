@@ -43,6 +43,7 @@ retried (`retries`, default 2). The run ends with one of these statuses:
 | `success` | all units succeeded or were unchanged | 0 |
 | `partial` | some units failed | 3 |
 | `failed` | run-level failure (configuration, discovery, destination init) | 1 |
+| `skipped` | the previous run of the policy is still going | 4 |
 
 ## Unchanged repositories
 
@@ -114,7 +115,10 @@ schedule:
 ```
 
 A policy never overlaps with itself: if the previous run is still going,
-the next one is skipped and a warning is logged.
+the next one is skipped and a warning is logged. This also covers runs
+started by hand or by another scheduler, as long as they use the same cache
+directory. Runs limited to some repositories, sources or destinations always
+go ahead.
 
 You can also use an external scheduler (cron, systemd timers, Windows Task
 Scheduler, Kubernetes CronJob, CI pipelines) to run `bilge-pump backup`. Exit
@@ -137,8 +141,17 @@ make sure it persists between runs.
 
 ## Large estates
 
-- Split very large organizations into several policies (by include
-  patterns) with staggered schedules.
+- Split a policy across several processes or machines with `--shard`:
+
+    ```sh
+    bilge-pump backup --policy nightly --shard 1/4   # and 2/4, 3/4, 4/4
+    ```
+
+    Every repository belongs to exactly one shard. Run all of them, at the
+    same time or one after the other, to cover the policy. They can share a
+    cache directory or have one each. New and missing repositories are
+    reported by shard 1. The API rate limit of a credential is shared by all
+    shards, so more of them only help while that isn't the bottleneck.
 - Use a GitHub App: it gets a separate, larger rate-limit budget per
   installation.
 - Prefer the kopia format: content-defined deduplication across all

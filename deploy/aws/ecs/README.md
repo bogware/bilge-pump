@@ -68,6 +68,13 @@ authentication method and scope filter works. It also works with
   can open the backups without AWS KMS. Without one, losing the KMS key means
   losing every copy.
 
+### Thousands of repositories
+
+`shards = 4` splits each backup across four tasks that start at the same time.
+Every repository belongs to one of them. The tasks share the API rate limits of
+the credentials. A GitHub App has a separate limit for every organization it is
+installed in, which helps more than many shards.
+
 ### Alerts
 
 The module creates an SNS topic and subscribes `alert_emails`. It receives:
@@ -75,7 +82,7 @@ The module creates an SNS topic and subscribes `alert_emails`. It receives:
 - bilge-pump's own notifications: failed backups and drills, and suspicious
   changes in the sources;
 - an alarm when no backup finished for `missed_backup_hours` (30). A new stack
-  raises it until the first backup is done;
+  raises it until the first backup is done. With `shards`, each has its own;
 - a message when a scheduled task fails or can't start.
 
 Add Slack, Teams, webhooks or PagerDuty with `notifications`.

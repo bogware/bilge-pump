@@ -19,6 +19,7 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	"github.com/bogware/bilge-pump/internal/gitx"
+	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -307,7 +308,11 @@ func (e *Engine) loadConfirmations(policy string) confirmations {
 	return c
 }
 
-func (e *Engine) saveConfirmations(policy string, add confirmations) error {
+func (e *Engine) saveConfirmations(ctx context.Context, policy string, add confirmations) error {
+	// Parallel shards update the same file.
+	if fl, err := lock.LockFile(ctx, e.confirmationsPath(policy)+".lock"); err == nil {
+		defer func() { _ = fl.Unlock() }()
+	}
 	c := e.loadConfirmations(policy)
 	if c == nil {
 		c = confirmations{}

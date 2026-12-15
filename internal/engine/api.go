@@ -56,6 +56,9 @@ type BackupRequest struct {
 	// with Tags are always full.
 	Full bool              `json:"full,omitempty"`
 	Tags map[string]string `json:"tags,omitempty"`
+	// Shard ("INDEX/COUNT", such as "2/4") backs up one part of the policy.
+	// Run every index to cover all of it, at the same time or one by one.
+	Shard string `json:"shard,omitempty"`
 	// RunID may be preassigned by the server (job ID); generated otherwise.
 	RunID string `json:"runId,omitempty"`
 }
@@ -68,8 +71,10 @@ type RunResult struct {
 	Status     Status        `json:"status"`
 	DryRun     bool          `json:"dryRun,omitempty"`
 	Full       bool          `json:"full,omitempty"`
+	Shard      string        `json:"shard,omitempty"`
 	StartedAt  time.Time     `json:"startedAt"`
 	FinishedAt time.Time     `json:"finishedAt"`
+	SkipReason string        `json:"skipReason,omitempty"` // status skipped
 	Units      []UnitResult  `json:"units"`
 	Pruned     []PruneResult `json:"pruned,omitempty"`
 	Stats      RunStats      `json:"stats"`

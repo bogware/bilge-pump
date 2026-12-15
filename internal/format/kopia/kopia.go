@@ -62,6 +62,8 @@ import (
 
 	"github.com/bogware/bilge-pump/internal/config"
 	bformat "github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/format/internal/common"
+	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -282,6 +284,16 @@ func (f *Format) initialize(ctx context.Context, st blob.Storage, pw string) err
 			opt.RetentionMode = blob.Compliance
 		}
 		opt.RetentionPeriod = im.Period.D()
+	}
+	// Kopia checks for an existing repository and then writes a new one with
+	// its own random keys. Two processes doing that at the same time would
+	// leave data that no one can decrypt.
+	if b := f.opts.Storage; b != nil {
+		lease, err := lock.WaitLease(ctx, b, "bilge-pump/locks/kopia-init.json", common.Owner(f.opts.Hostname), 5*time.Minute, 2*time.Minute)
+		if err != nil {
+			return fmt.Errorf("acquiring the repository initialization lock: %w", err)
+		}
+		defer lease.Hold(ctx)()
 	}
 	f.log.Info("initializing new kopia repository")
 	if err := repo.Initialize(ctx, st, opt, pw); err != nil {

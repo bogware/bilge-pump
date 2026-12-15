@@ -83,6 +83,7 @@ func New(ctx context.Context, src config.Source, opts provider.Options) (provide
 	if err != nil {
 		return nil, fmt.Errorf("azuredevops %s: %w", src.Name, err)
 	}
+	c.log = opts.Logger
 	p := &Provider{
 		name:                 src.Name,
 		cfg:                  *src.AzureDevOps,

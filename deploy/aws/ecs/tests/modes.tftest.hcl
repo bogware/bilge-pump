@@ -100,6 +100,28 @@ run "scheduled" {
   }
 }
 
+run "sharded" {
+  command = apply
+
+  variables {
+    mode   = "scheduled"
+    shards = 3
+  }
+
+  assert {
+    condition     = length(aws_scheduler_schedule.job) == 5 # 3 shards, verify and drill
+    error_message = "Every shard needs a schedule."
+  }
+  assert {
+    condition     = jsondecode(aws_scheduler_schedule.job["backup-2"].target[0].input).containerOverrides[0].command == ["backup", "--policy", "nightly", "--shard", "2/3"]
+    error_message = "Wrong command for a shard."
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.missed_backup) == 3 && strcontains(aws_cloudwatch_log_metric_filter.backups["2"].pattern, "$.shard = \"2/3\"")
+    error_message = "Every shard needs its own alarm for missed backups."
+  }
+}
+
 run "console_with_sources" {
   command = apply
 

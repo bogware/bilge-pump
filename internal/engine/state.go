@@ -258,24 +258,16 @@ func (e *Engine) openKeyring(ctx context.Context, b storage.Backend, wrappers []
 	} else if !storage.IsNotFound(err) {
 		return nil, false, err
 	}
-	owner := e.hostname + "/" + strconv.Itoa(os.Getpid())
-	deadline := time.Now().Add(2 * time.Minute)
-	for {
-		lease, err := lock.AcquireLease(ctx, b, "bilge-pump/locks/keyring-init.json", owner, 5*time.Minute)
-		if err == nil {
-			defer func() { _ = lease.Release(context.WithoutCancel(ctx)) }()
-			return keyring.OpenOrCreate(ctx, b, wrappers)
-		}
-		if !errors.Is(err, lock.ErrLeaseHeld) || time.Now().After(deadline) {
-			return nil, false, fmt.Errorf("acquiring keyring initialization lock: %w", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
+	lease, err := lock.WaitLease(ctx, b, "bilge-pump/locks/keyring-init.json", e.leaseOwner(), 5*time.Minute, 2*time.Minute)
+	if err != nil {
+		return nil, false, fmt.Errorf("acquiring keyring initialization lock: %w", err)
 	}
+	defer lease.Hold(ctx)()
+	return keyring.OpenOrCreate(ctx, b, wrappers)
 }
+
+// leaseOwner names this process in storage leases.
+func (e *Engine) leaseOwner() string { return e.hostname + "/" + strconv.Itoa(os.Getpid()) }
 
 // shortKey abbreviates long public keys (post-quantum recipients are ~2 KB).
 func shortKey(k string) string {

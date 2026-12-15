@@ -234,3 +234,36 @@ func (l *Lease) KeepAlive(ctx context.Context, onErr func(error)) {
 		}
 	}
 }
+
+// WaitLease is AcquireLease, but waits up to wait for another holder to
+// release the lease.
+func WaitLease(ctx context.Context, b storage.Backend, key, owner string, ttl, wait time.Duration) (*Lease, error) {
+	deadline := time.Now().Add(wait)
+	for {
+		l, err := AcquireLease(ctx, b, key, owner, ttl)
+		if err == nil || !errors.Is(err, ErrLeaseHeld) || time.Now().After(deadline) {
+			return l, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// Hold renews the lease in the background until release is called, which
+// also gives it up.
+func (l *Lease) Hold(ctx context.Context) (release func()) {
+	ctx = context.WithoutCancel(ctx)
+	kctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); l.KeepAlive(kctx, nil) }()
+	return func() {
+		cancel()
+		<-done
+		rctx, rcancel := context.WithTimeout(ctx, 30*time.Second)
+		defer rcancel()
+		_ = l.Release(rctx)
+	}
+}

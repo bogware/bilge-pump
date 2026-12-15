@@ -402,7 +402,8 @@ type Immutability struct {
 	// LegalHold places a legal hold on every new snapshot.
 	LegalHold bool `json:"legalHold,omitempty"`
 	// ExtendOnRetain extends locks of snapshots retained by policy so they
-	// stay protected for as long as they are kept (kopia-style rolling lock).
+	// stay protected for as long as they are kept. The object locks of the
+	// kopia format are always renewed while its data is stored.
 	ExtendOnRetain bool `json:"extendOnRetain,omitempty"`
 }
 

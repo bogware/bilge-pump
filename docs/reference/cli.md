@@ -26,6 +26,7 @@ Run `bilge-pump <command> --help` for full details of any command.
 | `1` | Failure |
 | `2` | Usage error (bad flags or arguments) |
 | `3` | Partial success: some units or checks failed |
+| `4` | `backup` did nothing because the previous run of the policy is still going |
 
 ## Setup
 
@@ -71,6 +72,7 @@ keychain.
 | `--unit KEY\|GLOB` | Restrict to unit keys or `owner/name` globs (repeatable) |
 | `--dry-run` | Discover and plan without fetching or writing |
 | `--full` | Back up every repository, even if it has not [changed](../guides/backup.md#unchanged-repositories) |
+| `--shard INDEX/COUNT` | Back up one part of the policy, such as `2/4`. See [large estates](../guides/backup.md#large-estates) |
 | `--tag KEY=VALUE` | Add a snapshot tag (repeatable; implies `--full`) |
 
 ### `bilge-pump discover`

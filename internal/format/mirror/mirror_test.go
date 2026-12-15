@@ -17,10 +17,12 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/storage"
 	"github.com/bogware/bilge-pump/internal/storage/memory"
 
+	"github.com/bogware/bilge-pump/internal/format/internal/common"
 	"github.com/bogware/bilge-pump/internal/format/internal/formattest"
 	"github.com/bogware/bilge-pump/internal/format/mirror"
 )
@@ -69,6 +71,20 @@ func TestMaintenanceSweepsUnreferencedFiles(t *testing.T) {
 		t.Fatal("referenced lfs object swept")
 	}
 	if err := fm.Delete(ctx, s1.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A write in progress may be about to reuse the file.
+	writer, err := lock.AcquireLease(ctx, b, common.LockKey(fx.Unit.Key()), "other-host/1", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fm.Maintenance(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if !lfsKey() {
+		t.Fatal("swept a unit that is being written to")
+	}
+	if err := writer.Release(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := fm.Maintenance(ctx, true); err != nil {

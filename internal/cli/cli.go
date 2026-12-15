@@ -28,6 +28,7 @@ const (
 	ExitFailure = 1
 	ExitUsage   = 2
 	ExitPartial = 3
+	ExitSkipped = 4 // another run of the policy is in progress
 )
 
 // exitError carries a specific exit code. A nil err with a code prints

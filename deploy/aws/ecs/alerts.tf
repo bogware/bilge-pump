@@ -54,15 +54,20 @@ resource "aws_sns_topic_subscription" "email" {
 
 # --- No backup finished -----------------------------------------------------
 
+locals {
+  # One alarm per shard: the others finishing must not hide one that doesn't.
+  backup_alarms = { for s in(local.create_alerts ? local.shards : []) : (s == "" ? "all" : split("/", s)[0]) => s }
+}
+
 resource "aws_cloudwatch_log_metric_filter" "backups" {
-  count          = local.create_alerts ? 1 : 0
-  name           = "${var.name}-backups-finished"
+  for_each       = local.backup_alarms
+  name           = "${var.name}-backups-finished${each.value == "" ? "" : "-${each.key}"}"
   log_group_name = aws_cloudwatch_log_group.this.name
-  pattern        = "{ ($.msg = \"job finished\") && ($.type = \"backup\") && (($.status = \"success\") || ($.status = \"partial\")) }"
+  pattern        = "{ ($.msg = \"job finished\") && ($.type = \"backup\") && (($.status = \"success\") || ($.status = \"partial\"))${each.value == "" ? "" : " && ($.shard = \"${each.value}\")"} }"
 
   metric_transformation {
     namespace = local.metric_namespace
-    name      = "BackupsFinished"
+    name      = "BackupsFinished${each.value == "" ? "" : "-${each.key}"}"
     value     = "1"
   }
 }
@@ -71,11 +76,11 @@ resource "aws_cloudwatch_log_metric_filter" "backups" {
 # hangs), it shows as hours without a finished backup. A new stack is in this
 # state until its first backup.
 resource "aws_cloudwatch_metric_alarm" "missed_backup" {
-  count               = local.create_alerts ? 1 : 0
-  alarm_name          = "${var.name}-missed-backup"
-  alarm_description   = "No bilge-pump backup finished in the last ${var.missed_backup_hours} hours. See the log group ${aws_cloudwatch_log_group.this.name}."
+  for_each            = local.backup_alarms
+  alarm_name          = "${var.name}-missed-backup${each.value == "" ? "" : "-${each.key}"}"
+  alarm_description   = "No bilge-pump backup${each.value == "" ? "" : " of shard ${each.value}"} finished in the last ${var.missed_backup_hours} hours. See the log group ${aws_cloudwatch_log_group.this.name}."
   namespace           = local.metric_namespace
-  metric_name         = aws_cloudwatch_log_metric_filter.backups[0].metric_transformation[0].name
+  metric_name         = aws_cloudwatch_log_metric_filter.backups[each.key].metric_transformation[0].name
   statistic           = "Sum"
   period              = 3600
   evaluation_periods  = var.missed_backup_hours
@@ -105,7 +110,8 @@ resource "aws_cloudwatch_event_rule" "task_failed" {
       lastStatus = ["STOPPED"]
       "$or" = [
         # 3 = some repositories failed; bilge-pump has reported them.
-        { containers = { exitCode = [{ anything-but = [0, 3] }] } },
+        # 4 = skipped, the previous run is still going.
+        { containers = { exitCode = [{ anything-but = [0, 3, 4] }] } },
         { stopCode = ["TaskFailedToStart"] },
       ]
     }
