@@ -34,9 +34,24 @@ this file summarizes what matters to operators.
 - A run of a policy that is still in progress makes the next one end as
   `skipped` (exit code 4) instead of competing with it.
 - The server logs a `job finished` line for every job.
+- `sources check` and backups warn when a GitHub credential can't see all
+  repositories of an organization. GitHub leaves those out silently, so the
+  backup looked complete.
 
 ### Fixed
 
+- Destinations with `governance` or `compliance` immutability locked the
+  backups, but not the keyring that decrypts them. A copy of it is now locked
+  as well.
+- Kopia format: applying retention took seconds for every single snapshot,
+  hours for thousands of repositories. Deletions and lock renewals are now
+  written together, and locks are renewed about once a day instead of in
+  every run.
+- AWS module: tasks stopped right after they started because `/tmp` was not
+  writable on Fargate; the first console tasks failed until the database was
+  ready; every `terraform apply` replaced task definitions that had not
+  changed; and a database could not be deleted when the final snapshot of an
+  earlier deployment with the same name still existed.
 - Space of deleted snapshots was never freed, and with the kopia format the
   object locks of data shared with older snapshots ran out while newer
   snapshots still used it. Full maintenance now runs once a day and renews

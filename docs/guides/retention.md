@@ -83,6 +83,8 @@ GCS (object retention). Filesystem storage gets best-effort read-only files.
 - With `extendOnRetain`, snapshots that retention keeps (monthly, yearly)
   stay locked for as long as they are kept, not just for `period` after
   they were written.
+- Locks are renewed about once a day, not in every run, so a lock can be up
+  to a day shorter than `period`.
 
 ## Maintenance
 

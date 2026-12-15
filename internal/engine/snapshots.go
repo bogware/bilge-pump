@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bogware/bilge-pump/internal/crypto/keyring"
 	"github.com/bogware/bilge-pump/internal/format"
 	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
 	"github.com/bogware/bilge-pump/internal/retention"
+	"github.com/bogware/bilge-pump/internal/storage"
 )
 
 func (e *Engine) snapshots(ctx context.Context, destination string, f model.SnapshotFilter) ([]model.SnapshotInfo, error) {
@@ -145,32 +147,40 @@ func (e *Engine) prune(ctx context.Context, req PruneRequest, part shard) ([]Pru
 		sort.SliceStable(decisions, func(i, j int) bool {
 			return decisions[i].Snapshot.Time.After(decisions[j].Snapshot.Time)
 		})
+		im := d.cfg.Immutability
+		var extend, remove []string
+		until := now.Add(im.Period.D())
+		for _, dc := range decisions {
+			switch {
+			case req.DryRun:
+			case dc.Keep:
+				if im.ExtendOnRetain && im.Period > 0 && dc.Snapshot.RetainUntil.Before(until.Add(-renewalSlack(im.Period.D()))) {
+					extend = append(extend, dc.Snapshot.ID)
+				}
+			case !dc.Locked:
+				remove = append(remove, dc.Snapshot.ID)
+			}
+		}
+		extendErrs := extendRetention(ctx, d.format, extend, until)
+		removeErrs := deleteSnapshots(ctx, d.format, remove)
 		for _, dc := range decisions {
 			entry := RetentionEntry{SnapshotID: dc.Snapshot.ID, UnitKey: dc.Snapshot.UnitKey, Time: dc.Snapshot.Time, Reasons: dc.Reasons}
 			switch {
 			case dc.Keep:
 				pr.Kept = append(pr.Kept, entry)
-				if im := d.cfg.Immutability; im.ExtendOnRetain && im.Period > 0 && !req.DryRun {
-					until := now.Add(im.Period.D())
-					if dc.Snapshot.RetainUntil.Before(until) {
-						if err := d.format.ExtendRetention(ctx, dc.Snapshot.ID, until); err != nil {
-							pr.Errors = append(pr.Errors, fmt.Sprintf("extending retention of %s: %s", dc.Snapshot.ID, redact.Error(err)))
-						}
-					}
+				if err := extendErrs[dc.Snapshot.ID]; err != nil {
+					pr.Errors = append(pr.Errors, fmt.Sprintf("extending retention of %s: %s", dc.Snapshot.ID, redact.Error(err)))
 				}
 			case dc.Locked:
 				pr.Locked = append(pr.Locked, entry)
 			default:
-				if !req.DryRun {
-					if err := d.format.Delete(ctx, dc.Snapshot.ID); err != nil {
-						if errors.Is(err, format.ErrLocked) {
-							entry.Reasons = append(entry.Reasons, redact.Error(err))
-							pr.Locked = append(pr.Locked, entry)
-							continue
-						}
-						pr.Errors = append(pr.Errors, fmt.Sprintf("deleting %s: %s", dc.Snapshot.ID, redact.Error(err)))
-						continue
-					}
+				if err := removeErrs[dc.Snapshot.ID]; errors.Is(err, format.ErrLocked) {
+					entry.Reasons = append(entry.Reasons, redact.Error(err))
+					pr.Locked = append(pr.Locked, entry)
+					continue
+				} else if err != nil {
+					pr.Errors = append(pr.Errors, fmt.Sprintf("deleting %s: %s", dc.Snapshot.ID, redact.Error(err)))
+					continue
 				}
 				pr.Deleted = append(pr.Deleted, entry)
 			}
@@ -181,6 +191,36 @@ func (e *Engine) prune(ctx context.Context, req PruneRequest, part shard) ([]Pru
 		out = append(out, pr)
 	}
 	return out, nil
+}
+
+// renewalSlack is how much of a lock period may pass before a lock is
+// renewed, so that not every run renews every lock.
+func renewalSlack(period time.Duration) time.Duration { return min(period/2, 24*time.Hour) }
+
+func extendRetention(ctx context.Context, f format.Format, ids []string, until time.Time) map[string]error {
+	if b, ok := f.(format.Batcher); ok {
+		return b.ExtendRetentionBatch(ctx, ids, until)
+	}
+	errs := map[string]error{}
+	for _, id := range ids {
+		if err := f.ExtendRetention(ctx, id, until); err != nil {
+			errs[id] = err
+		}
+	}
+	return errs
+}
+
+func deleteSnapshots(ctx context.Context, f format.Format, ids []string) map[string]error {
+	if b, ok := f.(format.Batcher); ok {
+		return b.DeleteBatch(ctx, ids)
+	}
+	errs := map[string]error{}
+	for _, id := range ids {
+		if err := f.Delete(ctx, id); err != nil {
+			errs[id] = err
+		}
+	}
+	return errs
 }
 
 // maintenanceInterval is the time between full maintenance runs of formats
@@ -203,6 +243,13 @@ func (e *Engine) maintain(ctx context.Context, name string, d *destination) erro
 		return err
 	}
 	defer lease.Hold(ctx)()
+	if im := d.cfg.Immutability; d.keyring != nil && (im.Mode == "governance" || im.Mode == "compliance") {
+		// Renewed about once a day, so that it outlasts every backup.
+		now, period := nowUTC(), im.Period.D()
+		if err := keyring.LockHistory(ctx, d.storage, storage.RetentionMode(im.Mode), now.Add(period-renewalSlack(period)), now.Add(period)); err != nil {
+			return fmt.Errorf("locking the keyring copy: %w", err)
+		}
+	}
 	if d.cfg.Format == "kopia" {
 		return d.format.Maintenance(ctx, false)
 	}

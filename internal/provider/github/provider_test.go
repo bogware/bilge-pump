@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -304,6 +306,59 @@ func TestCheckReportsScopes(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected admin:org warning, got %v", res.Warnings)
+	}
+}
+
+// GitHub silently leaves out repositories a token can't see.
+func TestHiddenRepositoriesAreReported(t *testing.T) {
+	priv := map[string]any{"visibility": "private", "private": true}
+	pub := map[string]any{"visibility": "public", "private": false}
+	for name, c := range map[string]struct {
+		org   map[string]any
+		repos []map[string]any // overrides
+		want  string
+	}{
+		"sees everything":       {map[string]any{"total_private_repos": 1}, []map[string]any{pub, priv}, ""},
+		"misses some":           {map[string]any{"total_private_repos": 3}, []map[string]any{pub, priv}, "sees 1 of the 3 private repositories"},
+		"only public, no count": {map[string]any{"public_repos": 1}, []map[string]any{pub}, "sees only public repositories of example-org"},
+		"private, no count":     {map[string]any{"public_repos": 1}, []map[string]any{pub, priv}, ""},
+		"no private ones":       {map[string]any{"total_private_repos": 0}, []map[string]any{pub}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeGitHub(t)
+			f.json(http.MethodGet, "/user", 200, map[string]any{"login": "octo-user"})
+			f.json(http.MethodGet, "/orgs/example-org", 200, c.org)
+			f.handle(http.MethodGet, "/orgs/example-org/repos", func(w http.ResponseWriter, r *http.Request) {
+				var out []any
+				for i, o := range c.repos {
+					if r.URL.Query().Get("type") != "private" || o["private"] == true {
+						out = append(out, repoJSON(f, "example-org", fmt.Sprintf("repo%d", i), o))
+					}
+				}
+				if out == nil {
+					out = []any{}
+				}
+				writeJSON(w, 200, out)
+			})
+			p := newTestProvider(t, f, config.GitHubSource{Organizations: []string{"example-org"}}, nil)
+			var logged bytes.Buffer
+			p.rt.log = slog.New(slog.NewTextHandler(&logged, nil))
+			if err := p.Discover(context.Background(), func(model.Unit) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			res, err := p.Check(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for where, got := range map[string]string{"discover": logged.String(), "check": strings.Join(res.Warnings, "\n")} {
+				if c.want != "" && !strings.Contains(got, c.want) {
+					t.Errorf("%s: %q does not mention %q", where, got, c.want)
+				}
+				if c.want == "" && strings.Contains(got, "credential sees") {
+					t.Errorf("%s: unexpected warning %q", where, got)
+				}
+			}
+		})
 	}
 }
 

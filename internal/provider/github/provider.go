@@ -196,6 +196,20 @@ func (p *Provider) Check(ctx context.Context) (provider.CheckResult, error) {
 			res.Warnings = append(res.Warnings, scopeWarnings(res.Scopes)...)
 		}
 	}
+	for _, org := range p.cfg.Organizations {
+		a, err := p.auth.forOwner(ctx, org)
+		if err != nil {
+			continue // App: reported above
+		}
+		private := 0
+		if err := a.list(ctx, withQuery(esc("orgs", org, "repos"), "type", "private"), "", func(json.RawMessage) error { private++; return nil }); err != nil {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("listing repositories of %s: %v", org, err))
+			continue
+		}
+		if w := hiddenRepos(ctx, a, org, private); w != "" {
+			res.Warnings = append(res.Warnings, w)
+		}
+	}
 	api, err := p.auth.anyAPI(ctx)
 	if err == nil {
 		var rl struct {
@@ -286,10 +300,19 @@ func (p *Provider) Discover(ctx context.Context, fn func(model.Unit) error) erro
 		if err != nil {
 			return err
 		}
+		private := 0
 		if err := a.list(ctx, withQuery(esc("orgs", org, "repos"), "type", "all"), "", func(r json.RawMessage) error {
-			return p.emitRepo(r, emit)
+			return p.emitRepo(r, func(u model.Unit) error {
+				if u.Repo.Visibility != "public" {
+					private++
+				}
+				return emit(u)
+			})
 		}); err != nil {
 			return fmt.Errorf("listing repositories of %q: %w", org, err)
+		}
+		if w := hiddenRepos(ctx, a, org, private); w != "" && p.rt.log != nil {
+			p.rt.log.Warn(w)
 		}
 	}
 
@@ -360,6 +383,27 @@ func (p *Provider) Discover(ctx context.Context, fn func(model.Unit) error) erro
 		}
 	}
 	return nil
+}
+
+// hiddenRepos returns a warning when the credential apparently can't see all
+// repositories of org. GitHub leaves out what a token has no access to without
+// saying so, and a backup of the rest would look complete. private is the
+// number of private and internal repositories it does see.
+func hiddenRepos(ctx context.Context, a *api, org string, private int) string {
+	var o struct {
+		// Only present for credentials that may know.
+		TotalPrivate *int `json:"total_private_repos"`
+	}
+	if _, err := a.get(ctx, esc("orgs", org), &o); err != nil {
+		return ""
+	}
+	switch {
+	case o.TotalPrivate != nil && private < *o.TotalPrivate:
+		return fmt.Sprintf("the credential sees %d of the %d private repositories of %s; the others are not backed up", private, *o.TotalPrivate, org)
+	case o.TotalPrivate == nil && private == 0:
+		return fmt.Sprintf("the credential sees only public repositories of %s; private ones, if there are any, are not backed up (give a fine-grained token access to all repositories of the organization)", org)
+	}
+	return ""
 }
 
 func (p *Provider) emitRepo(raw json.RawMessage, emit func(model.Unit) error) error {

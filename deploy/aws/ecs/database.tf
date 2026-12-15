@@ -31,9 +31,18 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # What RDS reports; with "immediate" every plan shows a change.
+    apply_method = "pending-reboot"
   }
 
   tags = local.tags
+}
+
+# The snapshot outlives the database. A fixed name would be taken when a
+# deployment with the same name is created and deleted again.
+resource "random_id" "final_snapshot" {
+  count       = local.create_rds ? 1 : 0
+  byte_length = 4
 }
 
 resource "random_password" "db" {
@@ -63,7 +72,7 @@ resource "aws_db_instance" "this" {
   backup_retention_period             = var.db_backup_retention_days
   deletion_protection                 = var.db_deletion_protection
   skip_final_snapshot                 = false
-  final_snapshot_identifier           = "${var.name}-final"
+  final_snapshot_identifier           = "${var.name}-final-${random_id.final_snapshot[0].hex}"
   copy_tags_to_snapshot               = true
   auto_minor_version_upgrade          = true
   iam_database_authentication_enabled = false

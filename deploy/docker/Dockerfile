@@ -63,7 +63,9 @@ COPY --from=build /out/bilge-pump /usr/local/bin/bilge-pump
 
 ENV BILGE_PUMP_CACHE_DIR=/data \
     HOME=/home/bilge-pump
-VOLUME ["/data"]
+# /tmp too: AWS Fargate mounts volumes owned by root unless the image declares
+# them, and then uses the ownership they have here.
+VOLUME ["/data", "/tmp"]
 WORKDIR /data
 EXPOSE 8080
 USER 65532:65532

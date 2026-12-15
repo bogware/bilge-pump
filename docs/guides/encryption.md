@@ -27,7 +27,10 @@ flowchart TB
   derived from the genesis identity (see the
   [restore runbook](restore.md#kopia-format)).
 - The keyring contains no plaintext keys. Every change also writes a copy
-  to `bilge-pump/keyring-history/`.
+  to `bilge-pump/keyring-history/`. On destinations with object locks, the
+  newest copy is locked too and its lock is renewed after backups. If
+  `bilge-pump/keyring.json` is ever lost, copy the newest file from there
+  back to that name.
 
 ## Integrity and authenticity
 
