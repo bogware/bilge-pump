@@ -8,6 +8,13 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+### Fixed
+
+- Filesystem storage: when several processes used a destination at the same
+  time, writing a lock file could fail because another process had just
+  removed the empty directory. On Windows, a lock that was being read could
+  not be released, and the others waited until it expired.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added
