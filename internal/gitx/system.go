@@ -66,7 +66,7 @@ func (s *System) lfsAvailable() bool {
 	s.lfsOnce.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, err := s.output(ctx, "", nil, "lfs", "version")
+		_, err := s.output(ctx, "", "lfs", "version")
 		s.lfsOK = err == nil
 	})
 	return s.lfsOK
@@ -289,9 +289,10 @@ func (e *CommandError) Error() string {
 	return fmt.Sprintf("git %s failed (exit %d): %s", strings.Join(e.Args, " "), e.ExitCode, s)
 }
 
-func (s *System) output(ctx context.Context, dir string, creds *Credentials, args ...string) (string, error) {
+// output runs a local git command and returns its standard output.
+func (s *System) output(ctx context.Context, dir string, args ...string) (string, error) {
 	var out bytes.Buffer
-	err := s.run(ctx, gitCmd{dir: dir, creds: creds, args: args, stdout: &out})
+	err := s.run(ctx, gitCmd{dir: dir, args: args, stdout: &out})
 	return out.String(), err
 }
 
@@ -324,7 +325,7 @@ func (s *System) noHooksDir() string {
 
 // Version implements Engine.
 func (s *System) Version(ctx context.Context) (string, error) {
-	out, err := s.output(ctx, "", nil, "version")
+	out, err := s.output(ctx, "", "version")
 	return strings.TrimSpace(out), err
 }
 
@@ -384,7 +385,7 @@ func (s *System) Mirror(ctx context.Context, url, dir string, opts MirrorOptions
 		}
 	} else {
 		for _, kv := range [][2]string{{"gc.auto", "0"}, {"gc.pruneExpire", "never"}, {"remote.origin.mirror", "true"}} {
-			if _, err := s.output(ctx, dir, nil, "config", kv[0], kv[1]); err != nil {
+			if _, err := s.output(ctx, dir, "config", kv[0], kv[1]); err != nil {
 				return err
 			}
 		}
@@ -413,7 +414,7 @@ func (s *System) setFetchSpecs(ctx context.Context, dir string, opts MirrorOptio
 	// --unset-all exits 5 when the key is absent; ignore.
 	_ = s.run(ctx, gitCmd{dir: dir, args: []string{"config", "--unset-all", "remote.origin.fetch"}})
 	for _, spec := range fetchRefSpecs(opts) {
-		if _, err := s.output(ctx, dir, nil, "config", "--add", "remote.origin.fetch", spec); err != nil {
+		if _, err := s.output(ctx, dir, "config", "--add", "remote.origin.fetch", spec); err != nil {
 			return fmt.Errorf("configuring refspecs: %w", err)
 		}
 	}
@@ -421,7 +422,7 @@ func (s *System) setFetchSpecs(ctx context.Context, dir string, opts MirrorOptio
 }
 
 func (s *System) fetch(ctx context.Context, url, dir string, opts MirrorOptions) error {
-	if _, err := s.output(ctx, dir, nil, "config", "remote.origin.url", url); err != nil {
+	if _, err := s.output(ctx, dir, "config", "remote.origin.url", url); err != nil {
 		return fmt.Errorf("setting remote url: %w", err)
 	}
 	err := s.run(ctx, gitCmd{dir: dir, creds: &opts.Credentials, remote: url, progress: opts.Progress,
@@ -477,9 +478,19 @@ func (s *System) syncHead(ctx context.Context, url, dir string, creds *Credentia
 	}
 }
 
+// IsAncestor implements Engine.
+func (s *System) IsAncestor(ctx context.Context, dir, old, now string) (bool, error) {
+	err := s.run(ctx, gitCmd{dir: dir, args: []string{"merge-base", "--is-ancestor", "--end-of-options", old, now}})
+	var ce *CommandError
+	if errors.As(err, &ce) && ce.ExitCode == 1 {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // ListRefs implements Engine.
 func (s *System) ListRefs(ctx context.Context, dir string) ([]Ref, error) {
-	out, err := s.output(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(refname)")
+	out, err := s.output(ctx, dir, "for-each-ref", "--format=%(objectname) %(refname)")
 	if err != nil {
 		return nil, fmt.Errorf("listing refs: %w", err)
 	}
@@ -501,7 +512,7 @@ func (s *System) ListRefs(ctx context.Context, dir string) ([]Ref, error) {
 
 // Commits implements Engine.
 func (s *System) Commits(ctx context.Context, dir string, refPrefixes []string, fn func(Commit) error) error {
-	out, err := s.output(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(objecttype) %(*objecttype) %(refname)")
+	out, err := s.output(ctx, dir, "for-each-ref", "--format=%(objectname) %(objecttype) %(*objecttype) %(refname)")
 	if err != nil {
 		return fmt.Errorf("listing refs: %w", err)
 	}
@@ -521,7 +532,7 @@ func (s *System) Commits(ctx context.Context, dir string, refPrefixes []string, 
 			tips.WriteString(name + "\n")
 		case len(f) == 4 && f[2] == "tag":
 			// A tag of a tag: peel it fully (rare, so one call each).
-			if oid, err := s.output(ctx, dir, nil, "--no-replace-objects", "rev-parse", "--verify", "-q", name+"^{commit}"); err == nil && strings.TrimSpace(oid) != "" {
+			if oid, err := s.output(ctx, dir, "--no-replace-objects", "rev-parse", "--verify", "-q", name+"^{commit}"); err == nil && strings.TrimSpace(oid) != "" {
 				tips.WriteString(strings.TrimSpace(oid) + "\n")
 			}
 		}
@@ -624,7 +635,7 @@ func HasRefPrefix(name string, prefixes []string) bool {
 
 // Head implements Engine.
 func (s *System) Head(ctx context.Context, dir string) (string, error) {
-	out, err := s.output(ctx, dir, nil, "symbolic-ref", "-q", "HEAD")
+	out, err := s.output(ctx, dir, "symbolic-ref", "-q", "HEAD")
 	if err != nil {
 		var ce *CommandError
 		if errors.As(err, &ce) && ce.ExitCode == 1 {
@@ -640,13 +651,13 @@ func (s *System) SetHead(ctx context.Context, dir, ref string) error {
 	if !strings.HasPrefix(ref, "refs/") {
 		return fmt.Errorf("invalid HEAD target %q", ref)
 	}
-	_, err := s.output(ctx, dir, nil, "symbolic-ref", "HEAD", ref)
+	_, err := s.output(ctx, dir, "symbolic-ref", "HEAD", ref)
 	return err
 }
 
 // ObjectFormat implements Engine.
 func (s *System) ObjectFormat(ctx context.Context, dir string) (string, error) {
-	out, err := s.output(ctx, dir, nil, "rev-parse", "--show-object-format")
+	out, err := s.output(ctx, dir, "rev-parse", "--show-object-format")
 	if err != nil {
 		return "sha1", nil //nolint:nilerr // old git without --show-object-format only supports sha1
 	}
@@ -754,7 +765,7 @@ func (s *System) InitBare(ctx context.Context, dir, objectFormat string) error {
 		return fmt.Errorf("initializing bare repository: %w", err)
 	}
 	for _, kv := range [][2]string{{"gc.auto", "0"}, {"gc.pruneExpire", "never"}} {
-		if _, err := s.output(ctx, dir, nil, "config", kv[0], kv[1]); err != nil {
+		if _, err := s.output(ctx, dir, "config", kv[0], kv[1]); err != nil {
 			return err
 		}
 	}
@@ -933,7 +944,7 @@ func (s *System) LFSFetchAll(ctx context.Context, dir, url, lfsDir string, creds
 	}
 	// lfs.storage is written to the repository's own config: passing it via
 	// GIT_CONFIG_* would also apply to git-lfs' view of local file remotes.
-	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
+	if _, err := s.output(ctx, dir, "config", "lfs.storage", abs); err != nil {
 		return LFSStats{}, err
 	}
 	cfg := append([][2]string{{"remote.bilgepumpsrc.url", url}}, lfsEndpointConfig(url)...)
@@ -965,7 +976,7 @@ func (s *System) LFSPushAll(ctx context.Context, dir, url, lfsDir string, creds 
 	if st.Objects == 0 {
 		return nil
 	}
-	if _, err := s.output(ctx, dir, nil, "config", "lfs.storage", abs); err != nil {
+	if _, err := s.output(ctx, dir, "config", "lfs.storage", abs); err != nil {
 		return err
 	}
 	cfg := append([][2]string{{"remote.bilgepumptarget.url", url}}, lfsEndpointConfig(url)...)
@@ -984,7 +995,7 @@ func (s *System) LFSCheckout(ctx context.Context, worktree, lfsDir string) error
 	if err != nil {
 		return err
 	}
-	if _, err := s.output(ctx, worktree, nil, "config", "lfs.storage", abs); err != nil {
+	if _, err := s.output(ctx, worktree, "config", "lfs.storage", abs); err != nil {
 		return err
 	}
 	if err := s.run(ctx, gitCmd{dir: worktree, args: []string{"lfs", "install", "--local", "--skip-smudge"}}); err != nil {
@@ -1035,7 +1046,7 @@ func (s *System) defaultBranch(ctx context.Context, dir, head string) string {
 		if c == "" {
 			continue
 		}
-		if _, err := s.output(ctx, dir, nil, "rev-parse", "--verify", "--quiet", c); err == nil {
+		if _, err := s.output(ctx, dir, "rev-parse", "--verify", "--quiet", c); err == nil {
 			return c
 		}
 	}
@@ -1070,14 +1081,14 @@ func (s *System) Checkout(ctx context.Context, dir, dst, rev string) error {
 		rev = s.defaultBranch(ctx, dir, head)
 	}
 	branch := strings.TrimPrefix(rev, "refs/heads/")
-	if _, err := s.output(ctx, dir, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+	if _, err := s.output(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		if err := s.run(ctx, gitCmd{dir: dst, env: env, args: []string{"checkout", "--quiet", branch}}); err != nil {
 			return fmt.Errorf("checking out %s: %w", branch, err)
 		}
 		return nil
 	}
 	// Tags, pull refs and commits: resolve in the source and check out detached.
-	sha, err := s.output(ctx, dir, nil, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	sha, err := s.output(ctx, dir, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	if err != nil {
 		return fmt.Errorf("resolving %s: %w", rev, err)
 	}

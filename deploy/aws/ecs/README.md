@@ -1,9 +1,99 @@
 # bilge-pump on AWS ECS Fargate (Terraform module)
 
-This module deploys `bilge-pump server` (web console, API, scheduler and job
-workers) as a Fargate service behind an Application Load Balancer.
+This module runs bilge-pump on Fargate in one of two modes:
+
+| `mode` | What runs | Use it when |
+|--------|-----------|-------------|
+| `"console"` (default) | `bilge-pump server` (web console, API, scheduler and job workers) as a service behind an Application Load Balancer | People browse snapshots, start restores and read reports in the browser |
+| `"scheduled"` | Nothing between runs. EventBridge Scheduler starts one task for each backup, verification and restore drill | You want the smallest footprint and manage everything in Terraform |
+
+## Scheduled backups
+
+```hcl
+module "bilge-pump" {
+  source = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.5.0"
+
+  mode               = "scheduled"
+  vpc_id             = "vpc-0123456789abcdef0"
+  private_subnet_ids = ["subnet-aaaa", "subnet-bbbb"]
+
+  sources = [
+    {
+      name = "github"
+      type = "github"
+      github = {
+        auth          = { method = "app", appId = 123456, privateKey = "env:GITHUB_APP_KEY" }
+        organizations = ["example-org", "example-labs"]
+      }
+    },
+    {
+      name = "azure-devops"
+      type = "azuredevops"
+      azuredevops = {
+        auth          = { method = "pat", token = "env:ADO_PAT" }
+        organizations = ["contoso", "fabrikam"]
+      }
+    },
+  ]
+  secrets = {
+    GITHUB_APP_KEY = "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge-pump/github-app-AbCdEf"
+    ADO_PAT        = "arn:aws:secretsmanager:us-east-1:111111111111:secret:bilge-pump/ado-pat-AbCdEf"
+  }
+
+  schedule            = "0 2 * * *"
+  schedule_timezone   = "America/Chicago"
+  backup_bucket_name  = "example-bilge-pump-backups"
+  recovery_recipients = ["age1..."]
+  alert_emails        = ["scm-admins@example.com"]
+}
+```
+
+[examples/scheduled](examples/scheduled/main.tf) is a complete stack with a
+second copy in another region.
+
+`sources` uses the format of the
+[configuration file](../../../docs/reference/configuration.md), so every
+authentication method and scope filter works. It also works with
+`mode = "console"`; the console is then read-only for configuration.
+
+### Protection of the backups
+
+- `immutability_mode`: `governance` (default), `compliance` or `none`, for
+  `immutability_days` (30).
+- `copies`: more buckets that get their own copy of every backup. Create them
+  with the [bucket module](../bucket), in another region or account. For
+  another account, pass it this module's `task_role_arn` output as
+  `writer_role_arns`.
+- `recovery_recipients`: [age](https://age-encryption.org) public keys that
+  can open the backups without AWS KMS. Without one, losing the KMS key means
+  losing every copy.
+
+### Alerts
+
+The module creates an SNS topic and subscribes `alert_emails`. It receives:
+
+- bilge-pump's own notifications: failed backups and drills, and suspicious
+  changes in the sources;
+- an alarm when no backup finished for `missed_backup_hours` (30). A new stack
+  raises it until the first backup is done;
+- a message when a scheduled task fails or can't start.
+
+Add Slack, Teams, webhooks or PagerDuty with `notifications`.
+
+### Running something by hand
+
+Override the command of the task definition with the arguments of bilge-pump:
+
+```sh
+aws ecs run-task --cluster bilge-pump --launch-type FARGATE \
+  --task-definition bilge-pump-job \
+  --network-configuration 'awsvpcConfiguration={subnets=[subnet-aaaa],securityGroups=[sg-aaaa]}' \
+  --overrides '{"containerOverrides":[{"name":"bilge-pump","command":["backup","--full"]}]}'
+```
 
 ## What it creates
+
+The service, load balancer and database exist only with `mode = "console"`.
 
 | Resource | Purpose |
 |----------|---------|
@@ -16,8 +106,11 @@ workers) as a Fargate service behind an Application Load Balancer.
 | S3 backup bucket | *(optional)* Versioning, Object Lock, public access block, TLS-only policy, lifecycle rules |
 | IAM roles | Execution role (logs, secret injection) and a least-privilege task role (see below) |
 | CloudWatch log group | JSON logs, 365-day retention by default |
+| EventBridge schedules | *(scheduled mode)* One per backup, verification and drill |
+| SNS topic and alarms | *(scheduled mode or with `sources`)* See [Alerts](#alerts) |
+| KMS key | *(with `sources`, unless you pass one)* Protects the backup encryption keys |
 
-## Usage
+## Console
 
 ```hcl
 module "bilge-pump" {
@@ -51,8 +144,8 @@ module "bilge-pump" {
 }
 ```
 
-Provide the bootstrap configuration with `bilge_pump_config_yaml`. If you leave it
-empty, a minimal database-mode configuration is generated, and you configure
+Describe what to back up with `sources`, or pass a complete configuration as
+`bilge_pump_config_yaml`. If you leave both empty, a minimal database-mode configuration is generated, and you configure
 sources, destinations and policies in the web console. The configuration must
 only contain secret *references*.
 

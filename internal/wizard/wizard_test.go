@@ -215,7 +215,7 @@ func TestExampleConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s example invalid: %v", enc, err)
 		}
-		if len(cfg.Sources) != 2 || len(cfg.Notifications[0].On) != 4 {
+		if len(cfg.Sources) != 2 || len(cfg.Notifications[0].On) != 5 {
 			t.Errorf("%s example content: %+v", enc, cfg.Notifications)
 		}
 	}

@@ -3,6 +3,7 @@ package azuredevops
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
@@ -193,6 +194,8 @@ func (p *Provider) exportWorkItems(ctx context.Context, org string, pr *project,
 	if err != nil {
 		return err
 	}
+	prev := newPreviousItems(provider.PreviousOf(w))
+	defer prev.close()
 	items, err := w.Records(model.ArtifactWorkItems, "work_items")
 	if err != nil {
 		return err
@@ -236,10 +239,15 @@ func (p *Provider) exportWorkItems(ctx context.Context, org string, pr *project,
 				_ = closeAll()
 				return err
 			}
+			was := prev.unchanged(wi)
 			rec := workItemRecord{WorkItem: raw}
 			if attachments {
 				for _, rel := range wi.Relations {
 					if rel.Rel != "AttachedFile" {
+						continue
+					}
+					if ref, ok := was.attachment(w, rel.URL); ok {
+						rec.Attachments = append(rec.Attachments, ref)
 						continue
 					}
 					ref, err := p.downloadAttachment(ctx, wi.ID, rel, w)
@@ -257,6 +265,13 @@ func (p *Provider) exportWorkItems(ctx context.Context, org string, pr *project,
 			if err := items.Write(rec); err != nil {
 				_ = closeAll()
 				return err
+			}
+			if was != nil {
+				if err := errors.Join(writeRaw(revs, was.revisions), writeRaw(comments, was.comments)); err != nil {
+					_ = closeAll()
+					return err
+				}
+				continue
 			}
 			if wi.Rev > 1 {
 				err := p.c.listSkip(ctx, p.c.api(svcCore, org, pp+"/_apis/wit/workItems/"+strconv.Itoa(wi.ID)+"/revisions", nil, ""), 200, func(m json.RawMessage) error {

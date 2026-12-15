@@ -1,4 +1,5 @@
 resource "aws_security_group" "alb" {
+  count       = local.console ? 1 : 0
   name        = "${var.name}-alb"
   description = "bilge-pump load balancer"
   vpc_id      = var.vpc_id
@@ -6,8 +7,8 @@ resource "aws_security_group" "alb" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  for_each          = toset(var.allowed_ingress_cidrs)
-  security_group_id = aws_security_group.alb.id
+  for_each          = local.console ? toset(var.allowed_ingress_cidrs) : toset([])
+  security_group_id = aws_security_group.alb[0].id
   description       = "HTTPS from allowed networks"
   cidr_ipv4         = each.value
   from_port         = 443
@@ -16,8 +17,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  for_each          = toset(var.allowed_ingress_cidrs)
-  security_group_id = aws_security_group.alb.id
+  for_each          = local.console ? toset(var.allowed_ingress_cidrs) : toset([])
+  security_group_id = aws_security_group.alb[0].id
   description       = "HTTP (redirected to HTTPS) from allowed networks"
   cidr_ipv4         = each.value
   from_port         = 80
@@ -26,7 +27,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
-  security_group_id            = aws_security_group.alb.id
+  count                        = local.console ? 1 : 0
+  security_group_id            = aws_security_group.alb[0].id
   description                  = "To bilge-pump tasks"
   referenced_security_group_id = aws_security_group.task.id
   from_port                    = 8080
@@ -42,9 +44,10 @@ resource "aws_security_group" "task" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "task_from_alb" {
+  count                        = local.console ? 1 : 0
   security_group_id            = aws_security_group.task.id
   description                  = "From load balancer"
-  referenced_security_group_id = aws_security_group.alb.id
+  referenced_security_group_id = aws_security_group.alb[0].id
   from_port                    = 8080
   to_port                      = 8080
   ip_protocol                  = "tcp"
@@ -60,14 +63,22 @@ resource "aws_vpc_security_group_egress_rule" "task_all" {
 }
 
 resource "aws_lb" "this" {
+  count                      = local.console ? 1 : 0
   name                       = var.name
   internal                   = var.internal_load_balancer
   load_balancer_type         = "application"
-  security_groups            = [aws_security_group.alb.id]
+  security_groups            = [aws_security_group.alb[0].id]
   subnets                    = var.public_subnet_ids
   drop_invalid_header_fields = true
   # Live job logs use Server-Sent Events.
   idle_timeout = 300
+
+  lifecycle {
+    precondition {
+      condition     = var.certificate_arn != "" && length(var.public_subnet_ids) > 0
+      error_message = "mode = \"console\" requires certificate_arn and public_subnet_ids."
+    }
+  }
 
   dynamic "access_logs" {
     for_each = var.alb_access_logs_bucket != "" ? [1] : []
@@ -82,6 +93,7 @@ resource "aws_lb" "this" {
 }
 
 resource "aws_lb_target_group" "this" {
+  count                = local.console ? 1 : 0
   name                 = var.name
   port                 = 8080
   protocol             = "HTTP"
@@ -102,7 +114,8 @@ resource "aws_lb_target_group" "this" {
 }
 
 resource "aws_lb_listener" "https" {
-  load_balancer_arn = aws_lb.this.arn
+  count             = local.console ? 1 : 0
+  load_balancer_arn = aws_lb.this[0].arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = var.ssl_policy
@@ -110,14 +123,15 @@ resource "aws_lb_listener" "https" {
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.this.arn
+    target_group_arn = aws_lb_target_group.this[0].arn
   }
 
   tags = local.tags
 }
 
 resource "aws_lb_listener" "http_redirect" {
-  load_balancer_arn = aws_lb.this.arn
+  count             = local.console ? 1 : 0
+  load_balancer_arn = aws_lb.this[0].arn
   port              = 80
   protocol          = "HTTP"
 

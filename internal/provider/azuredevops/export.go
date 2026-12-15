@@ -262,6 +262,18 @@ func (p *Provider) fetchACL(ctx context.Context, org, ns, token string, recurse 
 	return doc, nil
 }
 
+// resetCaches forgets project-wide listings. Every run starts with a
+// discovery, and a long-lived engine (daemon, server) must not keep
+// exporting the policies and hooks it read in its first run.
+func (p *Provider) resetCaches() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	clear(p.projects)
+	clear(p.policies)
+	clear(p.hooks)
+	clear(p.teams)
+}
+
 // projectPolicies lists (and caches) branch policy configurations of a project.
 func (p *Provider) projectPolicies(ctx context.Context, org string, pr *project) ([]json.RawMessage, error) {
 	p.mu.Lock()

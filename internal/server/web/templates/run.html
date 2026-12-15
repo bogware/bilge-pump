@@ -24,10 +24,12 @@
 <div class="card">
   <h2>Backup result</h2>
   <div class="grid tiles">
-    <div class="tile"><div class="label">Units</div><div class="value">{{.Stats.UnitsTotal}}</div><div class="sub">{{.Stats.UnitsSucceeded}} ok · {{.Stats.UnitsFailed}} failed · {{.Stats.UnitsSkipped}} skipped</div></div>
+    <div class="tile"><div class="label">Units</div><div class="value">{{.Stats.UnitsTotal}}</div><div class="sub">{{.Stats.UnitsSucceeded}} ok · {{.Stats.UnitsUnchanged}} unchanged · {{.Stats.UnitsFailed}} failed · {{.Stats.UnitsSkipped}} skipped</div></div>
     <div class="tile"><div class="label">Snapshots</div><div class="value">{{.Stats.Snapshots}}</div><div class="sub">{{bytes .Stats.BytesUploaded}} uploaded</div></div>
     <div class="tile"><div class="label">Warnings</div><div class="value">{{.Stats.Warnings}}</div></div>
   </div>
+  {{with .SourceAlerts}}<h3>Source alerts</h3><ul>{{range .}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}
+  {{with .NewUnits}}<p class="muted">Backed up for the first time: {{len .}}</p>{{end}}
   {{if .Errors}}<h3>Run errors</h3><ul>{{range .Errors}}<li class="mono">{{.}}</li>{{end}}</ul>{{end}}
   {{if .Units}}
   <h3>Units</h3>

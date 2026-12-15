@@ -5,33 +5,14 @@ data "aws_partition" "current" {}
 locals {
   tags = merge({ "app.kubernetes.io/name" = "bilge-pump", "managed-by" = "terraform" }, var.tags)
 
-  use_postgres  = var.create_rds || var.external_database_url_secret_arn != ""
-  db_secret_arn = var.create_rds ? aws_secretsmanager_secret.database_url[0].arn : var.external_database_url_secret_arn
+  console   = var.mode == "console"
+  scheduled = var.mode == "scheduled"
 
-  bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${var.backup_bucket_name}"
+  create_rds    = var.create_rds && local.console
+  use_postgres  = local.console && (var.create_rds || var.external_database_url_secret_arn != "")
+  db_secret_arn = local.create_rds ? aws_secretsmanager_secret.database_url[0].arn : var.external_database_url_secret_arn
 
-  default_config = yamlencode({
-    version = 1
-    server = {
-      listen     = ":8080"
-      publicUrl  = var.public_url
-      configMode = "database"
-      store = local.use_postgres ? {
-        driver = "postgres"
-        dsn    = "env:BILGE_PUMP_DATABASE_URL"
-        } : {
-        driver = "sqlite"
-        dsn    = null
-      }
-      trustedProxies = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
-    }
-    telemetry = {
-      log     = { format = "json" }
-      metrics = { enabled = true }
-    }
-  })
-
-  config_yaml = var.bilge_pump_config_yaml != "" ? var.bilge_pump_config_yaml : local.default_config
+  bucket_arns = [for b in concat([var.backup_bucket_name], var.copies[*].bucket) : "arn:${data.aws_partition.current.partition}:s3:::${b}"]
 
   environment = merge({
     BILGE_PUMP_CACHE_DIR   = "/data"
@@ -44,6 +25,34 @@ locals {
     local.use_postgres ? { BILGE_PUMP_DATABASE_URL = local.db_secret_arn } : {},
     var.secrets,
   )
+
+  # Shared by the server and the scheduled tasks.
+  container = {
+    name                   = "bilge-pump"
+    image                  = var.image
+    essential              = true
+    user                   = "65532:65532"
+    environment            = [for k, v in local.environment : { name = k, value = v }]
+    secrets                = [for k, v in local.secrets : { name = k, valueFrom = v }]
+    readonlyRootFilesystem = true
+    linuxParameters = {
+      initProcessEnabled = true
+      capabilities       = { drop = ["ALL"] }
+    }
+    mountPoints = [
+      { sourceVolume = "data", containerPath = "/data", readOnly = false },
+      { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false },
+    ]
+    stopTimeout = 120
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.this.name
+        awslogs-region        = data.aws_region.current.region
+        awslogs-stream-prefix = "bilge-pump"
+      }
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "this" {
@@ -65,6 +74,7 @@ resource "aws_ecs_cluster" "this" {
 }
 
 resource "aws_ecs_task_definition" "this" {
+  count                    = local.console ? 1 : 0
   family                   = var.name
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -108,50 +118,24 @@ resource "aws_ecs_task_definition" "this" {
     name = "tmp"
   }
 
-  container_definitions = jsonencode([
-    {
-      name      = "bilge-pump"
-      image     = var.image
-      essential = true
-      # The image is CLI-first; write the bootstrap config from the
-      # environment, then exec the server.
-      entryPoint = ["/bin/sh", "-c"]
-      command    = ["printf '%s' \"$BILGE_PUMP_CONFIG_YAML\" > /tmp/bilge-pump.yaml && exec bilge-pump server --config /tmp/bilge-pump.yaml"]
-      user       = "65532:65532"
-      portMappings = [{
-        containerPort = 8080
-        protocol      = "tcp"
-        name          = "http"
-      }]
-      environment            = [for k, v in local.environment : { name = k, value = v }]
-      secrets                = [for k, v in local.secrets : { name = k, valueFrom = v }]
-      readonlyRootFilesystem = true
-      linuxParameters = {
-        initProcessEnabled = true
-        capabilities       = { drop = ["ALL"] }
-      }
-      mountPoints = [
-        { sourceVolume = "data", containerPath = "/data", readOnly = false },
-        { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false },
-      ]
-      healthCheck = {
-        command     = ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
-        interval    = 30
-        timeout     = 5
-        retries     = 3
-        startPeriod = 60
-      }
-      stopTimeout = 120
-      logConfiguration = {
-        logDriver = "awslogs"
-        options = {
-          awslogs-group         = aws_cloudwatch_log_group.this.name
-          awslogs-region        = data.aws_region.current.region
-          awslogs-stream-prefix = "bilge-pump"
-        }
-      }
+  container_definitions = jsonencode([merge(local.container, {
+    # The image is CLI-first; write the bootstrap config from the
+    # environment, then exec the server.
+    entryPoint = ["/bin/sh", "-c"]
+    command    = ["printf '%s' \"$BILGE_PUMP_CONFIG_YAML\" > /tmp/bilge-pump.yaml && exec bilge-pump server --config /tmp/bilge-pump.yaml"]
+    portMappings = [{
+      containerPort = 8080
+      protocol      = "tcp"
+      name          = "http"
+    }]
+    healthCheck = {
+      command     = ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval    = 30
+      timeout     = 5
+      retries     = 3
+      startPeriod = 60
     }
-  ])
+  })])
 
   tags = local.tags
 
@@ -164,9 +148,10 @@ resource "aws_ecs_task_definition" "this" {
 }
 
 resource "aws_ecs_service" "this" {
+  count                  = local.console ? 1 : 0
   name                   = var.name
   cluster                = aws_ecs_cluster.this.id
-  task_definition        = aws_ecs_task_definition.this.arn
+  task_definition        = aws_ecs_task_definition.this[0].arn
   desired_count          = var.desired_count
   launch_type            = "FARGATE"
   platform_version       = "LATEST"
@@ -185,11 +170,11 @@ resource "aws_ecs_service" "this" {
   network_configuration {
     subnets          = var.private_subnet_ids
     security_groups  = [aws_security_group.task.id]
-    assign_public_ip = false
+    assign_public_ip = var.assign_public_ip
   }
 
   load_balancer {
-    target_group_arn = aws_lb_target_group.this.arn
+    target_group_arn = aws_lb_target_group.this[0].arn
     container_name   = "bilge-pump"
     container_port   = 8080
   }

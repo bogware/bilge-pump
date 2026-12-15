@@ -12,7 +12,7 @@ Prometheus metrics are exposed at `/metrics`:
 |--------|------|--------|-------------|
 | `bilge_pump_runs_total` | counter | `policy`, `status` | Backup runs by outcome (`success`, `partial`, `failed`, `cancelled`) |
 | `bilge_pump_run_duration_seconds` | histogram | `policy` | Duration of backup runs |
-| `bilge_pump_units_total` | counter | `policy`, `status` | Units processed by outcome |
+| `bilge_pump_units_total` | counter | `policy`, `status` | Units processed by outcome (`success`, `unchanged`, `failed`) |
 | `bilge_pump_unit_duration_seconds` | histogram | `policy` | Duration per unit |
 | `bilge_pump_bytes_uploaded_total` | counter | `policy`, `destination` | Bytes written to destinations |
 | `bilge_pump_snapshots_total` | counter | `destination` | Snapshots written |

@@ -3,6 +3,7 @@ package github
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -114,13 +115,32 @@ type retryTransport struct {
 	log *slog.Logger
 
 	mu           sync.Mutex
-	resetAt      time.Time // primary limit exhausted until
+	resetAt      map[budget]time.Time // primary limits exhausted until
 	lastMutation time.Time
 	mutMu        sync.Mutex
 }
 
+// budget identifies one primary rate limit. GitHub counts each credential
+// (for an App: each organization it is installed on) and each kind of API
+// separately, so running out of one must not hold up the others.
+type budget struct {
+	credential [sha256.Size]byte
+	resource   string // core | graphql | search
+}
+
+func budgetOf(req *http.Request) budget {
+	b := budget{credential: sha256.Sum256([]byte(req.Header.Get("Authorization"))), resource: "core"}
+	switch {
+	case strings.HasSuffix(req.URL.Path, "/graphql"):
+		b.resource = "graphql"
+	case strings.Contains(req.URL.Path, "/search/"):
+		b.resource = "search"
+	}
+	return b
+}
+
 func newRetryTransport(next http.RoundTripper, hc config.HTTPClient, c clock) *retryTransport {
-	rt := &retryTransport{next: next, clock: c, maxRetries: hc.MaxRetries, timeout: hc.Timeout.D(), mutationGap: defaultMutationGap}
+	rt := &retryTransport{next: next, clock: c, resetAt: map[budget]time.Time{}, maxRetries: hc.MaxRetries, timeout: hc.Timeout.D(), mutationGap: defaultMutationGap}
 	if rt.maxRetries <= 0 {
 		rt.maxRetries = defaultMaxRetries
 	}
@@ -156,7 +176,7 @@ func idempotent(m string) bool {
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	for attempt := 0; ; attempt++ {
-		if err := t.waitPrimary(ctx); err != nil {
+		if err := t.waitPrimary(req); err != nil {
 			return nil, err
 		}
 		if t.limiter != nil {
@@ -189,7 +209,7 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			continue
 		}
 		resp.Body = &cancelBody{ReadCloser: resp.Body, cancel: cancel}
-		t.observe(resp)
+		t.observe(req, resp)
 
 		wait, retry, budget := t.classify(resp, attempt)
 		if !retry {
@@ -267,24 +287,23 @@ func backoff(attempt int, base, maxD time.Duration) time.Duration {
 	return d/2 + time.Duration(rand.Int64N(int64(d/2)+1)) //nolint:gosec // jitter, not security sensitive
 }
 
-func (t *retryTransport) waitPrimary(ctx context.Context) error {
+func (t *retryTransport) waitPrimary(req *http.Request) error {
+	b := budgetOf(req)
 	t.mu.Lock()
-	until := t.resetAt
+	until, ok := t.resetAt[b]
 	t.mu.Unlock()
-	now := t.clock.Now()
-	if until.IsZero() || !now.Before(until) {
+	if !ok {
 		return nil
 	}
-	d := until.Sub(now) + time.Second
-	if d > maxPrimaryWait {
-		d = maxPrimaryWait
-	}
-	if err := t.clock.Sleep(ctx, d); err != nil {
-		return err
+	if now := t.clock.Now(); now.Before(until) {
+		d := min(until.Sub(now)+time.Second, maxPrimaryWait)
+		if err := t.clock.Sleep(req.Context(), d); err != nil {
+			return err
+		}
 	}
 	t.mu.Lock()
-	if !t.resetAt.After(until) {
-		t.resetAt = time.Time{}
+	if !t.resetAt[b].After(until) {
+		delete(t.resetAt, b)
 	}
 	t.mu.Unlock()
 	return nil
@@ -308,7 +327,7 @@ func (t *retryTransport) paceMutation(ctx context.Context) error {
 }
 
 // observe records primary rate limit state from response headers.
-func (t *retryTransport) observe(resp *http.Response) {
+func (t *retryTransport) observe(req *http.Request, resp *http.Response) {
 	rem := resp.Header.Get("X-RateLimit-Remaining")
 	reset := resp.Header.Get("X-RateLimit-Reset")
 	if rem != "0" || reset == "" {
@@ -318,9 +337,17 @@ func (t *retryTransport) observe(resp *http.Response) {
 	if err != nil {
 		return
 	}
+	until := time.Unix(sec, 0)
+	b := budgetOf(req)
 	t.mu.Lock()
-	t.resetAt = time.Unix(sec, 0)
+	first := until.After(t.resetAt[b])
+	t.resetAt[b] = until
 	t.mu.Unlock()
+	// Many requests may run into the same limit; report it once.
+	if wait := until.Sub(t.clock.Now()); first && wait >= longWait && t.log != nil {
+		t.log.Warn("GitHub rate limit used up; requests continue after the reset", "limit", resp.Header.Get("X-RateLimit-Limit"),
+			"api", b.resource, "wait", wait.Round(time.Second).String(), "reset", until.UTC().Format(time.RFC3339))
+	}
 }
 
 // classify decides whether to retry. budget reports whether the retry

@@ -45,7 +45,7 @@ func pagerDutyDedupKey(ev Event) string {
 
 func (p *pagerDuty) severity(ev Event) string {
 	s := ev.Severity
-	if p.cfg.Severity != "" && isFailure(ev.Type) && ev.Type != EventWarning && ev.Type != EventPartial {
+	if p.cfg.Severity != "" && isFailure(ev.Type) && ev.Type != EventWarning && ev.Type != EventPartial && ev.Type != EventSourceAlert {
 		s = p.cfg.Severity
 	}
 	switch s {

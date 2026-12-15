@@ -18,6 +18,9 @@ const (
 	EventVerifyFailure  = "verify-failure"
 	EventRestoreSuccess = "restore-success"
 	EventRestoreFailure = "restore-failure"
+	// EventSourceAlert reports changes in a source that can mean damage or
+	// tampering: rewritten history, deleted tags, missing repositories.
+	EventSourceAlert = "source-alert"
 )
 
 // Event is a notification payload. It must never contain secrets.
@@ -30,12 +33,21 @@ type Event struct {
 	Summary string    `json:"summary"`
 	// Facts are key/value pairs rendered as a table (units, bytes, duration...).
 	Facts []Fact `json:"facts,omitempty"`
-	// Failures lists failed units / checks (truncated by notifiers as needed).
+	// Failures lists failed units / checks, or the changes of a source
+	// alert (truncated by notifiers as needed).
 	Failures []string `json:"failures,omitempty"`
 	// URL links to the run in the web console, when available.
 	URL string `json:"url,omitempty"`
 	// Severity: critical | error | warning | info
 	Severity string `json:"severity"`
+}
+
+// FailuresTitle is the heading for Failures.
+func (e Event) FailuresTitle() string {
+	if e.Type == EventSourceAlert {
+		return "Changes"
+	}
+	return "Failures"
 }
 
 // Fact is a labelled value.

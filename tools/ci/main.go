@@ -100,8 +100,14 @@ func run(name string, args ...string) error {
 }
 
 func output(name string, args ...string) (string, error) {
-	out, err := exec.CommandContext(context.Background(), name, args...).CombinedOutput()
-	return string(out), err
+	// Standard error is kept apart: go reports module downloads there.
+	var stdout, stderr strings.Builder
+	cmd := exec.CommandContext(context.Background(), name, args...)
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return stdout.String() + stderr.String(), err
+	}
+	return stdout.String(), nil
 }
 
 func have(bin string) bool {

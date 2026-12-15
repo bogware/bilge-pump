@@ -121,6 +121,20 @@ type WriteAccessReporter interface {
 	WriteAccess(ctx context.Context) (canWrite, known bool, detail string, err error)
 }
 
+// Fingerprinter is implemented by providers that can cheaply tell whether a
+// repository's metadata changed. It lets a run keep the existing snapshot of
+// a quiet repository instead of exporting everything again.
+type Fingerprinter interface {
+	// Fingerprints returns, by unit key, a string that changes whenever the
+	// platform signals activity in the unit (issues, pull requests,
+	// releases, settings, ...). Git refs are compared by the engine and need
+	// not be included. Units whose state cannot be determined are left out,
+	// and are then captured in full. An error reports why units are
+	// missing; the returned map is still valid. kinds are the artifacts the
+	// run captures; providers may ignore activity in other kinds.
+	Fingerprints(ctx context.Context, units []model.Unit, kinds model.ArtifactSet) (map[string]string, error)
+}
+
 // ImportReport summarises a metadata restore.
 type ImportReport struct {
 	Created  map[model.ArtifactKind]int `json:"created"`

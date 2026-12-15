@@ -21,6 +21,7 @@ import (
 // Explicitly listed repositories ("org/project/repo") produce only their
 // repo unit.
 func (p *Provider) Discover(ctx context.Context, fn func(model.Unit) error) error {
+	p.resetCaches()
 	seen := map[string]bool{}
 	emit := func(u model.Unit) error {
 		k := u.Key()

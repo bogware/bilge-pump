@@ -154,6 +154,9 @@ jobs:
       - name: Terraform fmt and validate
         working-directory: deploy/aws/ecs
         run: |
-          terraform fmt -check -recursive
-          terraform init -backend=false -input=false
-          terraform validate
+          terraform fmt -check -recursive ..
+          for dir in . ../bucket examples/scheduled; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+          terraform test

@@ -20,6 +20,7 @@ const (
 	DefaultWorkers         = 2
 	DefaultDrillSampleSize = 5
 	DefaultDrillMaxAge     = Duration(48 * time.Hour)
+	DefaultFullEvery       = Duration(7 * 24 * time.Hour)
 	DefaultBundleFullEvery = 30
 	DefaultBundleFullIntvl = Duration(30 * 24 * time.Hour)
 	DefaultSessionTTL      = Duration(12 * time.Hour)
@@ -107,6 +108,12 @@ func ApplyDefaults(c *Config) {
 		if p.Schedule.MissedRuns == "" {
 			p.Schedule.MissedRuns = "skip"
 		}
+		if p.Incremental.SkipUnchanged == nil {
+			p.Incremental.SkipUnchanged = Bool(true)
+		}
+		if p.Incremental.FullEvery == 0 {
+			p.Incremental.FullEvery = DefaultFullEvery
+		}
 		if p.Retention.Prune == nil {
 			p.Retention.Prune = Bool(true)
 		}
@@ -135,7 +142,7 @@ func ApplyDefaults(c *Config) {
 	for i := range c.Notifications {
 		n := &c.Notifications[i]
 		if len(n.On) == 0 {
-			n.On = []string{"failure", "partial", "drill-failure", "verify-failure"}
+			n.On = []string{"failure", "partial", "drill-failure", "verify-failure", "source-alert"}
 		}
 		if n.Email != nil {
 			if n.Email.Port == 0 {

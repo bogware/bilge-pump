@@ -20,7 +20,7 @@ func emoji(t string) string {
 	switch t {
 	case EventSuccess, EventDrillSuccess, EventRestoreSuccess:
 		return ":white_check_mark:"
-	case EventPartial, EventWarning:
+	case EventPartial, EventWarning, EventSourceAlert:
 		return ":warning:"
 	default:
 		return ":rotating_light:"
@@ -52,7 +52,7 @@ func slackPayload(ev Event) map[string]any {
 	}
 	if len(ev.Failures) > 0 {
 		lines := truncate(ev.Failures, 10)
-		txt := "*Failures*\n• " + strings.Join(lines, "\n• ")
+		txt := "*" + ev.FailuresTitle() + "*\n• " + strings.Join(lines, "\n• ")
 		blocks = append(blocks, map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": clip(txt, 2900)}})
 	}
 	ctxElems := []any{map[string]any{"type": "mrkdwn", "text": fmt.Sprintf("bilge-pump • %s • %s", ev.Type, ev.Time.UTC().Format(time.RFC3339))}}
@@ -84,7 +84,7 @@ func (t *teams) Send(ctx context.Context, ev Event) error {
 func teamsPayload(ev Event) map[string]any {
 	color := "Good"
 	switch {
-	case ev.Type == EventPartial || ev.Type == EventWarning:
+	case ev.Type == EventPartial || ev.Type == EventWarning || ev.Type == EventSourceAlert:
 		color = "Warning"
 	case isFailure(ev.Type):
 		color = "Attention"
@@ -101,7 +101,7 @@ func teamsPayload(ev Event) map[string]any {
 		body = append(body, map[string]any{"type": "FactSet", "facts": facts})
 	}
 	if len(ev.Failures) > 0 {
-		body = append(body, map[string]any{"type": "TextBlock", "text": "Failures", "weight": "Bolder", "wrap": true})
+		body = append(body, map[string]any{"type": "TextBlock", "text": ev.FailuresTitle(), "weight": "Bolder", "wrap": true})
 		body = append(body, map[string]any{"type": "TextBlock", "text": "- " + strings.Join(truncate(ev.Failures, 15), "\n- "), "wrap": true})
 	}
 	body = append(body, map[string]any{"type": "TextBlock", "text": fmt.Sprintf("bilge-pump · %s · %s", ev.Type, ev.Time.UTC().Format(time.RFC3339)), "isSubtle": true, "size": "Small", "wrap": true})

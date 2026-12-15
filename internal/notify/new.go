@@ -48,6 +48,11 @@ func New(_ context.Context, cfg config.Notifier, secrets SecretFunc) (Notifier, 
 			return nil, errors.New("email section is required")
 		}
 		return newEmail(b, *cfg.Email)
+	case "sns":
+		if cfg.SNS == nil || cfg.SNS.TopicARN == "" {
+			return nil, errors.New("sns.topicArn is required")
+		}
+		return &snsTopic{base: b, cfg: *cfg.SNS}, nil
 	case "webhook":
 		if cfg.Webhook == nil || cfg.Webhook.URL == "" {
 			return nil, errors.New("webhook.url is required")
@@ -175,7 +180,7 @@ func severityFor(t string) string {
 	switch t {
 	case EventFailure, EventDrillFailure, EventVerifyFailure, EventRestoreFailure:
 		return "error"
-	case EventPartial, EventWarning:
+	case EventPartial, EventWarning, EventSourceAlert:
 		return "warning"
 	default:
 		return "info"
@@ -185,7 +190,7 @@ func severityFor(t string) string {
 // isFailure reports whether the event type signals a problem.
 func isFailure(t string) bool {
 	switch t {
-	case EventFailure, EventPartial, EventWarning, EventDrillFailure, EventVerifyFailure, EventRestoreFailure:
+	case EventFailure, EventPartial, EventWarning, EventDrillFailure, EventVerifyFailure, EventRestoreFailure, EventSourceAlert:
 		return true
 	}
 	return false

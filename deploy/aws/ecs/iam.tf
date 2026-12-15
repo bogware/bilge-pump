@@ -96,7 +96,7 @@ data "aws_iam_policy_document" "task" {
       "s3:GetBucketObjectLockConfiguration",
       "s3:ListBucketMultipartUploads",
     ]
-    resources = [local.bucket_arn]
+    resources = local.bucket_arns
   }
 
   statement {
@@ -115,7 +115,7 @@ data "aws_iam_policy_document" "task" {
     ]
     # Deliberately NOT granted: s3:BypassGovernanceRetention,
     # s3:DeleteObjectVersion, s3:PutBucketObjectLockConfiguration.
-    resources = ["${local.bucket_arn}/*"]
+    resources = [for a in local.bucket_arns : "${a}/*"]
   }
 
   dynamic "statement" {
@@ -124,6 +124,33 @@ data "aws_iam_policy_document" "task" {
       sid       = "KeyringAndSSE"
       actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
       resources = var.kms_key_arns
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.managed ? [1] : []
+    content {
+      sid       = "BackupKeyring"
+      actions   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:DescribeKey"]
+      resources = [local.encryption_key_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(local.copy_key_arns) > 0 ? [1] : []
+    content {
+      sid       = "CopyBucketSSE"
+      actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
+      resources = local.copy_key_arns
+    }
+  }
+
+  dynamic "statement" {
+    for_each = local.create_alerts ? [1] : []
+    content {
+      sid       = "PublishAlerts"
+      actions   = ["sns:Publish"]
+      resources = [aws_sns_topic.alerts[0].arn]
     }
   }
 

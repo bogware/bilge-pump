@@ -16,6 +16,7 @@
       <div><label for="units">Units</label><textarea id="units" name="units" rows="3" placeholder="example-org/widgets&#10;example-org/*-service"></textarea><div class="hint">One unit key or owner/name glob per line.</div></div>
     </fieldset>
     <label class="inline"><input type="checkbox" name="dryRun" value="1"> Dry run (discover and plan only)</label>
+    <label class="inline"><input type="checkbox" name="full" value="1"> Back up unchanged repositories too</label>
     <button class="btn primary" type="submit">Queue backup</button>
   </form>
   {{else}}<p class="empty">No policies configured.</p>{{end}}

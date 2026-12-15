@@ -15,6 +15,11 @@ const (
 	TagTrigger     = "trigger" // schedule | manual | api | drill
 	TagHost        = "host"
 	TagToolVersion = "tool-version"
+	// TagSourceState is a digest of everything bilge-pump can cheaply observe
+	// about the source just before the snapshot was captured. A later run
+	// that observes the same digest may keep this snapshot instead of
+	// writing another one. Absent when the capture was incomplete.
+	TagSourceState = "source-state"
 	TagUser        = "user" // custom user tags are prefixed "user." by convention
 )
 

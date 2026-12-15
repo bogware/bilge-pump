@@ -111,7 +111,7 @@ notifications:
     type: slack
     slack:
       webhookUrl: env:SLACK_WEBHOOK_URL
-    events: [failure, partial, drill-failure, verify-failure]
+    events: [failure, partial, drill-failure, verify-failure, source-alert]
 
 telemetry:
   log:

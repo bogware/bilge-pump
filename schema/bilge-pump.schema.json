@@ -685,6 +685,19 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "Incremental": {
+      "properties": {
+        "skipUnchanged": {
+          "type": "boolean"
+        },
+        "fullEvery": {
+          "type": "string",
+          "pattern": "^-?([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h|d|w|y))+$|^0$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "KeyWrapper": {
       "properties": {
         "type": {
@@ -844,6 +857,7 @@
             "slack",
             "teams",
             "email",
+            "sns",
             "webhook",
             "pagerduty"
           ]
@@ -862,6 +876,9 @@
         },
         "email": {
           "$ref": "#/$defs/EmailNotifier"
+        },
+        "sns": {
+          "$ref": "#/$defs/SNSNotifier"
         },
         "webhook": {
           "$ref": "#/$defs/WebhookNotifier"
@@ -1019,6 +1036,9 @@
         },
         "artifacts": {
           "$ref": "#/$defs/ArtifactSelection"
+        },
+        "incremental": {
+          "$ref": "#/$defs/Incremental"
         },
         "retention": {
           "$ref": "#/$defs/Retention"
@@ -1244,6 +1264,18 @@
         "host",
         "username",
         "path"
+      ]
+    },
+    "SNSNotifier": {
+      "properties": {
+        "topicArn": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "topicArn"
       ]
     },
     "Schedule": {

@@ -164,6 +164,23 @@ func (b *Builtin) Mirror(ctx context.Context, url, dir string, opts MirrorOption
 	return nil
 }
 
+// IsAncestor implements Engine.
+func (b *Builtin) IsAncestor(_ context.Context, dir, old, now string) (bool, error) {
+	repo, err := openBare(dir)
+	if err != nil {
+		return false, err
+	}
+	oc, err := resolveCommit(repo, old)
+	if err != nil {
+		return false, err
+	}
+	nc, err := resolveCommit(repo, now)
+	if err != nil {
+		return false, err
+	}
+	return oc.IsAncestor(nc)
+}
+
 // ListRefs implements Engine.
 func (b *Builtin) ListRefs(_ context.Context, dir string) ([]Ref, error) {
 	repo, err := openBare(dir)

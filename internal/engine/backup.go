@@ -29,6 +29,19 @@ import (
 	"github.com/bogware/bilge-pump/internal/version"
 )
 
+// Reasons recorded for git artifacts that could not be captured.
+const (
+	reasonFetchFailed     = "fetch failed"
+	reasonWikiUnavailable = "wiki not available: "
+)
+
+// pullRefPrefixes are the refs platforms keep for pull requests.
+var pullRefPrefixes = []string{"refs/pull/", "refs/pull-requests/", "refs/merge-requests/"}
+
+func capturesWiki(u model.Unit) bool {
+	return u.Repo.WikiURL != "" && (u.Repo.HasWiki || u.Provider != "github")
+}
+
 func nowUTC() time.Time { return time.Now().UTC() }
 
 // resolvePolicy returns the named policy, defaulting to the only policy.
@@ -199,7 +212,8 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	if runID == "" {
 		runID = model.NewID(start)
 	}
-	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags}
+	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags,
+		Full: req.Full || len(req.Tags) > 0} // a run with its own tags is meant to leave tagged snapshots behind
 	if pol.RunTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, pol.RunTimeout.D())
@@ -255,20 +269,44 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 		return e.finishRun(ctx, pol, res), nil
 	}
 
+	det := e.newChangeDetector(capCtx, pol, units, kinds, opened, res.Full)
+	if len(req.Units) == 0 && len(derrs) == 0 && len(sources) == len(pol.Sources) {
+		e.compareUnits(pol, res, units, det.newest)
+	}
+	confirmed := confirmations{}
 	var mu sync.Mutex
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(pol.Concurrency)
 	for _, d := range units {
 		g.Go(func() error {
-			ur := e.backupUnitWithRetry(gctx, pol, res, d, kinds, opened, req.Tags)
+			state := det.observe(guard.WithGuard(gctx, guard.NewCapture(e.ledger, runID)), d)
+			pending := det.pending(d.unit.Key(), state, opened)
+			var ur UnitResult
+			if len(pending) == 0 {
+				ur = e.unchangedUnit(pol, res, d)
+			} else {
+				ur = e.backupUnitWithRetry(gctx, pol, res, d, kinds, pending, req.Tags, state.digest, det.previous(d.unit.Key()))
+			}
 			mu.Lock()
+			defer mu.Unlock()
 			res.Units = append(res.Units, ur)
-			mu.Unlock()
+			for name := range opened {
+				if _, p := pending[name]; !p {
+					if confirmed[name] == nil {
+						confirmed[name] = map[string]confirmation{}
+					}
+					confirmed[name][ur.UnitKey] = confirmation{SnapshotID: det.newest[name][ur.UnitKey].ID, At: start}
+				}
+			}
 			return nil
 		})
 	}
 	_ = g.Wait()
+	det.report()
 	sort.Slice(res.Units, func(i, j int) bool { return res.Units[i].UnitKey < res.Units[j].UnitKey })
+	if err := e.saveConfirmations(pol.Name, confirmed); err != nil {
+		e.log.Warn("could not record unchanged repositories; drills may report them as old", "policy", pol.Name, "error", err.Error())
+	}
 
 	if config.BoolOr(pol.Retention.Prune, true) && ctx.Err() == nil {
 		prs, err := e.prune(ctx, PruneRequest{Policy: pol.Name, Destinations: keys(opened)})
@@ -297,11 +335,14 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 			res.Stats.UnitsSucceeded++
 		case StatusFailed:
 			res.Stats.UnitsFailed++
+		case StatusUnchanged:
+			res.Stats.UnitsUnchanged++
 		}
 		res.Stats.Snapshots += len(u.Snapshots)
 		res.Stats.BytesUploaded += u.Bytes
 		res.Stats.Warnings += len(u.Warnings)
 	}
+	ok := res.Stats.UnitsSucceeded + res.Stats.UnitsUnchanged
 	if res.Status != StatusFailed {
 		switch {
 		case ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled):
@@ -313,7 +354,7 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 			}
 		case res.Stats.UnitsFailed == 0 && len(res.Errors) == 0:
 			res.Status = StatusSuccess
-		case res.Stats.UnitsSucceeded > 0:
+		case ok > 0:
 			res.Status = StatusPartial
 		default:
 			res.Status = StatusFailed
@@ -327,7 +368,7 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 			lvl = "warn"
 		}
 	}
-	msg := fmt.Sprintf("backup run %s finished: %s (%d/%d units ok, %d snapshots, %s)", res.RunID, res.Status, res.Stats.UnitsSucceeded, res.Stats.UnitsTotal, res.Stats.Snapshots, dur.Round(time.Second))
+	msg := fmt.Sprintf("backup run %s finished: %s (%d/%d units ok, %d unchanged, %d snapshots, %s)", res.RunID, res.Status, ok, res.Stats.UnitsTotal, res.Stats.UnitsUnchanged, res.Stats.Snapshots, dur.Round(time.Second))
 	if res.DryRun {
 		msg = fmt.Sprintf("backup dry run %s finished: %d units would be backed up, nothing written (%s)", res.RunID, res.Stats.UnitsTotal, dur.Round(time.Second))
 	}
@@ -335,7 +376,7 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 		Message: msg,
 		Fields: map[string]any{
 			"status": string(res.Status), "durationSec": dur.Seconds(), "unitsTotal": res.Stats.UnitsTotal,
-			"unitsSucceeded": res.Stats.UnitsSucceeded, "unitsFailed": res.Stats.UnitsFailed, "bytesUploaded": res.Stats.BytesUploaded,
+			"unitsSucceeded": res.Stats.UnitsSucceeded, "unitsUnchanged": res.Stats.UnitsUnchanged, "unitsFailed": res.Stats.UnitsFailed, "bytesUploaded": res.Stats.BytesUploaded,
 		}})
 	if !res.DryRun {
 		e.notifyRun(context.WithoutCancel(ctx), pol, res)
@@ -344,13 +385,10 @@ func (e *Engine) finishRun(ctx context.Context, pol *config.Policy, res *RunResu
 }
 
 func (e *Engine) notifyRun(ctx context.Context, pol *config.Policy, res *RunResult) {
-	if e.notifier == nil || len(pol.Notifications) == 0 {
-		return
-	}
 	ev := notify.Event{
 		Time: res.FinishedAt, Policy: pol.Name, RunID: res.RunID,
 		Facts: []notify.Fact{
-			{Name: "Units", Value: fmt.Sprintf("%d ok / %d failed / %d total", res.Stats.UnitsSucceeded, res.Stats.UnitsFailed, res.Stats.UnitsTotal)},
+			{Name: "Units", Value: fmt.Sprintf("%d backed up / %d unchanged / %d failed / %d total", res.Stats.UnitsSucceeded, res.Stats.UnitsUnchanged, res.Stats.UnitsFailed, res.Stats.UnitsTotal)},
 			{Name: "Snapshots", Value: fmt.Sprint(res.Stats.Snapshots)},
 			{Name: "Uploaded", Value: humanBytes(res.Stats.BytesUploaded)},
 			{Name: "Duration", Value: res.FinishedAt.Sub(res.StartedAt).Round(time.Second).String()},
@@ -385,6 +423,7 @@ func (e *Engine) notifyRun(ctx context.Context, pol *config.Policy, res *RunResu
 		e.dispatch(ctx, pol.Notifications, w)
 	}
 	e.dispatch(ctx, pol.Notifications, ev)
+	e.notifySourceAlerts(ctx, pol, res, ev)
 }
 
 func (e *Engine) dispatch(ctx context.Context, names []string, ev notify.Event) {
@@ -396,7 +435,10 @@ func (e *Engine) dispatch(ctx context.Context, names []string, ev notify.Event) 
 	}
 }
 
-func (e *Engine) backupUnitWithRetry(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string) UnitResult {
+// backupUnitWithRetry captures a unit and writes it to dests. state is the
+// source state observed beforehand ("" when unknown), prev the unit's newest
+// snapshot (zero when there is none).
+func (e *Engine) backupUnitWithRetry(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string, state string, prev model.SnapshotInfo) UnitResult {
 	var ur UnitResult
 	// A retry only writes to destinations that have not succeeded yet:
 	// rewriting the others would add snapshots, which on immutable storage
@@ -419,7 +461,7 @@ func (e *Engine) backupUnitWithRetry(ctx context.Context, pol *config.Policy, ru
 				return finish()
 			}
 		}
-		ur = e.backupUnit(ctx, pol, run, d, kinds, pending, tags)
+		ur = e.backupUnit(ctx, pol, run, d, kinds, pending, tags, state, prev)
 		for name, id := range ur.Snapshots {
 			written[name] = id
 			delete(pending, name)
@@ -432,7 +474,7 @@ func (e *Engine) backupUnitWithRetry(ctx context.Context, pol *config.Policy, ru
 	return finish()
 }
 
-func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string) (ur UnitResult) {
+func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, dests map[string]*destination, tags map[string]string, state string, prev model.SnapshotInfo) (ur UnitResult) {
 	u := d.unit
 	ur = UnitResult{UnitKey: u.Key(), Unit: u, Status: StatusRunning, Snapshots: map[string]string{}}
 	start := time.Now()
@@ -465,15 +507,21 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 	}
 	defer func() { _ = fl.Unlock() }()
 
-	m, err := e.capture(guard.WithGuard(ctx, guard.NewCapture(e.ledger, run.RunID)), pol, run.RunID, d, kinds, ws)
+	m, err := e.capture(guard.WithGuard(ctx, guard.NewCapture(e.ledger, run.RunID)), pol, run, d, kinds, ws)
 	if err != nil {
 		ur.Status, ur.Error = StatusFailed, redact.Error(err)
 		return ur
 	}
 	ur.Warnings = m.Warnings
 	ur.Skipped = m.Skipped
+	if kinds.Has(model.ArtifactGit) {
+		ur.Changes = e.refChanges(ctx, prev, m, filepath.Join(ws, model.WorkspaceRepoDir))
+	}
 
 	snapTags := map[string]string{model.TagRun: run.RunID, model.TagPolicy: pol.Name, model.TagSource: d.source, model.TagTrigger: run.Trigger, model.TagHost: e.hostname, model.TagToolVersion: version.Current()}
+	if state != "" && completeCapture(m) {
+		snapTags[model.TagSourceState] = state
+	}
 	for k, v := range pol.Tags {
 		snapTags["user."+k] = v
 	}
@@ -537,7 +585,8 @@ func (e *Engine) checkWritten(ctx context.Context, d *destination, info model.Sn
 }
 
 // capture updates the unit workspace and writes its manifest.
-func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, d discovered, kinds model.ArtifactSet, ws string) (*model.UnitManifest, error) {
+func (e *Engine) capture(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, ws string) (*model.UnitManifest, error) {
+	runID := run.RunID
 	u := d.unit
 	caps := d.prov.Capabilities()
 	m := &model.UnitManifest{FormatVersion: model.ManifestFormatVersion, Unit: u, CapturedAt: nowUTC(), ToolVersion: version.Current(), RunID: runID}
@@ -554,7 +603,7 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 		phase("fetch")
 		opts := gitx.MirrorOptions{Credentials: creds}
 		if !kinds.Has(model.ArtifactPullRefs) {
-			opts.ExcludeRefPrefixes = []string{"refs/pull/", "refs/pull-requests/", "refs/merge-requests/"}
+			opts.ExcludeRefPrefixes = pullRefPrefixes
 		}
 		repoDir := filepath.Join(ws, model.WorkspaceRepoDir)
 		empty := false
@@ -600,7 +649,7 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 				st, err := e.git.LFSFetchAll(ctx, repoDir, u.Repo.CloneURL, lfsDir, creds)
 				if err != nil {
 					m.Warnings = append(m.Warnings, "LFS fetch failed: "+redact.Error(err))
-					m.Skipped = append(m.Skipped, model.SkippedArtifact{Kind: model.ArtifactLFS, Reason: "fetch failed"})
+					m.Skipped = append(m.Skipped, model.SkippedArtifact{Kind: model.ArtifactLFS, Reason: reasonFetchFailed})
 				} else {
 					m.LFSObjects, m.LFSBytes = st.Objects, st.Bytes
 					m.Artifacts = append(m.Artifacts, model.ArtifactEntry{Kind: model.ArtifactLFS, Path: model.WorkspaceLFSDir, Count: st.Objects, Bytes: st.Bytes})
@@ -608,7 +657,7 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 			}
 		}
 
-		if kinds.Has(model.ArtifactWiki) && u.Repo.WikiURL != "" && (u.Repo.HasWiki || u.Provider != "github") {
+		if kinds.Has(model.ArtifactWiki) && capturesWiki(u) {
 			phase("wiki")
 			wikiDir := filepath.Join(ws, model.WorkspaceWikiDir)
 			if err := e.git.Mirror(ctx, u.Repo.WikiURL, wikiDir, gitx.MirrorOptions{Credentials: creds}); err != nil {
@@ -617,7 +666,7 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 				} else {
 					// Uninitialized wikis are reported as "not found" by most platforms.
 					_ = os.RemoveAll(wikiDir)
-					m.Skipped = append(m.Skipped, model.SkippedArtifact{Kind: model.ArtifactWiki, Reason: "wiki not available: " + redact.Error(err)})
+					m.Skipped = append(m.Skipped, model.SkippedArtifact{Kind: model.ArtifactWiki, Reason: reasonWikiUnavailable + redact.Error(err)})
 				}
 			} else if wrefs, err := e.git.ListRefs(ctx, wikiDir); err == nil {
 				m.WikiRefs = refMap(wrefs)
@@ -646,23 +695,26 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 	// unit are reported by the provider through MetadataWriter.Skip.
 	meta := model.ArtifactSet{}
 	for k := range kinds {
-		switch k {
-		case model.ArtifactGit, model.ArtifactPullRefs, model.ArtifactLFS, model.ArtifactWiki:
-			continue
-		}
-		if caps.Backup.Has(k) {
+		if !isGitKind(k) && caps.Backup.Has(k) {
 			meta[k] = true
 		}
 	}
-	ww, err := provider.NewWorkspaceWriter(ws)
+	m.MetadataFullAt = m.CapturedAt
+	ww, err := provider.NewWorkspaceWriterReusing(ws, func(prev *model.UnitManifest) bool { return !run.Full && reusable(pol, prev, m) })
 	if err != nil {
 		return nil, err
+	}
+	if prev := ww.Previous(); prev != nil {
+		m.MetadataFullAt = prev.FullAt()
 	}
 	if len(meta) > 0 {
 		phase("metadata")
 		if err := d.prov.Export(ctx, u, meta, ww); err != nil {
 			return nil, fmt.Errorf("exporting metadata: %w", err)
 		}
+	}
+	if err := ww.Finish(); err != nil {
+		return nil, err
 	}
 	entries, skipped, warnings := ww.Result()
 	m.Artifacts = append(m.Artifacts, entries...)

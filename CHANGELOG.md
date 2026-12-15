@@ -8,6 +8,47 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+### Added
+
+- Repositories that have not changed since their newest snapshot keep it
+  instead of being exported again, which saves most of the API calls and
+  time in large organizations. Every repository is still captured in full at
+  least every 7 days (`policies[].incremental`). `backup --full` captures
+  everything.
+- In a repository or project that did change, reviews, comments, revisions,
+  threads, release assets and attachments are fetched only for the items
+  that changed.
+- Source alerts: runs compare branches and tags with the previous snapshot
+  and warn about rewritten default branches, moved or deleted tags, mass
+  deletion, and repositories that disappeared. The new `source-alert` event is
+  part of the default notification subscription.
+- Amazon SNS notifications (`type: sns`).
+- AWS module: `mode = "scheduled"` runs backups, verification and restore
+  drills as Fargate tasks started by EventBridge Scheduler, with nothing
+  running in between. The module can generate the whole configuration from a
+  list of `sources`, and adds an SNS topic with alarms for missed backups and
+  failed tasks, copies in other regions or accounts, and a `bucket` module for
+  them.
+- The server logs a `job finished` line for every job.
+
+### Fixed
+
+- GitHub: an exhausted rate limit held up every organization and API of a
+  source. Limits are now tracked per App installation and API, and long
+  waits are logged.
+- Git remotes over HTTPS that need credentials: verifying a replica and the
+  first write to a new remote failed with an authentication error when using
+  system git.
+- Commands started inside a damaged git repository could not list the refs of
+  remotes.
+- A download that fails halfway no longer leaves a partial file in the
+  snapshot.
+- Azure DevOps: a long-running daemon or server kept backing up the branch
+  policies and service hooks it had read in its first run.
+- AWS module: `create_rds = true` failed because RDS for PostgreSQL doesn't
+  accept a hyphen in the database and user name.
+- Builds installed with `go install` report their version.
+
 ## [0.5.0] - 2026-12-14
 
 The first public release.

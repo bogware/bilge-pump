@@ -360,6 +360,7 @@ func (a *api) download(ctx context.Context, rawURL, accept string, w io.Writer, 
 type gqlErr struct {
 	Type    string `json:"type"`
 	Message string `json:"message"`
+	Path    []any  `json:"path"`
 }
 
 // gqlError is returned when the GraphQL response contains errors.
@@ -390,14 +391,39 @@ func (e *gqlError) has(t string) bool {
 // reset time; NOT_FOUND / FORBIDDEN are mapped to apiError statuses so the
 // caller can Skip.
 func (a *api) graphql(ctx context.Context, query string, vars map[string]any, out any) error {
-	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
+	data, errs, err := a.graphqlPartial(ctx, query, vars)
 	if err != nil {
 		return err
+	}
+	if len(errs) > 0 {
+		ge := &gqlError{Errors: errs}
+		switch {
+		case ge.has("NOT_FOUND"):
+			return &apiError{Status: http.StatusNotFound, Message: ge.Error(), Method: http.MethodPost, Path: "graphql"}
+		case ge.has("FORBIDDEN") || ge.has("INSUFFICIENT_SCOPES"):
+			return &apiError{Status: http.StatusForbidden, Message: ge.Error(), Method: http.MethodPost, Path: "graphql"}
+		default:
+			return ge
+		}
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(data, out)
+}
+
+// graphqlPartial executes a query and returns the data together with any
+// GraphQL errors: GitHub answers a query that touches fields the token may
+// not read with the rest of the data. RATE_LIMITED is retried.
+func (a *api) graphqlPartial(ctx context.Context, query string, vars map[string]any) (json.RawMessage, []gqlErr, error) {
+	body, err := json.Marshal(map[string]any{"query": query, "variables": vars})
+	if err != nil {
+		return nil, nil, err
 	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.ep.GraphQL, bytes.NewReader(body))
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 		req.Header.Set("Content-Type", "application/json")
@@ -405,51 +431,38 @@ func (a *api) graphql(ctx context.Context, query string, vars map[string]any, ou
 		resp, err := a.http.Do(req)
 		if err != nil {
 			if d := guardDenial(err); d != nil {
-				return fmt.Errorf("GitHub GraphQL: %w", d)
+				return nil, nil, fmt.Errorf("GitHub GraphQL: %w", d)
 			}
-			return fmt.Errorf("GitHub GraphQL: %s", redact.Error(err))
+			return nil, nil, fmt.Errorf("GitHub GraphQL: %s", redact.Error(err))
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
 		resp.Body.Close()
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if resp.StatusCode >= 300 {
-			return &apiError{Status: resp.StatusCode, Message: redact.String(strings.TrimSpace(string(data[:min(len(data), 300)]))), Method: http.MethodPost, Path: "graphql"}
+			return nil, nil, &apiError{Status: resp.StatusCode, Message: redact.String(strings.TrimSpace(string(data[:min(len(data), 300)]))), Method: http.MethodPost, Path: "graphql"}
 		}
 		var env struct {
 			Data   json.RawMessage `json:"data"`
 			Errors []gqlErr        `json:"errors"`
 		}
 		if err := json.Unmarshal(data, &env); err != nil {
-			return fmt.Errorf("GitHub GraphQL: invalid response: %w", err)
+			return nil, nil, fmt.Errorf("GitHub GraphQL: invalid response: %w", err)
 		}
-		if len(env.Errors) > 0 {
-			ge := &gqlError{Errors: env.Errors}
-			switch {
-			case ge.has("RATE_LIMITED") && attempt < 10:
-				wait := time.Minute
-				if s, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
-					if d := time.Until(time.Unix(s, 0)) + time.Second; d > 0 && d < maxPrimaryWait {
-						wait = d
-					}
+		if ge := (&gqlError{Errors: env.Errors}); ge.has("RATE_LIMITED") && attempt < 10 {
+			wait := time.Minute
+			if s, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+				if d := time.Until(time.Unix(s, 0)) + time.Second; d > 0 && d < maxPrimaryWait {
+					wait = d
 				}
-				if err := a.clk.Sleep(ctx, wait); err != nil {
-					return err
-				}
-				continue
-			case ge.has("NOT_FOUND"):
-				return &apiError{Status: http.StatusNotFound, Message: ge.Error(), Method: http.MethodPost, Path: "graphql"}
-			case ge.has("FORBIDDEN") || ge.has("INSUFFICIENT_SCOPES"):
-				return &apiError{Status: http.StatusForbidden, Message: ge.Error(), Method: http.MethodPost, Path: "graphql"}
-			default:
-				return ge
 			}
+			if err := a.clk.Sleep(ctx, wait); err != nil {
+				return nil, nil, err
+			}
+			continue
 		}
-		if out == nil {
-			return nil
-		}
-		return json.Unmarshal(env.Data, out)
+		return env.Data, env.Errors, nil
 	}
 }
 

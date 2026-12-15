@@ -25,6 +25,9 @@ const (
 	StatusFailed    Status = "failed"
 	StatusCancelled Status = "cancelled"
 	StatusSkipped   Status = "skipped"
+	// StatusUnchanged: the source is the same as in the newest snapshot of
+	// every destination, so no new snapshot was needed.
+	StatusUnchanged Status = "unchanged"
 )
 
 // Triggers recorded on runs.
@@ -46,28 +49,37 @@ type BackupRequest struct {
 	Sources      []string `json:"sources,omitempty"`
 	Destinations []string `json:"destinations,omitempty"`
 	// Units restricts to unit keys or "owner/name" globs.
-	Units   []string          `json:"units,omitempty"`
-	Trigger string            `json:"trigger,omitempty"`
-	DryRun  bool              `json:"dryRun,omitempty"` // discover and plan only
-	Tags    map[string]string `json:"tags,omitempty"`
+	Units   []string `json:"units,omitempty"`
+	Trigger string   `json:"trigger,omitempty"`
+	DryRun  bool     `json:"dryRun,omitempty"` // discover and plan only
+	// Full captures every unit, including those that have not changed. Runs
+	// with Tags are always full.
+	Full bool              `json:"full,omitempty"`
+	Tags map[string]string `json:"tags,omitempty"`
 	// RunID may be preassigned by the server (job ID); generated otherwise.
 	RunID string `json:"runId,omitempty"`
 }
 
 // RunResult describes a finished backup run.
 type RunResult struct {
-	RunID      string            `json:"runId"`
-	Policy     string            `json:"policy"`
-	Trigger    string            `json:"trigger"`
-	Status     Status            `json:"status"`
-	DryRun     bool              `json:"dryRun,omitempty"`
-	StartedAt  time.Time         `json:"startedAt"`
-	FinishedAt time.Time         `json:"finishedAt"`
-	Units      []UnitResult      `json:"units"`
-	Pruned     []PruneResult     `json:"pruned,omitempty"`
-	Stats      RunStats          `json:"stats"`
-	Errors     []string          `json:"errors,omitempty"` // run-level errors (discovery, destination init)
-	Tags       map[string]string `json:"tags,omitempty"`
+	RunID      string        `json:"runId"`
+	Policy     string        `json:"policy"`
+	Trigger    string        `json:"trigger"`
+	Status     Status        `json:"status"`
+	DryRun     bool          `json:"dryRun,omitempty"`
+	Full       bool          `json:"full,omitempty"`
+	StartedAt  time.Time     `json:"startedAt"`
+	FinishedAt time.Time     `json:"finishedAt"`
+	Units      []UnitResult  `json:"units"`
+	Pruned     []PruneResult `json:"pruned,omitempty"`
+	Stats      RunStats      `json:"stats"`
+	// NewUnits were backed up for the first time. MissingUnits have
+	// snapshots but are no longer found in the sources; each is listed
+	// once, by the first run that misses it.
+	NewUnits     []string          `json:"newUnits,omitempty"`
+	MissingUnits []string          `json:"missingUnits,omitempty"`
+	Errors       []string          `json:"errors,omitempty"` // run-level errors (discovery, destination init)
+	Tags         map[string]string `json:"tags,omitempty"`
 }
 
 // RunStats aggregates a run.
@@ -76,6 +88,7 @@ type RunStats struct {
 	UnitsSucceeded int   `json:"unitsSucceeded"`
 	UnitsFailed    int   `json:"unitsFailed"`
 	UnitsSkipped   int   `json:"unitsSkipped"`
+	UnitsUnchanged int   `json:"unitsUnchanged"`
 	Snapshots      int   `json:"snapshots"`
 	BytesUploaded  int64 `json:"bytesUploaded"`
 	Warnings       int   `json:"warnings"`
@@ -93,7 +106,11 @@ type UnitResult struct {
 	Error       string                  `json:"error,omitempty"`
 	Warnings    []string                `json:"warnings,omitempty"`
 	Skipped     []model.SkippedArtifact `json:"skipped,omitempty"`
-	// SkipReason is set when the unit was skipped entirely (dry-run, filter).
+	// Changes compares the refs with the previous snapshot (nil: no
+	// previous snapshot, or the same refs).
+	Changes *RefChanges `json:"changes,omitempty"`
+	// SkipReason is set when the unit was skipped entirely (dry-run, filter)
+	// or left as it was (unchanged).
 	SkipReason string `json:"skipReason,omitempty"`
 }
 
@@ -247,14 +264,17 @@ type VerifyResult struct {
 
 // SnapshotCheck is a deep check of one snapshot.
 type SnapshotCheck struct {
-	Destination  string  `json:"destination"`
-	SnapshotID   string  `json:"snapshotId"`
-	UnitKey      string  `json:"unitKey"`
-	AgeHours     float64 `json:"ageHours"`
-	Materialized bool    `json:"materialized"`
-	FsckOK       bool    `json:"fsckOk"`
-	RefsMatch    bool    `json:"refsMatch"`
-	MetadataOK   bool    `json:"metadataOk"`
+	Destination string  `json:"destination"`
+	SnapshotID  string  `json:"snapshotId"`
+	UnitKey     string  `json:"unitKey"`
+	AgeHours    float64 `json:"ageHours"`
+	// ConfirmedAt is when a backup run last found the source unchanged
+	// since this snapshot.
+	ConfirmedAt  time.Time `json:"confirmedAt,omitzero"`
+	Materialized bool      `json:"materialized"`
+	FsckOK       bool      `json:"fsckOk"`
+	RefsMatch    bool      `json:"refsMatch"`
+	MetadataOK   bool      `json:"metadataOk"`
 	// ProviderRestored is set for provider drills.
 	ProviderRestored *bool   `json:"providerRestored,omitempty"`
 	DurationSec      float64 `json:"durationSec"`

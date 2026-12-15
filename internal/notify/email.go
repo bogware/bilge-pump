@@ -176,10 +176,31 @@ var htmlTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
 <h2 style="margin:0 0 8px">{{.Title}}</h2>
 <p>{{.Summary}}</p>
 {{if .Facts}}<table cellpadding="4" style="border-collapse:collapse">{{range .Facts}}<tr><td style="color:#59636e">{{.Name}}</td><td><strong>{{.Value}}</strong></td></tr>{{end}}</table>{{end}}
-{{if .Failures}}<h3>Failures</h3><ul>{{range .Failures}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Failures}}<h3>{{.FailuresTitle}}</h3><ul>{{range .Failures}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .URL}}<p><a href="{{.URL}}">Open in bilge-pump</a></p>{{end}}
 <p style="color:#59636e;font-size:12px">bilge-pump · {{.Type}} · {{.TimeStr}}</p>
 </body></html>`))
+
+// plainText renders ev for mail clients and SNS with at most maxItems
+// failures.
+func plainText(ev Event, maxItems int) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n%s\n\n", ev.Title, ev.Summary)
+	for _, f := range ev.Facts {
+		fmt.Fprintf(&b, "%s: %s\n", f.Name, f.Value)
+	}
+	if len(ev.Failures) > 0 {
+		fmt.Fprintf(&b, "\n%s:\n", ev.FailuresTitle())
+		for _, f := range truncate(ev.Failures, maxItems) {
+			fmt.Fprintf(&b, "  - %s\n", f)
+		}
+	}
+	if ev.URL != "" {
+		fmt.Fprintf(&b, "\n%s\n", ev.URL)
+	}
+	fmt.Fprintf(&b, "\nbilge-pump · %s · %s\n", ev.Type, ev.Time.UTC().Format(time.RFC3339))
+	return b.String()
+}
 
 func (e *email) buildMessage(ev Event) ([]byte, error) {
 	view := struct {
@@ -188,21 +209,7 @@ func (e *email) buildMessage(ev Event) ([]byte, error) {
 	}{ev, ev.Time.UTC().Format(time.RFC3339)}
 	view.Failures = truncate(ev.Failures, 50)
 
-	var plain strings.Builder
-	fmt.Fprintf(&plain, "%s\n\n%s\n\n", ev.Title, ev.Summary)
-	for _, f := range ev.Facts {
-		fmt.Fprintf(&plain, "%s: %s\n", f.Name, f.Value)
-	}
-	if len(view.Failures) > 0 {
-		plain.WriteString("\nFailures:\n")
-		for _, f := range view.Failures {
-			fmt.Fprintf(&plain, "  - %s\n", f)
-		}
-	}
-	if ev.URL != "" {
-		fmt.Fprintf(&plain, "\n%s\n", ev.URL)
-	}
-	fmt.Fprintf(&plain, "\nbilge-pump · %s · %s\n", ev.Type, view.TimeStr)
+	plain := plainText(ev, 50)
 
 	var htmlBuf bytes.Buffer
 	if err := htmlTmpl.Execute(&htmlBuf, view); err != nil {
@@ -235,7 +242,7 @@ func (e *email) buildMessage(ev Event) ([]byte, error) {
 	head.WriteString("\r\n")
 
 	for _, part := range []struct{ ct, body string }{
-		{"text/plain; charset=utf-8", plain.String()},
+		{"text/plain; charset=utf-8", plain},
 		{"text/html; charset=utf-8", htmlBuf.String()},
 	} {
 		pw, err := mw.CreatePart(textproto.MIMEHeader{

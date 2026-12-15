@@ -30,6 +30,10 @@ type UnitManifest struct {
 	CapturedAt    time.Time `json:"capturedAt"`
 	ToolVersion   string    `json:"toolVersion"`
 	RunID         string    `json:"runId,omitempty"`
+	// MetadataFullAt is when every metadata item was last read from the
+	// platform. Later captures may have reused details of items whose
+	// revision had not changed.
+	MetadataFullAt time.Time `json:"metadataFullAt,omitzero"`
 
 	// Refs maps full ref names to object IDs for the main repository.
 	Refs map[string]string `json:"refs,omitempty"`

@@ -596,6 +596,7 @@ func (s *Server) webBackup(w http.ResponseWriter, r *http.Request, p *principal)
 		Destinations: r.PostForm["destinations"],
 		Units:        splitList(r.PostFormValue("units")),
 		DryRun:       r.PostFormValue("dryRun") != "",
+		Full:         r.PostFormValue("full") != "",
 	}
 	j, err := s.submitBackup(r, p, req)
 	if err != nil {

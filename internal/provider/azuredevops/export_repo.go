@@ -125,6 +125,8 @@ func (p *Provider) exportPullRequests(ctx context.Context, org, base string, w p
 	if err != nil {
 		return err
 	}
+	prev := newPreviousPulls(provider.PreviousOf(w))
+	defer prev.close()
 	q := url.Values{"searchCriteria.status": {"all"}}
 	err = p.c.listSkip(ctx, p.c.api(svcCore, org, base+"/pullrequests", q, ""), 100, func(m json.RawMessage) error {
 		var hdr struct {
@@ -132,6 +134,9 @@ func (p *Provider) exportPullRequests(ctx context.Context, org, base string, w p
 		}
 		if err := json.Unmarshal(m, &hdr); err != nil {
 			return err
+		}
+		if rec, ok := prev.closed(hdr.PullRequestID, m); ok {
+			return rw.Write(rec)
 		}
 		prBase := base + "/pullRequests/" + strconv.Itoa(hdr.PullRequestID)
 		rec := pullRequestRecord{PullRequest: m}
