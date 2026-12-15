@@ -11,7 +11,7 @@ database mode with a SQLite store in `/data`, creates an `admin` account
 and prints its one-time password in the log:
 
 ```sh
-docker run -d --name bilge-pump -p 8080:8080 -v bilge-pump-data:/data ghcr.io/bogware/bilge-pump:0.6.0
+docker run -d --name bilge-pump -p 8080:8080 -v bilge-pump-data:/data ghcr.io/bogware/bilge-pump:0.6.1
 docker logs bilge-pump 2>&1 | grep "one-time password"
 ```
 
@@ -31,7 +31,7 @@ docker run -d --name bilge-pump \
   -e BILGE_PUMP_ADMIN_PASSWORD \
   --read-only --tmpfs /tmp:size=2g \
   --cap-drop ALL --security-opt no-new-privileges \
-  ghcr.io/bogware/bilge-pump:0.6.0
+  ghcr.io/bogware/bilge-pump:0.6.1
 ```
 
 ## One-shot backups
@@ -42,7 +42,7 @@ docker run --rm \
   -v "$PWD/bilge-pump.yaml:/etc/bilge-pump/bilge-pump.yaml:ro" \
   -e BILGE_PUMP_CONFIG=/etc/bilge-pump/bilge-pump.yaml \
   -e GITHUB_TOKEN -e BILGE_PUMP_PASSPHRASE \
-  ghcr.io/bogware/bilge-pump:0.6.0 backup --policy nightly
+  ghcr.io/bogware/bilge-pump:0.6.1 backup --policy nightly
 ```
 
 Keep `/data` on a persistent volume: it holds the git mirrors that make runs
@@ -73,7 +73,7 @@ docker compose -f deploy/docker/compose.yaml up --build
 ## Extending the image
 
 ```dockerfile
-FROM ghcr.io/bogware/bilge-pump:0.6.0
+FROM ghcr.io/bogware/bilge-pump:0.6.1
 USER root
 RUN apk add --no-cache rclone
 USER 65532:65532

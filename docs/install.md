@@ -40,7 +40,7 @@ Download the archive for your platform from the
 (see below), and put `bilge-pump` on your `PATH`.
 
 ```sh
-VERSION=0.6.0
+VERSION=0.6.1
 curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge-pump_${VERSION}_linux_amd64.tar.gz
 curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt
 curl -LO https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/checksums.txt.sigstore.json
@@ -68,8 +68,8 @@ go run ./tools/ci build   # produces ./bin/bilge-pump
 ## Container image
 
 ```sh
-docker pull ghcr.io/bogware/bilge-pump:0.6.0
-docker run --rm ghcr.io/bogware/bilge-pump:0.6.0 version
+docker pull ghcr.io/bogware/bilge-pump:0.6.1
+docker run --rm ghcr.io/bogware/bilge-pump:0.6.1 version
 ```
 
 The image runs as uid 65532, uses `/data` as its cache volume
@@ -81,7 +81,7 @@ other command to run the CLI instead, for example
 ## Helm
 
 ```sh
-helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.6.0 -n bilge-pump --create-namespace
+helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.6.1 -n bilge-pump --create-namespace
 ```
 
 The chart is signed with cosign, like the image. You can also install it
@@ -105,14 +105,14 @@ cosign verify-blob checksums.txt \
 sha256sum --ignore-missing -c checksums.txt
 
 # 3. (optional) Build provenance:
-gh attestation verify bilge-pump_0.6.0_linux_amd64.tar.gz --repo bogware/bilge-pump
+gh attestation verify bilge-pump_0.6.1_linux_amd64.tar.gz --repo bogware/bilge-pump
 ```
 
 Container images are signed and attested as well:
 
 ```sh
-gh attestation verify oci://ghcr.io/bogware/bilge-pump:0.6.0 --repo bogware/bilge-pump
-cosign verify ghcr.io/bogware/bilge-pump:0.6.0 \
+gh attestation verify oci://ghcr.io/bogware/bilge-pump:0.6.1 --repo bogware/bilge-pump
+cosign verify ghcr.io/bogware/bilge-pump:0.6.1 \
   --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

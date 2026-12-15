@@ -92,7 +92,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: bilge-pump
-              image: ghcr.io/bogware/bilge-pump:0.6.0
+              image: ghcr.io/bogware/bilge-pump:0.6.1
               args: ["backup", "--policy", "nightly", "--log-format", "json"]
               env:
                 - name: BILGE_PUMP_CONFIG
