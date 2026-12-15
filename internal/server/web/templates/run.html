@@ -24,7 +24,7 @@
 <div class="card">
   <h2>Backup result</h2>
   <div class="grid tiles">
-    <div class="tile"><div class="label">Units</div><div class="value">{{.Stats.UnitsTotal}}</div><div class="sub">{{.Stats.UnitsSucceeded}} ok · {{.Stats.UnitsFailed}} failed · {{.Stats.UnitsSkipped}} skipped</div></div>
+    <div class="tile"><div class="label">Units</div><div class="value">{{.Stats.UnitsTotal}}</div><div class="sub">{{.Stats.UnitsSucceeded}} ok · {{.Stats.UnitsUnchanged}} unchanged · {{.Stats.UnitsFailed}} failed · {{.Stats.UnitsSkipped}} skipped</div></div>
     <div class="tile"><div class="label">Snapshots</div><div class="value">{{.Stats.Snapshots}}</div><div class="sub">{{bytes .Stats.BytesUploaded}} uploaded</div></div>
     <div class="tile"><div class="label">Warnings</div><div class="value">{{.Stats.Warnings}}</div></div>
   </div>

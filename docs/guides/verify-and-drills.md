@@ -52,6 +52,7 @@ drill:
   schedule: "0 8 * * 1"   # Mondays
   sampleSize: 10          # or samplePercent: 2
   maxAge: 36h             # fail if the newest snapshot is older (stale backups)
+                          # and no run has found the repository unchanged since
   target: local           # or provider (restore into a sandbox org)
   targetSource: github-sandbox
   targetOwner: example-org-drills

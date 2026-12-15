@@ -40,7 +40,8 @@ func (a *app) backupCmd() *cobra.Command {
 		Use:   "backup",
 		Short: "Run a backup of a policy now",
 		Long: `Back up every unit (repository, org metadata, gist) in scope of a policy to its
-destinations, then apply retention. Exit code 3 means some units failed.`,
+destinations, then apply retention. Repositories that have not changed since
+their newest snapshot keep it (see --full). Exit code 3 means some units failed.`,
 		Example: `  bilge-pump backup
   bilge-pump backup --policy nightly --unit 'example-org/*' --dry-run
   bilge-pump backup --destination s3-primary --tag reason=pre-migration`,
@@ -79,7 +80,8 @@ destinations, then apply retention. Exit code 3 means some units failed.`,
 	f.StringSliceVar(&req.Destinations, "destination", nil, "restrict to these destinations (repeatable)")
 	f.StringSliceVar(&req.Units, "unit", nil, "restrict to unit keys or owner/name globs (repeatable)")
 	f.BoolVar(&req.DryRun, "dry-run", false, "discover and plan without fetching or writing")
-	f.StringArrayVar(&tags, "tag", nil, "add a snapshot tag key=value (repeatable)")
+	f.BoolVar(&req.Full, "full", false, "back up every repository, even if it has not changed")
+	f.StringArrayVar(&tags, "tag", nil, "add a snapshot tag key=value (repeatable; implies --full)")
 	return cmd
 }
 
@@ -110,7 +112,7 @@ func (a *app) renderRun(res *engine.RunResult) error {
 	p.KV([][2]string{
 		{"policy", res.Policy},
 		{"duration", humanDuration(dur)},
-		{"units", fmt.Sprintf("%d total, %d succeeded, %d failed, %d skipped", s.UnitsTotal, s.UnitsSucceeded, s.UnitsFailed, s.UnitsSkipped)},
+		{"units", fmt.Sprintf("%d total, %d succeeded, %d unchanged, %d failed, %d skipped", s.UnitsTotal, s.UnitsSucceeded, s.UnitsUnchanged, s.UnitsFailed, s.UnitsSkipped)},
 		{"snapshots", strconv.Itoa(s.Snapshots)},
 		{"uploaded", humanBytes(s.BytesUploaded)},
 		{"warnings", strconv.Itoa(s.Warnings)},

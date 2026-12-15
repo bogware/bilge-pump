@@ -8,6 +8,20 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+### Added
+
+- Repositories that have not changed since their newest snapshot keep it
+  instead of being exported again, which saves most of the API calls and
+  time in large organizations. Every repository is still captured in full at
+  least every 7 days (`policies[].incremental`). `backup --full` captures
+  everything.
+
+### Fixed
+
+- Azure DevOps: a long-running daemon or server kept backing up the branch
+  policies and service hooks it had read in its first run.
+- Builds installed with `go install` report their version.
+
 ## [0.5.0] - 2026-12-14
 
 The first public release.

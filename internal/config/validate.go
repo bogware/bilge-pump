@@ -358,6 +358,9 @@ func Validate(c *Config) error {
 				break
 			}
 		}
+		if pol.Incremental.FullEvery < 0 {
+			v.add("%s: incremental.fullEvery must be positive", p)
+		}
 		if pol.Concurrency < 1 || pol.Concurrency > 256 {
 			v.add("%s: concurrency must be between 1 and 256", p)
 		}

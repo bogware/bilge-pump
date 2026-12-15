@@ -78,6 +78,7 @@ reference to an unset variable with no default is an error. A bare `$VAR`
 | `policies[].artifacts` | everything except `packages` |
 | `policies[].concurrency` | `4` |
 | `policies[].retries` | `2` |
+| `policies[].incremental.skipUnchanged` / `fullEvery` | `true` / `7d` |
 | `policies[].unitTimeout` | `6h` |
 | `policies[].schedule.timezone` / `missedRuns` | `UTC` / `skip` |
 | `policies[].retention.prune` | `true` |
@@ -522,6 +523,7 @@ Policy ties sources to destinations with schedule, retention and checks.
 | `destinations` | `[]string` |  |
 | `schedule` | `Schedule` |  |
 | `artifacts` | `ArtifactSelection` |  |
+| `incremental` | `Incremental` |  |
 | `retention` | `Retention` |  |
 | `verify` | `Verify` |  |
 | `drill` | `Drill` |  |
@@ -543,6 +545,16 @@ Schedule configures when a policy runs (daemon / server mode).
 | `jitter` | `Duration` | Jitter randomizes the start by up to this duration. |
 | `enabled` | `bool` | default true when Cron is set |
 | `missedRuns` | `string` | MissedRuns: "skip" (default) or "run-once" after downtime. One of: `skip`, `run-once`. |
+
+### Incremental
+
+Incremental controls how runs treat repositories that have not changed. See
+[Unchanged repositories](../guides/backup.md#unchanged-repositories).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `skipUnchanged` | `bool` | SkipUnchanged keeps the existing snapshot of a repository instead of writing a new one when its refs and platform activity are the same as when that snapshot was taken (default true). |
+| `fullEvery` | `Duration` | FullEvery captures every repository at least this often even when it looks unchanged (default 7d). With immutability it is capped at half the lock period. |
 
 ### ArtifactSelection
 

@@ -100,5 +100,6 @@ nav:
       - "ADR 0003: Server-rendered console": architecture/decisions/0003-server-rendered-console.md
       - "ADR 0004: System git by default": architecture/decisions/0004-system-git-default.md
       - "ADR 0005: Write guard": architecture/decisions/0005-write-guard.md
+      - "ADR 0006: Keep unchanged snapshots": architecture/decisions/0006-skip-unchanged.md
   - Maintainers:
       - Public release checklist: maintainers/public-release-checklist.md

@@ -210,6 +210,7 @@ func (e *Engine) drill(ctx context.Context, req DrillRequest) (*DrillResult, err
 	if sample == 0 {
 		sample = pol.Drill.SampleSize
 	}
+	conf := e.loadConfirmations(pol.Name)
 	for _, name := range pol.Destinations {
 		d, err := e.destination(ctx, name)
 		if err != nil {
@@ -239,8 +240,8 @@ func (e *Engine) drill(ctx context.Context, req DrillRequest) (*DrillResult, err
 		rand.Shuffle(len(latest), func(i, j int) { latest[i], latest[j] = latest[j], latest[i] })
 		for _, s := range latest[:n] {
 			c := e.deepCheck(ctx, runID, d, s)
-			if c.OK() && pol.Drill.MaxAge > 0 && c.AgeHours > pol.Drill.MaxAge.D().Hours() {
-				c.Error = fmt.Sprintf("latest snapshot is %.0fh old (max %s)", c.AgeHours, pol.Drill.MaxAge)
+			if c.OK() {
+				checkAge(pol, &c, conf, nowUTC())
 			}
 			if c.OK() && pol.Drill.Target == "provider" {
 				ok := e.providerDrill(ctx, runID, pol, name, s, &c)

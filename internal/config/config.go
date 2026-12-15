@@ -464,6 +464,7 @@ type Policy struct {
 	Destinations []string          `json:"destinations"`
 	Schedule     Schedule          `json:"schedule,omitzero"`
 	Artifacts    ArtifactSelection `json:"artifacts,omitzero"`
+	Incremental  Incremental       `json:"incremental,omitzero"`
 	Retention    Retention         `json:"retention,omitzero"`
 	Verify       Verify            `json:"verify,omitzero"`
 	Drill        Drill             `json:"drill,omitzero"`
@@ -489,6 +490,20 @@ type Schedule struct {
 	Enabled *bool    `json:"enabled,omitempty"` // default true when Cron is set
 	// MissedRuns: "skip" (default) or "run-once" after downtime.
 	MissedRuns string `json:"missedRuns,omitempty" jsonschema:"enum=skip,enum=run-once"`
+}
+
+// Incremental controls how runs treat repositories that have not changed.
+type Incremental struct {
+	// SkipUnchanged keeps the existing snapshot of a repository instead of
+	// writing a new one when its refs and platform activity are the same as
+	// when that snapshot was taken (default true).
+	SkipUnchanged *bool `json:"skipUnchanged,omitempty"`
+	// FullEvery captures every repository at least this often even when it
+	// looks unchanged, to pick up changes platforms don't signal, such as
+	// webhooks or permissions (default 168h). Refreshes are spread evenly
+	// over the period. With immutability it is capped at half the lock
+	// period, so the newest snapshot of a quiet repository stays locked.
+	FullEvery Duration `json:"fullEvery,omitempty"`
 }
 
 // ArtifactSelection chooses artifact kinds. Empty Include = defaults (all

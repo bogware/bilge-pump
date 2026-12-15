@@ -70,7 +70,8 @@ keychain.
 | `--destination NAME` | Restrict to these destinations (repeatable) |
 | `--unit KEY\|GLOB` | Restrict to unit keys or `owner/name` globs (repeatable) |
 | `--dry-run` | Discover and plan without fetching or writing |
-| `--tag KEY=VALUE` | Add a snapshot tag (repeatable) |
+| `--full` | Back up every repository, even if it has not [changed](../guides/backup.md#unchanged-repositories) |
+| `--tag KEY=VALUE` | Add a snapshot tag (repeatable; implies `--full`) |
 
 ### `bilge-pump discover`
 

@@ -71,6 +71,9 @@ GCS (object retention). Filesystem storage gets best-effort read-only files.
   as **locked** and retried on the next prune.
 - Choose `period` ≥ the interval at which you would notice an incident.
   30–90 days is typical.
+- Repositories that [don't change](backup.md#unchanged-repositories) get a
+  new snapshot at least every half `period`, so their newest snapshot is
+  always locked.
 - With `extendOnRetain`, snapshots that retention keeps (monthly, yearly)
   stay locked for as long as they are kept, not just for `period` after
   they were written.
