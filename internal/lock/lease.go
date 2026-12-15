@@ -187,7 +187,8 @@ func (l *Lease) Renew(ctx context.Context) error {
 	return writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Token: l.token, Expires: now.Add(l.ttl), Renewed: now, Scope: localScope()}, false)
 }
 
-// Release deletes the lease if still owned. Safe to call more than once.
+// Release deletes the lease if still owned. Safe to call more than once, also
+// after an error.
 func (l *Lease) Release(ctx context.Context) error {
 	if l == nil {
 		return nil
@@ -197,25 +198,24 @@ func (l *Lease) Release(ctx context.Context) error {
 	if !l.held {
 		return nil
 	}
-	l.held = false
 	cur, err := readLease(ctx, l.b, l.key)
-	if err != nil {
-		if storage.IsNotFound(err) {
-			return nil
-		}
+	if err != nil && !storage.IsNotFound(err) {
 		return err
 	}
-	if cur.Token != l.token {
-		return nil
+	if err == nil && cur.Token == l.token {
+		err = l.b.Delete(ctx, l.key)
+		if errors.Is(err, storage.ErrImmutable) {
+			// Default retention on the bucket keeps the lease object; mark it
+			// released by overwriting it with an expired, tokenless lease.
+			now := time.Now().UTC()
+			err = writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Expires: now, Renewed: now}, false)
+		}
+		if err != nil {
+			return err // still held, so that the caller can try again
+		}
 	}
-	err = l.b.Delete(ctx, l.key)
-	if errors.Is(err, storage.ErrImmutable) {
-		// Default retention on the bucket keeps the lease object; mark it
-		// released by overwriting it with an expired, tokenless lease.
-		now := time.Now().UTC()
-		return writeLease(ctx, l.b, l.key, leaseDoc{Owner: l.owner, Expires: now, Renewed: now}, false)
-	}
-	return err
+	l.held = false
+	return nil
 }
 
 // KeepAlive renews the lease every ttl/3 until ctx is done. Errors are
@@ -264,6 +264,12 @@ func (l *Lease) Hold(ctx context.Context) (release func()) {
 		<-done
 		rctx, rcancel := context.WithTimeout(ctx, 30*time.Second)
 		defer rcancel()
-		_ = l.Release(rctx)
+		// Others wait for the whole ttl if this fails.
+		for range 3 {
+			if l.Release(rctx) == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 }

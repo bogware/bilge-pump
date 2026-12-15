@@ -131,7 +131,11 @@ func (b *Backend) sidecarPath(key string) string {
 }
 
 func (b *Backend) readSidecar(key string) (objkey.Sidecar, error) {
-	data, err := os.ReadFile(b.sidecarPath(key))
+	var data []byte
+	err := retry(beingRemoved, func() (err error) {
+		data, err = os.ReadFile(b.sidecarPath(key))
+		return err
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return objkey.Sidecar{}, nil
 	}
@@ -144,11 +148,7 @@ func (b *Backend) readSidecar(key string) (objkey.Sidecar, error) {
 func (b *Backend) writeSidecar(key string, sc objkey.Sidecar) error {
 	p := b.sidecarPath(key)
 	if sc.Empty() {
-		err := os.Remove(p)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return err
+		return remove(p)
 	}
 	data, err := objkey.MarshalSidecar(sc)
 	if err != nil {
@@ -194,20 +194,23 @@ func (b *Backend) writeTemp(r io.Reader) (string, error) {
 
 // commit renames tmp onto dst, replacing it.
 func (b *Backend) commit(tmp, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		// Windows refuses to replace read-only files.
-		if fi, statErr := os.Stat(dst); statErr == nil && fi.Mode().Perm()&0o200 == 0 {
-			_ = os.Chmod(dst, 0o600)
-			err = os.Rename(tmp, dst)
-		}
-		if err != nil {
-			_ = os.Remove(tmp)
+	err := retry(interrupted, func() error {
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 			return err
 		}
+		err := os.Rename(tmp, dst)
+		if err != nil {
+			// Windows refuses to replace read-only files.
+			if fi, statErr := os.Stat(dst); statErr == nil && fi.Mode().Perm()&0o200 == 0 {
+				_ = os.Chmod(dst, 0o600)
+				err = os.Rename(tmp, dst)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		_ = os.Remove(tmp)
+		return err
 	}
 	b.syncDir(filepath.Dir(dst))
 	return nil
@@ -216,6 +219,10 @@ func (b *Backend) commit(tmp, dst string) error {
 // commitExclusive links tmp to dst only if dst does not exist.
 func (b *Backend) commitExclusive(tmp, dst string) error {
 	defer os.Remove(tmp)
+	return retry(interrupted, func() error { return b.linkExclusive(tmp, dst) })
+}
+
+func (b *Backend) linkExclusive(tmp, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
@@ -336,7 +343,11 @@ func (b *Backend) GetRange(ctx context.Context, key string, offset, length int64
 	if err := ctx.Err(); err != nil {
 		return nil, objkey.Wrap(kind, "get", key, err)
 	}
-	f, err := os.Open(p)
+	var f *os.File
+	err = retry(beingRemoved, func() (err error) {
+		f, err = os.Open(p)
+		return err
+	})
 	if err != nil {
 		return nil, objkey.Wrap(kind, "get", key, notFound(err))
 	}
@@ -394,18 +405,10 @@ func (b *Backend) List(ctx context.Context, prefix string, fn func(storage.Objec
 		start = filepath.Join(b.root, filepath.FromSlash(objkey.EncodePath(dir)))
 	}
 	var items []storage.ObjectInfo
-	var err error
-	for wait := 20 * time.Millisecond; ; wait *= 2 {
+	err := retry(beingRemoved, func() (err error) {
 		items, err = b.walk(ctx, start, prefix)
-		if err == nil || !beingRemoved(err) || wait > 500*time.Millisecond {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return objkey.Wrap(kind, "list", prefix, ctx.Err())
-		case <-time.After(wait):
-		}
-	}
+		return err
+	})
 	if err != nil {
 		return objkey.Wrap(kind, "list", prefix, err)
 	}
@@ -413,10 +416,45 @@ func (b *Backend) List(ctx context.Context, prefix string, fn func(storage.Objec
 }
 
 // beingRemoved reports whether err can be the result of another process
-// deleting a directory at this moment. Windows refuses to open it until it is
-// gone (sharing violation or access denied).
+// using or deleting a file or directory at this moment. Windows refuses to
+// open or delete it until that is over (sharing violation or access denied).
 func beingRemoved(err error) bool {
 	return runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, fs.ErrPermission))
+}
+
+// interrupted is beingRemoved for creating a file, which also fails when
+// another process removes the empty directory just before (see pruneDirs).
+// os.MkdirAll reports that as "file exists" when it happens during the call.
+func interrupted(err error) bool {
+	return beingRemoved(err) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrExist)
+}
+
+// retry repeats op for up to about a second while temporary says that its
+// error can go away by itself.
+func retry(temporary func(error) bool, op func() error) error {
+	for wait := 5 * time.Millisecond; ; wait *= 2 {
+		err := op()
+		if err == nil || !temporary(err) || wait > 640*time.Millisecond {
+			return err
+		}
+		time.Sleep(wait)
+	}
+}
+
+// remove deletes a file. A missing one is not an error.
+func remove(p string) error {
+	err := retry(beingRemoved, func() error {
+		err := os.Remove(p)
+		if err != nil && runtime.GOOS == "windows" {
+			_ = os.Chmod(p, 0o600) // read-only files can't be deleted
+			err = os.Remove(p)
+		}
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 func (b *Backend) walk(ctx context.Context, start, prefix string) ([]storage.ObjectInfo, error) {
@@ -472,16 +510,10 @@ func (b *Backend) Delete(ctx context.Context, key string) error {
 	if _, statErr := os.Stat(p); statErr == nil && sc.Locked(b.now()) {
 		return objkey.Wrap(kind, "delete", key, storage.ErrImmutable)
 	}
-	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		if runtime.GOOS == "windows" {
-			_ = os.Chmod(p, 0o600)
-			err = os.Remove(p)
-		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return objkey.Wrap(kind, "delete", key, err)
-		}
+	if err := remove(p); err != nil {
+		return objkey.Wrap(kind, "delete", key, err)
 	}
-	if err := os.Remove(b.sidecarPath(key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := remove(b.sidecarPath(key)); err != nil {
 		return objkey.Wrap(kind, "delete", key, err)
 	}
 	b.pruneDirs(filepath.Dir(p))
