@@ -78,9 +78,9 @@ variable "alb_access_logs_bucket" {
 # --- Task -------------------------------------------------------------------
 
 variable "image" {
-  description = "Container image (pin a digest in production), e.g. ghcr.io/bogware/bilge-pump:0.6.0@sha256:..."
+  description = "Container image (pin a digest in production), e.g. ghcr.io/bogware/bilge-pump:0.6.1@sha256:..."
   type        = string
-  default     = "ghcr.io/bogware/bilge-pump:0.6.0"
+  default     = "ghcr.io/bogware/bilge-pump:0.6.1"
 }
 
 variable "cpu" {

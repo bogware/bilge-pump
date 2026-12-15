@@ -22,7 +22,7 @@
   "containerDefinitions": [
     {
       "name": "bilge-pump",
-      "image": "ghcr.io/bogware/bilge-pump:0.6.0",
+      "image": "ghcr.io/bogware/bilge-pump:0.6.1",
       "essential": true,
       "user": "65532:65532",
       "entryPoint": ["/bin/sh", "-c"],
