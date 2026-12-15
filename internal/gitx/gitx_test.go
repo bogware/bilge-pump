@@ -479,6 +479,16 @@ func TestCredentialsOverHTTP(t *testing.T) {
 		if strings.Contains(string(cfg), "example-token-123") {
 			t.Fatal("token persisted in repo config")
 		}
+		for _, e := range []Engine{s, NewBuiltin(config.Git{})} {
+			l := e.(RemoteLister)
+			if _, err := l.LsRemote(ctx, url, Credentials{Username: "octo-user", Password: "wrong-token-000"}); err == nil || strings.Contains(err.Error(), "wrong-token-000") {
+				t.Fatalf("%s: LsRemote with a wrong password: %v", e.Name(), err)
+			}
+			refs, err := l.LsRemote(ctx, url, Credentials{Username: "octo-user", Password: "example-token-123"})
+			if err != nil || len(refs) == 0 {
+				t.Fatalf("%s: LsRemote = %v, %v", e.Name(), refs, err)
+			}
+		}
 	})
 	t.Run("bearer via env config", func(t *testing.T) {
 		srv := httpGitServer(t, root, func(r *http.Request) bool {
@@ -488,6 +498,9 @@ func TestCredentialsOverHTTP(t *testing.T) {
 		dst := filepath.Join(t.TempDir(), "m.git")
 		if err := s.Mirror(ctx, srv.URL+"/example-org/widgets.git", dst, MirrorOptions{Credentials: Credentials{Bearer: "example-bearer-456"}}); err != nil {
 			t.Fatal(err)
+		}
+		if refs, err := s.LsRemote(ctx, srv.URL+"/example-org/widgets.git", Credentials{Bearer: "example-bearer-456"}); err != nil || len(refs) == 0 {
+			t.Fatalf("LsRemote = %v, %v", refs, err)
 		}
 	})
 }
