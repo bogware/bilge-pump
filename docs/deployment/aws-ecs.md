@@ -16,7 +16,7 @@ bucket with Object Lock for backups.
 
 ```hcl
 module "bilge-pump" {
-  source             = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.1"
+  source             = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.2"
   mode               = "scheduled"
   vpc_id             = "vpc-0123456789abcdef0"
   private_subnet_ids = ["subnet-aaaa", "subnet-bbbb"]
@@ -59,7 +59,7 @@ the backups can only be opened with the stack's KMS key.
 
 ```hcl
 module "bilge-pump" {
-  source             = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.1"
+  source             = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.2"
   vpc_id             = "vpc-0123456789abcdef0"
   private_subnet_ids = ["subnet-aaaa", "subnet-bbbb"]
   public_subnet_ids  = ["subnet-cccc", "subnet-dddd"]

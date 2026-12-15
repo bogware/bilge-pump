@@ -35,8 +35,7 @@ Other protections:
 [SLSA](https://slsa.dev/spec/v1.2/) describes how well a build is protected
 against tampering. These are our own assessments, not a certification.
 
-From the release after 0.6.1, the archives, SBOMs, container image and Helm
-chart all have Build Level 3 provenance. Up to 0.6.1 the archives have
+From 0.6.2 on, the archives, SBOMs, container image and Helm chart all have Build Level 3 provenance. Up to 0.6.1 the archives have
 provenance from `slsa-github-generator` (check it with `slsa-verifier`), the
 image has Level 2 provenance and the chart is only signed.
 
@@ -79,6 +78,6 @@ goreleaser release --clean --skip=publish,announce,sbom,docker
 sha256sum dist/*.tar.gz dist/*.zip   # compare with the release's checksums.txt
 ```
 
-The archives are reproducible from the release after 0.6.1. The container
+The archives are reproducible from 0.6.2 on. The container
 image is not: it installs the current Alpine security updates when it is
 built. The binary inside it is the one from the archive.

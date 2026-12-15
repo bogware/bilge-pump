@@ -8,6 +8,8 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-15
+
 ### Security
 
 - Release archives are reproducible: building a tag again gives identical
@@ -221,7 +223,8 @@ The first public release.
 - On Windows hosts, repositories whose names are reserved device names
   (such as `con` or `aux`) can't be stored by the file-based formats.
 
-[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/bogware/bilge-pump/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/bogware/bilge-pump/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/bogware/bilge-pump/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bogware/bilge-pump/releases/tag/v0.5.0
