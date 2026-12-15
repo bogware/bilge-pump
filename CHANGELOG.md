@@ -29,13 +29,28 @@ this file summarizes what matters to operators.
   list of `sources`, and adds an SNS topic with alarms for missed backups and
   failed tasks, copies in other regions or accounts, and a `bucket` module for
   them.
+- `backup --shard 2/4` backs up one part of a policy, so that several tasks
+  can share a large one. The AWS module does this with `shards`.
+- A run of a policy that is still in progress makes the next one end as
+  `skipped` (exit code 4) instead of competing with it.
 - The server logs a `job finished` line for every job.
 
 ### Fixed
 
+- Space of deleted snapshots was never freed, and with the kopia format the
+  object locks of data shared with older snapshots ran out while newer
+  snapshots still used it. Full maintenance now runs once a day and renews
+  the locks of all stored data on destinations with `governance` or
+  `compliance` immutability, with or without `extendOnRetain`.
+- Two processes that used a new kopia destination for the first time at the
+  same moment could leave it unreadable.
+- Mirror format: maintenance could delete a file that a backup running at the
+  same time had just decided to reuse.
 - GitHub: an exhausted rate limit held up every organization and API of a
   source. Limits are now tracked per App installation and API, and long
   waits are logged.
+- Azure DevOps: throttling in one organization held up the others of the same
+  source. Long waits are logged.
 - Git remotes over HTTPS that need credentials: verifying a replica and the
   first write to a new remote failed with an authentication error when using
   system git.

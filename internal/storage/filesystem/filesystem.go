@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/config"
@@ -393,6 +394,33 @@ func (b *Backend) List(ctx context.Context, prefix string, fn func(storage.Objec
 		start = filepath.Join(b.root, filepath.FromSlash(objkey.EncodePath(dir)))
 	}
 	var items []storage.ObjectInfo
+	var err error
+	for wait := 20 * time.Millisecond; ; wait *= 2 {
+		items, err = b.walk(ctx, start, prefix)
+		if err == nil || !beingRemoved(err) || wait > 500*time.Millisecond {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return objkey.Wrap(kind, "list", prefix, ctx.Err())
+		case <-time.After(wait):
+		}
+	}
+	if err != nil {
+		return objkey.Wrap(kind, "list", prefix, err)
+	}
+	return objkey.EmitSorted(items, fn)
+}
+
+// beingRemoved reports whether err can be the result of another process
+// deleting a directory at this moment. Windows refuses to open it until it is
+// gone (sharing violation or access denied).
+func beingRemoved(err error) bool {
+	return runtime.GOOS == "windows" && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, fs.ErrPermission))
+}
+
+func (b *Backend) walk(ctx context.Context, start, prefix string) ([]storage.ObjectInfo, error) {
+	var items []storage.ObjectInfo
 	err := filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -425,10 +453,7 @@ func (b *Backend) List(ctx context.Context, prefix string, fn func(storage.Objec
 		items = append(items, storage.ObjectInfo{Key: key, Size: fi.Size(), ModTime: fi.ModTime()})
 		return nil
 	})
-	if err != nil {
-		return objkey.Wrap(kind, "list", prefix, err)
-	}
-	return objkey.EmitSorted(items, fn)
+	return items, err
 }
 
 // Delete implements storage.Backend.

@@ -74,9 +74,34 @@ GCS (object retention). Filesystem storage gets best-effort read-only files.
 - Repositories that [don't change](backup.md#unchanged-repositories) get a
   new snapshot at least every half `period`, so their newest snapshot is
   always locked.
+- With the kopia format, snapshots share data, and a new snapshot can consist
+  of objects written long ago. Full [maintenance](#maintenance) therefore
+  renews the locks of all data that is still stored. `period` has to be at
+  least a day longer than `kopia.fullMaintenance`, so 2 days or more by
+  default. With a shorter one bilge-pump logs a warning, and the locks of
+  older data run out.
 - With `extendOnRetain`, snapshots that retention keeps (monthly, yearly)
   stay locked for as long as they are kept, not just for `period` after
   they were written.
+
+## Maintenance
+
+Deleting a snapshot doesn't free space by itself. After each run and after
+`bilge-pump prune`, bilge-pump does the maintenance that is due on a
+destination:
+
+- **kopia:** index compaction (`kopia.quickMaintenance`, every hour) and full
+  maintenance (`kopia.fullMaintenance`, every 24 hours), which deletes data no
+  snapshot uses and renews object locks. Data stays for at least a day
+  after its last snapshot is gone, so it takes a few runs to disappear.
+- **bundle, archive, mirror:** once a day, leftovers of interrupted writes and
+  mirror files no snapshot uses.
+
+Locked objects can only be deleted once their lock ends. On a versioned
+bucket, add a lifecycle rule that expires noncurrent versions (the
+Terraform modules do).
+
+One process at a time maintains a destination; others leave it to that one.
 
 ## Legal holds
 

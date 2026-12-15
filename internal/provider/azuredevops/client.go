@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -92,7 +93,8 @@ type client struct {
 	sleep func(ctx context.Context, d time.Duration) error
 
 	mu         sync.Mutex
-	pauseUntil time.Time
+	pauseUntil map[string]time.Time // by throttleScope
+	log        *slog.Logger         // may be nil
 }
 
 // authorizer adds credentials to requests.
@@ -276,9 +278,10 @@ func (c *client) send(ctx context.Context, r request) (*http.Response, error) {
 			ctype = "application/json"
 		}
 	}
+	scope := c.throttleScope(r.url)
 	var lastErr error
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
-		if err := c.waitPause(ctx); err != nil {
+		if err := c.waitPause(ctx, scope); err != nil {
 			return nil, err
 		}
 		if err := c.limiter.Wait(ctx); err != nil {
@@ -329,7 +332,7 @@ func (c *client) send(ctx context.Context, r request) (*http.Response, error) {
 		}
 		delay := c.throttleDelay(resp.Header)
 		if delay > 0 {
-			c.setPause(delay)
+			c.setPause(scope, delay)
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp, nil
@@ -382,18 +385,43 @@ func (c *client) throttleDelay(h http.Header) time.Duration {
 	return 0
 }
 
-func (c *client) setPause(d time.Duration) {
+// throttleScope returns what a throttled request stands for: its
+// organization on Azure DevOps Services, which counts usage for each one
+// separately, or else the whole server.
+func (c *client) throttleScope(rawURL string) string {
+	if !c.services {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	org, _, _ := strings.Cut(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
+	// The scope ends up in the log.
+	return strings.ToLower(strings.NewReplacer("\n", "", "\r", "").Replace(org))
+}
+
+// longPause is the throttling worth reporting.
+const longPause = 30 * time.Second
+
+func (c *client) setPause(scope string, d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	until := time.Now().Add(d)
-	if until.After(c.pauseUntil) {
-		c.pauseUntil = until
+	now := time.Now()
+	if was := c.pauseUntil[scope]; now.Add(d).After(was) {
+		if d >= longPause && !was.After(now) && c.log != nil {
+			c.log.Warn("Azure DevOps is throttling requests; waiting", "organization", scope, "wait", d.Round(time.Second).String())
+		}
+		if c.pauseUntil == nil {
+			c.pauseUntil = map[string]time.Time{}
+		}
+		c.pauseUntil[scope] = now.Add(d)
 	}
 }
 
-func (c *client) waitPause(ctx context.Context) error {
+func (c *client) waitPause(ctx context.Context, scope string) error {
 	c.mu.Lock()
-	d := time.Until(c.pauseUntil)
+	d := time.Until(c.pauseUntil[scope])
 	c.mu.Unlock()
 	if d > 0 {
 		return c.sleep(ctx, d)

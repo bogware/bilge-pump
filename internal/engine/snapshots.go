@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/format"
+	"github.com/bogware/bilge-pump/internal/lock"
 	"github.com/bogware/bilge-pump/internal/model"
 	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
@@ -103,7 +106,7 @@ func (e *Engine) findSnapshot(ctx context.Context, d *destination, id, unitKey s
 	return list[len(list)-1], nil
 }
 
-func (e *Engine) prune(ctx context.Context, req PruneRequest) ([]PruneResult, error) {
+func (e *Engine) prune(ctx context.Context, req PruneRequest, part shard) ([]PruneResult, error) {
 	pol, err := e.resolvePolicy(req.Policy)
 	if err != nil {
 		return nil, err
@@ -132,6 +135,7 @@ func (e *Engine) prune(ctx context.Context, req PruneRequest) ([]PruneResult, er
 			out = append(out, pr)
 			continue
 		}
+		list = slices.DeleteFunc(list, func(s model.SnapshotInfo) bool { return !part.has(s.UnitKey) })
 		decisions, err := retention.ApplyAll(pol.Retention, list, now)
 		if err != nil {
 			return nil, err
@@ -171,17 +175,50 @@ func (e *Engine) prune(ctx context.Context, req PruneRequest) ([]PruneResult, er
 				pr.Deleted = append(pr.Deleted, entry)
 			}
 		}
-		if !req.DryRun && len(pr.Deleted) > 0 {
-			if err := d.format.Maintenance(ctx, false); err != nil {
-				pr.Errors = append(pr.Errors, "maintenance: "+redact.Error(err))
-			}
-		}
 		e.emit(Event{Type: EvPrune, Policy: pol.Name, Destination: name,
 			Message: fmt.Sprintf("retention: kept %d, deleted %d, locked %d%s", len(pr.Kept), len(pr.Deleted), len(pr.Locked), dryRunSuffix(req.DryRun)),
 			Fields:  map[string]any{"kept": len(pr.Kept), "deleted": len(pr.Deleted), "locked": len(pr.Locked)}})
 		out = append(out, pr)
 	}
 	return out, nil
+}
+
+// maintenanceInterval is the time between full maintenance runs of formats
+// that don't keep a schedule themselves.
+const maintenanceInterval = 24 * time.Hour
+
+// maintain runs the maintenance that is due on a destination: compaction,
+// reclaiming the space of deleted snapshots, extending object locks. One
+// process at a time does this; others leave it to that one.
+func (e *Engine) maintain(ctx context.Context, name string, d *destination) error {
+	if d.storage == nil {
+		return nil
+	}
+	lease, err := lock.AcquireLease(ctx, d.storage, "bilge-pump/locks/maintenance.json", e.leaseOwner(), 30*time.Minute)
+	if errors.Is(err, lock.ErrLeaseHeld) {
+		e.log.Info("maintenance is already running elsewhere", "destination", name)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer lease.Hold(ctx)()
+	if d.cfg.Format == "kopia" {
+		return d.format.Maintenance(ctx, false)
+	}
+	var st struct {
+		Last time.Time `json:"last"`
+	}
+	path := filepath.Join(e.cfg.Workspace.CacheDir, "state", "maintenance-"+model.SanitizeKeySegment(name)+".json")
+	e.readState(path, &st)
+	if nowUTC().Sub(st.Last) < maintenanceInterval {
+		return nil
+	}
+	if err := d.format.Maintenance(ctx, true); err != nil {
+		return err
+	}
+	st.Last = nowUTC()
+	return writeState(path, st)
 }
 
 func dryRunSuffix(dry bool) string {

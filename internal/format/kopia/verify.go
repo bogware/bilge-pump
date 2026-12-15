@@ -113,8 +113,9 @@ func (f *Format) Verify(ctx context.Context, opts bformat.VerifyOptions) (*bform
 
 // Maintenance implements format.Format. Quick maintenance compacts indexes;
 // full maintenance also garbage-collects unreferenced contents and packs of
-// deleted snapshots (honouring kopia's safety margins) and, when
-// immutability.extendOnRetain is set, extends object locks.
+// deleted snapshots (honouring kopia's safety margins) and, on immutable
+// destinations, extends object locks. Without full, kopia's own schedule
+// (kept in the repository) decides which of them is due.
 //
 // All bilge-pump instances share the kopia client identity "bilge-pump@bilge-pump". If the
 // repository's maintenance owner is someone else (for example an operator's
@@ -132,7 +133,7 @@ func (f *Format) Maintenance(ctx context.Context, full bool) error {
 	if err := f.ensureMaintenanceParams(ctx, dr); err != nil {
 		return err
 	}
-	mode := maintenance.ModeQuick
+	mode := maintenance.ModeAuto
 	if full {
 		mode = maintenance.ModeFull
 	}
@@ -160,7 +161,15 @@ func (f *Format) ensureMaintenanceParams(ctx context.Context, dr repo.DirectRepo
 		want.FullCycle = maintenance.CycleParams{Enabled: true, Interval: d.D()}
 	}
 	im := f.dest.Immutability
-	want.ExtendObjectLocks = im.ExtendOnRetain && (im.Mode == "governance" || im.Mode == "compliance")
+	// Snapshots share data, so a new snapshot can consist of objects that were
+	// written, and locked, long ago. Their locks have to be extended for the
+	// snapshot to be protected. Kopia needs a day between the maintenance
+	// interval and the end of the locks.
+	want.ExtendObjectLocks = im.Mode == "governance" || im.Mode == "compliance"
+	if want.ExtendObjectLocks && im.Period.D()-want.FullCycle.Interval < 24*time.Hour {
+		f.log.Warn("the immutability period is too short to keep older data locked; use at least a day more than the full maintenance interval", "period", im.Period.D(), "fullMaintenance", want.FullCycle.Interval)
+		want.ExtendObjectLocks = false
+	}
 
 	has, err := maintenance.HasParams(ctx, dr)
 	if err != nil {

@@ -471,7 +471,7 @@ Immutability configures WORM protection of written objects.
 | `mode` | `string` | Mode: none (default) \| governance \| compliance One of: `none`, `governance`, `compliance`. |
 | `period` | `Duration` | Period each snapshot is locked for after it is written. |
 | `legalHold` | `bool` | LegalHold places a legal hold on every new snapshot. |
-| `extendOnRetain` | `bool` | ExtendOnRetain extends locks of snapshots retained by policy so they stay protected for as long as they are kept (kopia-style rolling lock). |
+| `extendOnRetain` | `bool` | ExtendOnRetain extends locks of snapshots retained by policy so they stay protected for as long as they are kept. The object locks of the kopia format are always renewed while its data is stored. |
 
 ### BundleFormat
 

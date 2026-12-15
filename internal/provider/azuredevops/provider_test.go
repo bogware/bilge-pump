@@ -111,6 +111,25 @@ func TestThrottlingRetry(t *testing.T) {
 	}
 }
 
+// Azure DevOps Services counts usage per organization.
+func TestThrottlingIsPerOrganization(t *testing.T) {
+	c, err := newClient("", "", config.HTTPClient{}, nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slept []time.Duration
+	c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
+	c.setPause(c.throttleScope("https://dev.azure.com/Contoso/_apis/projects"), time.Minute)
+	for _, u := range []string{"https://dev.azure.com/fabrikam/_apis/projects", "https://vssps.dev.azure.com/fabrikam/_apis/graph/users"} {
+		if _ = c.waitPause(context.Background(), c.throttleScope(u)); len(slept) > 0 {
+			t.Fatalf("%s waits for another organization", u)
+		}
+	}
+	if _ = c.waitPause(context.Background(), c.throttleScope("https://vsrm.dev.azure.com/contoso/x/_apis/release")); len(slept) != 1 {
+		t.Fatal("the throttled organization does not wait")
+	}
+}
+
 func TestRetriesExhausted(t *testing.T) {
 	f := newFake(t)
 	f.on("GET", "/contoso/_apis/projects/Fabrikam", func(w http.ResponseWriter, _ *http.Request, _ []string, _ []byte) {

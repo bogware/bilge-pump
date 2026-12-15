@@ -1,8 +1,14 @@
 # mode = "scheduled": EventBridge Scheduler starts one Fargate task per run.
 
 locals {
+  # "" stands for an unsplit policy.
+  shards = var.shards > 1 ? [for i in range(1, var.shards + 1) : "${i}/${var.shards}"] : [""]
+
   jobs = local.scheduled ? merge(
-    { backup = { schedule = var.schedule, command = ["backup", "--policy", var.policy_name] } },
+    { for s in local.shards : (s == "" ? "backup" : "backup-${split("/", s)[0]}") => {
+      schedule = var.schedule
+      command  = concat(["backup", "--policy", var.policy_name], s == "" ? [] : ["--shard", s])
+    } },
     { for s in compact([var.verify_schedule]) : "verify" => { schedule = s, command = ["verify", "--policy", var.policy_name] } },
     { for s in compact([var.drill_schedule]) : "drill" => { schedule = s, command = ["drill", "--policy", var.policy_name] } },
     var.extra_schedules,
@@ -20,13 +26,15 @@ locals {
   }
 
   # Runs the command and reports its outcome in one log line, in the format
-  # of the server. The alarm for missed backups counts these.
+  # of the server. The alarms for missed backups count these.
   job_script = <<-EOT
     printf '%s' "$BILGE_PUMP_CONFIG_YAML" > /tmp/bilge-pump.yaml || exit 1
     bilge-pump --config /tmp/bilge-pump.yaml "$@"
     code=$?
-    case $code in 0) status=success;; 3) status=partial;; *) status=failed;; esac
-    printf '{"level":"INFO","msg":"job finished","type":"%s","status":"%s","exitCode":%d}\n' "$1" "$status" "$code"
+    case $code in 0) status=success;; 3) status=partial;; 4) status=skipped;; *) status=failed;; esac
+    type=$1 shard= prev=
+    for arg in "$@"; do [ "$prev" = --shard ] && shard=$arg; prev=$arg; done
+    printf '{"level":"INFO","msg":"job finished","type":"%s","status":"%s","shard":"%s","exitCode":%d}\n' "$type" "$status" "$shard" "$code"
     exit $code
   EOT
 }

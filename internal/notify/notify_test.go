@@ -403,10 +403,11 @@ func (f *fakeSMTP) handle(conn net.Conn) {
 			rec.data = string(b)
 			_ = tp.PrintfLine("250 queued")
 		case cmd == "QUIT":
-			_ = tp.PrintfLine("221 bye")
+			// Record it first: the client returns as soon as it has the reply.
 			f.mu.Lock()
 			f.got = append(f.got, rec)
 			f.mu.Unlock()
+			_ = tp.PrintfLine("221 bye")
 			return
 		default:
 			_ = tp.PrintfLine("250 ok")

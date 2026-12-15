@@ -202,6 +202,10 @@ func (s *Server) dispatch(ctx context.Context, rt *runtime, job *store.Job) (any
 		if res == nil {
 			return nil, store.JobFailed, err
 		}
+		if res.SkipReason != "" {
+			// Not a success: monitoring must not count it as a backup.
+			return res, store.JobCancelled, errors.New(res.SkipReason)
+		}
 		return res, engineStatus(res.Status), err
 	case store.JobRestore:
 		var req engine.RestoreRequest

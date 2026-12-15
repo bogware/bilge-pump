@@ -81,6 +81,7 @@ their newest snapshot keep it (see --full). Exit code 3 means some units failed.
 	f.StringSliceVar(&req.Units, "unit", nil, "restrict to unit keys or owner/name globs (repeatable)")
 	f.BoolVar(&req.DryRun, "dry-run", false, "discover and plan without fetching or writing")
 	f.BoolVar(&req.Full, "full", false, "back up every repository, even if it has not changed")
+	f.StringVar(&req.Shard, "shard", "", "back up one part of the policy, such as 2/4 (run every part to cover all of it)")
 	f.StringArrayVar(&tags, "tag", nil, "add a snapshot tag key=value (repeatable; implies --full)")
 	return cmd
 }
@@ -88,8 +89,10 @@ their newest snapshot keep it (see --full). Exit code 3 means some units failed.
 // runExit maps a run status to an exit code.
 func runExit(s engine.Status) error {
 	switch s {
-	case engine.StatusSuccess, engine.StatusSkipped:
+	case engine.StatusSuccess:
 		return nil
+	case engine.StatusSkipped:
+		return silentExit(ExitSkipped)
 	case engine.StatusPartial:
 		return silentExit(ExitPartial)
 	default:
@@ -108,6 +111,10 @@ func (a *app) renderRun(res *engine.RunResult) error {
 		title = "Backup plan (dry run)"
 	}
 	p.Heading(fmt.Sprintf("%s %s: %s", title, res.RunID, p.status(string(res.Status))))
+	if res.SkipReason != "" {
+		p.KV([][2]string{{"policy", res.Policy}, {"reason", res.SkipReason}})
+		return nil
+	}
 	s := res.Stats
 	p.KV([][2]string{
 		{"policy", res.Policy},

@@ -211,6 +211,17 @@ variable "schedule" {
   }
 }
 
+variable "shards" {
+  description = "Split each backup across this many tasks that run at the same time (mode = \"scheduled\"). Useful from a few thousand repositories."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.shards >= 1 && var.shards <= 100 && floor(var.shards) == var.shards
+    error_message = "shards must be a whole number from 1 to 100."
+  }
+}
+
 variable "verify_schedule" {
   description = "When to verify the stored backups (same format; empty = never)."
   type        = string

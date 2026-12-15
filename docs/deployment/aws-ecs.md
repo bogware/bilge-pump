@@ -49,6 +49,9 @@ Backups are locked for 30 days by default (`immutability_mode`,
 An SNS topic receives bilge-pump's notifications, an alarm when no backup
 finished for 30 hours, and a message when a task fails.
 
+With thousands of repositories, set `shards = 4` to split each backup across
+four tasks that start together. Each has its own alarm for missed backups.
+
 Keep the private key of a `recovery_recipients` entry outside AWS. Without one,
 the backups can only be opened with the stack's KMS key.
 
@@ -96,4 +99,4 @@ definition you can adapt for the console, CloudFormation or CDK.
 |--------|-----------|-------|
 | < 500 repositories | 1 vCPU / 4 GiB | EFS (elastic throughput) |
 | 500 – 5,000 | 2 vCPU / 8 GiB, `workers: 4` | EFS |
-| > 5,000 | 4 vCPU / 16 GiB, 2+ tasks with PostgreSQL | EFS |
+| > 5,000 | Scheduled: 2 vCPU / 8 GiB with `shards = 4`. Console: 4 vCPU / 16 GiB, 2+ tasks with PostgreSQL | EFS |

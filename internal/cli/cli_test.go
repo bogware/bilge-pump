@@ -193,15 +193,15 @@ func TestUsageErrors(t *testing.T) {
 
 func TestBackupExitCodes(t *testing.T) {
 	cfg := testConfig(t)
-	cases := map[engine.Status]int{engine.StatusSuccess: 0, engine.StatusPartial: ExitPartial, engine.StatusFailed: ExitFailure}
+	cases := map[engine.Status]int{engine.StatusSuccess: 0, engine.StatusPartial: ExitPartial, engine.StatusSkipped: ExitSkipped, engine.StatusFailed: ExitFailure}
 	for st, want := range cases {
 		fe := &fakeEngine{backupRes: &engine.RunResult{RunID: "run1", Policy: "nightly", Status: st, StartedAt: time.Now(), FinishedAt: time.Now(),
 			Units: []engine.UnitResult{{UnitKey: "plaingit/git.example.com/example-org/repo/widgets", Status: engine.StatusSuccess, Snapshots: map[string]string{"local": "s1"}}}}}
-		code, out, errOut := run(t, fe, "-c", cfg, "backup", "--tag", "reason=test", "--unit", "example-org/*")
+		code, out, errOut := run(t, fe, "-c", cfg, "backup", "--tag", "reason=test", "--unit", "example-org/*", "--shard", "2/4")
 		if code != want {
 			t.Errorf("status %s: code=%d want %d (out %q err %q)", st, code, want, out, errOut)
 		}
-		if fe.backupReq.Policy != "nightly" || fe.backupReq.Tags["reason"] != "test" || fe.backupReq.Trigger != engine.TriggerManual || fe.backupReq.Units[0] != "example-org/*" {
+		if fe.backupReq.Policy != "nightly" || fe.backupReq.Tags["reason"] != "test" || fe.backupReq.Trigger != engine.TriggerManual || fe.backupReq.Units[0] != "example-org/*" || fe.backupReq.Shard != "2/4" {
 			t.Errorf("request not mapped: %+v", fe.backupReq)
 		}
 		if !strings.Contains(out, "example-org/widgets") {
