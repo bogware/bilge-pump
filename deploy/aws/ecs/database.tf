@@ -1,5 +1,5 @@
 resource "aws_security_group" "db" {
-  count       = var.create_rds ? 1 : 0
+  count       = local.create_rds ? 1 : 0
   name        = "${var.name}-db"
   description = "bilge-pump PostgreSQL"
   vpc_id      = var.vpc_id
@@ -7,7 +7,7 @@ resource "aws_security_group" "db" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "db_from_task" {
-  count                        = var.create_rds ? 1 : 0
+  count                        = local.create_rds ? 1 : 0
   security_group_id            = aws_security_group.db[0].id
   description                  = "PostgreSQL from bilge-pump tasks"
   referenced_security_group_id = aws_security_group.task.id
@@ -17,14 +17,14 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_task" {
 }
 
 resource "aws_db_subnet_group" "this" {
-  count      = var.create_rds ? 1 : 0
+  count      = local.create_rds ? 1 : 0
   name       = var.name
   subnet_ids = var.private_subnet_ids
   tags       = local.tags
 }
 
 resource "aws_db_parameter_group" "this" {
-  count  = var.create_rds ? 1 : 0
+  count  = local.create_rds ? 1 : 0
   name   = "${var.name}-pg${var.db_engine_version}"
   family = "postgres${var.db_engine_version}"
 
@@ -37,13 +37,13 @@ resource "aws_db_parameter_group" "this" {
 }
 
 resource "random_password" "db" {
-  count   = var.create_rds ? 1 : 0
+  count   = local.create_rds ? 1 : 0
   length  = 40
   special = false
 }
 
 resource "aws_db_instance" "this" {
-  count                               = var.create_rds ? 1 : 0
+  count                               = local.create_rds ? 1 : 0
   identifier                          = var.name
   engine                              = "postgres"
   engine_version                      = var.db_engine_version
@@ -52,8 +52,8 @@ resource "aws_db_instance" "this" {
   max_allocated_storage               = var.db_allocated_storage * 5
   storage_type                        = "gp3"
   storage_encrypted                   = true
-  db_name                             = "bilge-pump"
-  username                            = "bilge-pump"
+  db_name                             = "bilge_pump"
+  username                            = "bilge_pump"
   password                            = random_password.db[0].result
   db_subnet_group_name                = aws_db_subnet_group.this[0].name
   parameter_group_name                = aws_db_parameter_group.this[0].name
@@ -73,7 +73,7 @@ resource "aws_db_instance" "this" {
 }
 
 resource "aws_secretsmanager_secret" "database_url" {
-  count                   = var.create_rds ? 1 : 0
+  count                   = local.create_rds ? 1 : 0
   name_prefix             = "${var.name}/database-url-"
   description             = "bilge-pump server PostgreSQL DSN"
   recovery_window_in_days = 7
@@ -81,7 +81,7 @@ resource "aws_secretsmanager_secret" "database_url" {
 }
 
 resource "aws_secretsmanager_secret_version" "database_url" {
-  count     = var.create_rds ? 1 : 0
+  count     = local.create_rds ? 1 : 0
   secret_id = aws_secretsmanager_secret.database_url[0].id
   secret_string = format(
     "postgres://%s:%s@%s:%d/%s?sslmode=require",

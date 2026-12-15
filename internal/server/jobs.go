@@ -152,6 +152,8 @@ func (s *Server) execute(job *store.Job) {
 		msg += ": " + errMsg
 	}
 	s.jobEvent(job.ID, "job.done", level, msg, map[string]any{"status": status})
+	// Monitoring can alert on these lines (the AWS module does).
+	s.log.Info("job finished", "type", job.Type, "policy", job.Policy, "status", status, "job", job.ID)
 	s.events.flush(10 * time.Second)
 
 	fctx, fcancel := context.WithTimeout(context.Background(), 30*time.Second)

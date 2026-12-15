@@ -23,6 +23,13 @@ this file summarizes what matters to operators.
   deletion, and repositories that disappeared. The new `source-alert` event is
   part of the default notification subscription.
 - Amazon SNS notifications (`type: sns`).
+- AWS module: `mode = "scheduled"` runs backups, verification and restore
+  drills as Fargate tasks started by EventBridge Scheduler, with nothing
+  running in between. The module can generate the whole configuration from a
+  list of `sources`, and adds an SNS topic with alarms for missed backups and
+  failed tasks, copies in other regions or accounts, and a `bucket` module for
+  them.
+- The server logs a `job finished` line for every job.
 
 ### Fixed
 
@@ -36,6 +43,8 @@ this file summarizes what matters to operators.
   snapshot.
 - Azure DevOps: a long-running daemon or server kept backing up the branch
   policies and service hooks it had read in its first run.
+- AWS module: `create_rds = true` failed because RDS for PostgreSQL doesn't
+  accept a hyphen in the database and user name.
 - Builds installed with `go install` report their version.
 
 ## [0.5.0] - 2026-12-14
