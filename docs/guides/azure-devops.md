@@ -37,6 +37,10 @@ sources:
 
 ### Setting up a service principal
 
+The organization must be connected to the Microsoft Entra tenant of the
+service principal (**Organization settings → Microsoft Entra**). Organizations
+that only use personal Microsoft accounts need a PAT.
+
 1. Create an app registration in Entra ID, and add a client secret or
    certificate.
 2. In Azure DevOps, go to **Organization settings → Users → Add users**, add

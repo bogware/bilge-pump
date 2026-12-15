@@ -396,8 +396,9 @@ func (c *client) throttleScope(rawURL string) string {
 	if err != nil {
 		return ""
 	}
-	org, _, _ := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
-	return strings.ToLower(org)
+	org, _, _ := strings.Cut(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
+	// The scope ends up in the log.
+	return strings.ToLower(strings.NewReplacer("\n", "", "\r", "").Replace(org))
 }
 
 // longPause is the throttling worth reporting.
