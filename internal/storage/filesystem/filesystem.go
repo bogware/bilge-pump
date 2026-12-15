@@ -424,9 +424,11 @@ func beingRemoved(err error) bool {
 
 // interrupted is beingRemoved for creating a file, which also fails when
 // another process removes the empty directory just before (see pruneDirs).
-// os.MkdirAll reports that as "file exists" when it happens during the call.
+// os.MkdirAll reports that as "file exists" when it happens during the call,
+// and renaming on macOS as "invalid argument".
 func interrupted(err error) bool {
-	return beingRemoved(err) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrExist)
+	return beingRemoved(err) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrExist) ||
+		runtime.GOOS == "darwin" && errors.Is(err, syscall.EINVAL)
 }
 
 // retry repeats op for up to about a second while temporary says that its
