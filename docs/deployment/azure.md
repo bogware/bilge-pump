@@ -21,7 +21,7 @@ DevOps, Blob Storage and Key Vault.
 ```sh
 az containerapp create -n bilge-pump -g rg-bilge-pump \
   --environment cae-bilge-pump \
-  --image ghcr.io/bogware/bilge-pump:0.5.0 \
+  --image ghcr.io/bogware/bilge-pump:0.6.0 \
   --user-assigned <identity-resource-id> \
   --ingress external --target-port 8080 \
   --min-replicas 1 --max-replicas 1 \
