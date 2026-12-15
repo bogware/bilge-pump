@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -27,7 +29,10 @@ type RemoteLister interface {
 // HEAD are omitted).
 func (s *System) LsRemote(ctx context.Context, url string, creds Credentials) ([]Ref, error) {
 	var out bytes.Buffer
-	err := s.run(ctx, gitCmd{creds: &creds, remote: url, args: []string{"ls-remote", "--refs", "--", url}, stdout: &out})
+	// Without a GIT_DIR, git would read the configuration of a repository in
+	// the current directory, and fail if that one is damaged.
+	noRepo := []string{"GIT_DIR=" + filepath.Join(os.TempDir(), "bilge-pump-no-repository")}
+	err := s.run(ctx, gitCmd{creds: &creds, remote: url, env: noRepo, args: []string{"ls-remote", "--refs", "--", url}, stdout: &out})
 	if err != nil {
 		return nil, fmt.Errorf("listing remote refs of %s: %w", redact.URL(url), err)
 	}

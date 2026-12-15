@@ -39,6 +39,8 @@ this file summarizes what matters to operators.
 - Git remotes over HTTPS that need credentials: verifying a replica and the
   first write to a new remote failed with an authentication error when using
   system git.
+- Commands started inside a damaged git repository could not list the refs of
+  remotes.
 - A download that fails halfway no longer leaves a partial file in the
   snapshot.
 - Azure DevOps: a long-running daemon or server kept backing up the branch
