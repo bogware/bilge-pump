@@ -112,7 +112,7 @@ repository becomes visible. Checked items are done.
       SHA.
 - [x] Actions settings: the default workflow token is read-only, and
       workflows can't approve pull requests.
-- [ ] Homebrew and Scoop: add a write deploy key for this project to
+- [x] Homebrew and Scoop: add a write deploy key for this project to
       `bogware/homebrew-tap` and `bogware/scoop-bucket`, store the private
       keys as the `HOMEBREW_TAP_SSH_KEY` and `SCOOP_BUCKET_SSH_KEY` secrets,
       and add bilge-pump to both READMEs. Stable releases then publish the

@@ -16,6 +16,23 @@ bilge-pump ships as a single static binary for Linux, macOS and Windows
 
 `bilge-pump doctor` checks all of the above.
 
+## Package managers
+
+Homebrew, on macOS and Linux:
+
+```sh
+brew install --cask bogware/tap/bilge-pump
+```
+
+Scoop, on Windows:
+
+```powershell
+scoop bucket add bogware https://github.com/bogware/scoop-bucket
+scoop install bogware/bilge-pump
+```
+
+A winget package is planned.
+
 ## Binaries
 
 Download the archive for your platform from the
@@ -31,8 +48,6 @@ tar -xzf bilge-pump_${VERSION}_linux_amd64.tar.gz bilge-pump
 sudo install -m 0755 bilge-pump /usr/local/bin/bilge-pump
 bilge-pump version
 ```
-
-Homebrew, Scoop and winget packages are planned.
 
 ### From source
 

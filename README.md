@@ -111,6 +111,19 @@ for you. Package feeds are opt-in. GitLab and Bitbucket are on the
 
 ## Install
 
+**Homebrew** (macOS and Linux)
+
+```sh
+brew install --cask bogware/tap/bilge-pump
+```
+
+**Scoop** (Windows)
+
+```powershell
+scoop bucket add bogware https://github.com/bogware/scoop-bucket
+scoop install bogware/bilge-pump
+```
+
 **Linux and macOS**
 
 ```sh
@@ -296,8 +309,7 @@ still change between minor versions, and every change is listed in the
 [changelog](CHANGELOG.md). Backup formats are versioned: every release can
 restore backups written by any earlier release from v0.5.0 on.
 
-Next up: GitLab and Bitbucket sources, and Homebrew, Scoop and winget
-packages.
+Next up: GitLab and Bitbucket sources, and a winget package.
 
 ## Contributing
 
