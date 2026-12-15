@@ -49,8 +49,9 @@ this file summarizes what matters to operators.
   every run.
 - AWS module: tasks stopped right after they started because `/tmp` was not
   writable on Fargate; the first console tasks failed until the database was
-  ready; and every `terraform apply` replaced task definitions that had not
-  changed.
+  ready; every `terraform apply` replaced task definitions that had not
+  changed; and a database could not be deleted when the final snapshot of an
+  earlier deployment with the same name still existed.
 - Space of deleted snapshots was never freed, and with the kopia format the
   object locks of data shared with older snapshots ran out while newer
   snapshots still used it. Full maintenance now runs once a day and renews
