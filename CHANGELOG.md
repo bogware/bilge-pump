@@ -15,9 +15,17 @@ this file summarizes what matters to operators.
   time in large organizations. Every repository is still captured in full at
   least every 7 days (`policies[].incremental`). `backup --full` captures
   everything.
+- In a repository or project that did change, reviews, comments, revisions,
+  threads, release assets and attachments are fetched only for the items
+  that changed.
 
 ### Fixed
 
+- Git remotes over HTTPS that need credentials: verifying a replica and the
+  first write to a new remote failed with an authentication error when using
+  system git.
+- A download that fails halfway no longer leaves a partial file in the
+  snapshot.
 - Azure DevOps: a long-running daemon or server kept backing up the branch
   policies and service hooks it had read in its first run.
 - Builds installed with `go install` report their version.

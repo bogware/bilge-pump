@@ -21,7 +21,8 @@ import (
 // WorkspaceWriter implements MetadataWriter on a unit workspace directory.
 // It is safe for concurrent use.
 type WorkspaceWriter struct {
-	root string
+	root     string
+	previous *Previous // last completed capture, when it may be reused
 
 	mu       sync.Mutex
 	entries  map[string]*model.ArtifactEntry // by relative path
@@ -175,15 +176,21 @@ func (w *WorkspaceWriter) Attachment(kind model.ArtifactKind, name string, r io.
 	if err != nil {
 		return "", err
 	}
-	h := sha256.New()
-	nb, err := io.Copy(io.MultiWriter(f, h), r)
+	nb, err := io.Copy(f, r)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
+		_ = os.Remove(full) // don't leave half a file in the snapshot
 		return "", err
 	}
+	w.countAttachment(kind, nb)
+	return rel, nil
+}
+
+func (w *WorkspaceWriter) countAttachment(kind model.ArtifactKind, size int64) {
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	// Attachments are aggregated per kind under a synthetic entry.
 	key := "attachments:" + string(kind)
 	e, ok := w.entries[key]
@@ -192,9 +199,7 @@ func (w *WorkspaceWriter) Attachment(kind model.ArtifactKind, name string, r io.
 		w.entries[key] = e
 	}
 	e.Count++
-	e.Bytes += nb
-	w.mu.Unlock()
-	return rel, nil
+	e.Bytes += size
 }
 
 // Skip implements MetadataWriter.

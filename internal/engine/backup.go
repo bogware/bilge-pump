@@ -212,7 +212,8 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	if runID == "" {
 		runID = model.NewID(start)
 	}
-	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags}
+	res := &RunResult{RunID: runID, Policy: pol.Name, Trigger: req.Trigger, Status: StatusRunning, DryRun: req.DryRun, StartedAt: start, Tags: req.Tags,
+		Full: req.Full || len(req.Tags) > 0} // a run with its own tags is meant to leave tagged snapshots behind
 	if pol.RunTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, pol.RunTimeout.D())
@@ -268,8 +269,7 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 		return e.finishRun(ctx, pol, res), nil
 	}
 
-	// A run with its own tags is meant to leave tagged snapshots behind.
-	det := e.newChangeDetector(capCtx, pol, units, kinds, opened, req.Full || len(req.Tags) > 0)
+	det := e.newChangeDetector(capCtx, pol, units, kinds, opened, res.Full)
 	confirmed := confirmations{}
 	var mu sync.Mutex
 	g, gctx := errgroup.WithContext(ctx)
@@ -299,6 +299,7 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 		})
 	}
 	_ = g.Wait()
+	det.report()
 	sort.Slice(res.Units, func(i, j int) bool { return res.Units[i].UnitKey < res.Units[j].UnitKey })
 	if det != nil {
 		if err := e.saveConfirmations(pol.Name, confirmed); err != nil {
@@ -506,7 +507,7 @@ func (e *Engine) backupUnit(ctx context.Context, pol *config.Policy, run *RunRes
 	}
 	defer func() { _ = fl.Unlock() }()
 
-	m, err := e.capture(guard.WithGuard(ctx, guard.NewCapture(e.ledger, run.RunID)), pol, run.RunID, d, kinds, ws)
+	m, err := e.capture(guard.WithGuard(ctx, guard.NewCapture(e.ledger, run.RunID)), pol, run, d, kinds, ws)
 	if err != nil {
 		ur.Status, ur.Error = StatusFailed, redact.Error(err)
 		return ur
@@ -581,7 +582,8 @@ func (e *Engine) checkWritten(ctx context.Context, d *destination, info model.Sn
 }
 
 // capture updates the unit workspace and writes its manifest.
-func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, d discovered, kinds model.ArtifactSet, ws string) (*model.UnitManifest, error) {
+func (e *Engine) capture(ctx context.Context, pol *config.Policy, run *RunResult, d discovered, kinds model.ArtifactSet, ws string) (*model.UnitManifest, error) {
+	runID := run.RunID
 	u := d.unit
 	caps := d.prov.Capabilities()
 	m := &model.UnitManifest{FormatVersion: model.ManifestFormatVersion, Unit: u, CapturedAt: nowUTC(), ToolVersion: version.Current(), RunID: runID}
@@ -694,15 +696,22 @@ func (e *Engine) capture(ctx context.Context, pol *config.Policy, runID string, 
 			meta[k] = true
 		}
 	}
-	ww, err := provider.NewWorkspaceWriter(ws)
+	m.MetadataFullAt = m.CapturedAt
+	ww, err := provider.NewWorkspaceWriterReusing(ws, func(prev *model.UnitManifest) bool { return !run.Full && reusable(pol, prev, m) })
 	if err != nil {
 		return nil, err
+	}
+	if prev := ww.Previous(); prev != nil {
+		m.MetadataFullAt = prev.FullAt()
 	}
 	if len(meta) > 0 {
 		phase("metadata")
 		if err := d.prov.Export(ctx, u, meta, ww); err != nil {
 			return nil, fmt.Errorf("exporting metadata: %w", err)
 		}
+	}
+	if err := ww.Finish(); err != nil {
+		return nil, err
 	}
 	entries, skipped, warnings := ww.Result()
 	m.Artifacts = append(m.Artifacts, entries...)

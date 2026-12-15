@@ -67,6 +67,7 @@ type RunResult struct {
 	Trigger    string            `json:"trigger"`
 	Status     Status            `json:"status"`
 	DryRun     bool              `json:"dryRun,omitempty"`
+	Full       bool              `json:"full,omitempty"`
 	StartedAt  time.Time         `json:"startedAt"`
 	FinishedAt time.Time         `json:"finishedAt"`
 	Units      []UnitResult      `json:"units"`

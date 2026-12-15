@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bogware/bilge-pump/internal/config"
@@ -40,6 +41,10 @@ type changeDetector struct {
 	// newest maps destination -> unit key -> newest snapshot of the policy.
 	newest map[string]map[string]model.SnapshotInfo
 	now    time.Time
+
+	mu       sync.Mutex
+	unlisted int // repositories whose refs could not be listed
+	firstErr error
 }
 
 // newChangeDetector returns nil when every unit has to be captured. ctx must
@@ -152,6 +157,11 @@ func (c *changeDetector) observe(ctx context.Context, d discovered) sourceState 
 	refs, err := list(d.unit.Repo.CloneURL)
 	if err != nil {
 		c.e.log.Debug("could not list remote refs", "unit", d.unit.Key(), "error", redact.Error(err))
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.unlisted++; c.firstErr == nil {
+			c.firstErr = err
+		}
 		return sourceState{}
 	}
 	// An uninitialized wiki is reported as missing; that is a state too.
@@ -195,6 +205,13 @@ func (c *changeDetector) pending(unitKey string, state sourceState, dests map[st
 	return out
 }
 
+// report warns once per run about repositories that could not be checked.
+func (c *changeDetector) report() {
+	if c != nil && c.unlisted > 0 {
+		c.e.log.Warn("could not list the refs of some repositories to check them for changes; they are captured in full", "repositories", c.unlisted, "firstError", redact.Error(c.firstErr))
+	}
+}
+
 // refreshPeriod caps fullEvery at half the lock period, so the newest
 // snapshot of an unchanged unit never loses its lock.
 func refreshPeriod(fullEvery time.Duration, im config.Immutability) time.Duration {
@@ -218,6 +235,15 @@ func refreshDue(unitKey string, last, now time.Time, period time.Duration) bool 
 	phase := int64(h.Sum64() % uint64(period)) //nolint:gosec // period is positive
 	slot := func(t time.Time) int64 { return (t.UnixNano() + phase) / int64(period) }
 	return slot(last) != slot(now)
+}
+
+// reusable reports whether the capture now may take the details of items
+// with an unchanged revision from prev, the unit's last capture.
+func reusable(pol *config.Policy, prev, now *model.UnitManifest) bool {
+	return config.BoolOr(pol.Incremental.SkipUnchanged, true) &&
+		prev.ToolVersion == now.ToolVersion && prev.Unit.Key() == now.Unit.Key() && prev.Unit.ID == now.Unit.ID &&
+		!prev.MetadataFullAt.IsZero() && !now.CapturedAt.Before(prev.CapturedAt) &&
+		!refreshDue(now.Unit.Key(), prev.MetadataFullAt, now.CapturedAt, pol.Incremental.FullEvery.D())
 }
 
 // completeCapture reports whether m holds everything the source state

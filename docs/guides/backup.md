@@ -61,10 +61,15 @@ policies:
       fullEvery: 7d         # default
 ```
 
+In a repository or project that did change, details are fetched again only
+for the issues, pull requests and work items that changed. This uses the
+previous capture in the cache directory, so keep that on a persistent disk.
+
 Some changes are not signalled by the platforms, such as webhooks, rulesets
-and permissions on GitHub, or comments added to a closed pull request in
-Azure DevOps. To pick those up, every repository is captured in full at
-least once per `fullEvery`, spread evenly over the period. Set
+and permissions on GitHub, or comments on a closed pull request and edits to
+an existing work item comment in Azure DevOps. To pick those up, every
+repository is captured in full at least once per `fullEvery`, spread evenly
+over the period. Set
 `skipUnchanged: false` to capture everything in every run.
 
 bilge-pump captures a repository whenever it is unsure: if its state could

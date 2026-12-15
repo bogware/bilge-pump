@@ -126,3 +126,33 @@ func TestCompleteCapture(t *testing.T) {
 		t.Error("a failed LFS fetch counts as complete")
 	}
 }
+
+func TestReusable(t *testing.T) {
+	now := time.Now()
+	pol := func(skip bool, every time.Duration) *config.Policy {
+		return &config.Policy{Incremental: config.Incremental{SkipUnchanged: &skip, FullEvery: config.Duration(every)}}
+	}
+	man := func(id, tool string, captured, full time.Time) *model.UnitManifest {
+		return &model.UnitManifest{Unit: model.Unit{Type: model.UnitRepo, Provider: "github", Owner: "example-org", Name: "widgets", ID: id}, ToolVersion: tool, CapturedAt: captured, MetadataFullAt: full}
+	}
+	const long = 100000 * time.Hour
+	yesterday := now.Add(-24 * time.Hour)
+	for name, c := range map[string]struct {
+		pol  *config.Policy
+		prev *model.UnitManifest
+		want bool
+	}{
+		"last night":                {pol(true, long), man("1", "v1", yesterday, yesterday), true},
+		"incremental turned off":    {pol(false, long), man("1", "v1", yesterday, yesterday), false},
+		"other tool version":        {pol(true, long), man("1", "v0", yesterday, yesterday), false},
+		"repository was recreated":  {pol(true, long), man("2", "v1", yesterday, yesterday), false},
+		"written by an old version": {pol(true, long), man("1", "v1", yesterday, time.Time{}), false},
+		"clock went back":           {pol(true, long), man("1", "v1", now.Add(time.Hour), yesterday), false},
+		// The last capture is recent, but the last full one isn't.
+		"full capture due": {pol(true, 7*24*time.Hour), man("1", "v1", yesterday, now.Add(-8*24*time.Hour)), false},
+	} {
+		if got := reusable(c.pol, c.prev, man("1", "v1", now, now)); got != c.want {
+			t.Errorf("%s: reusable = %v, want %v", name, got, c.want)
+		}
+	}
+}

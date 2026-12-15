@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/bogware/bilge-pump/internal/model"
+	"github.com/bogware/bilge-pump/internal/provider"
 	"github.com/bogware/bilge-pump/internal/redact"
 )
 
@@ -64,7 +65,14 @@ func (c *attachmentCollector) download(ctx context.Context, x *exporter) error {
 	}
 	defer rw.Close()
 	failed := 0
+	was := previousFiles(provider.PreviousOf(x.w))
 	for _, u := range urls {
+		if p := was[u]; p != "" && provider.ReuseAttachment(x.w, model.ArtifactAttachments, p, -1) {
+			if err := rw.Write(obj{"url": u, "source": c.urls[u], "path": p}); err != nil {
+				return err
+			}
+			continue
+		}
 		sum := sha256.Sum256([]byte(u))
 		base := "file"
 		if pu, err := url.Parse(u); err == nil {

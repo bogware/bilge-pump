@@ -55,6 +55,19 @@ least every `incremental.fullEvery` (default 7 days). The moment differs per
 repository, derived from its key, which spreads the work evenly over the
 period instead of creating one heavy night a week.
 
+A repository or project that did change is captured again, but not from
+scratch. Every listing is read completely, so a deleted item is never kept by
+mistake. The follow-up requests for a single item, which make up most of an
+export, are avoided when the item's revision is the one in the previous
+capture: reviews and commits of a pull request, release assets and uploaded
+files on GitHub; revisions, comments and attachments of a work item, and the
+threads of a closed pull request on Azure DevOps. The previous capture comes
+from the workspace in the cache directory. It is used only if its manifest is
+complete, its records match their checksums, and it was written by the same
+version of bilge-pump. `metadataFullAt` in the manifest records when
+everything was last read from the platform, and drives the same periodic full
+capture.
+
 With immutability, the period is capped at half the lock period: a
 repository that never changes always has a newest snapshot that is still
 locked.
@@ -67,5 +80,7 @@ locked.
   drills count `maxAge` from that confirmation.
 - Silent changes can be up to `fullEvery` late in the backup. Operators who
   need them nightly set `skipUnchanged: false`.
+- Losing the cache directory costs time, never data: the next run captures
+  everything that changed from scratch.
 - Every upgrade of bilge-pump captures everything once, because a new
   version may export more.

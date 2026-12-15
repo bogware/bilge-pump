@@ -357,9 +357,15 @@ func (x *exporter) issueComments(ctx context.Context, kind model.ArtifactKind) e
 }
 
 func (x *exporter) repoPulls(ctx context.Context) error {
+	prev := newPreviousPulls(provider.PreviousOf(x.w))
+	defer prev.close()
+	unchanged := map[int64]bool{}
 	var numbers []int64
 	if _, err := x.stream(ctx, model.ArtifactPullRequests, "pull_requests", withQuery(x.repoPath("pulls"), "state", "all", "sort", "created", "direction", "asc"), "", func(o obj) (obj, error) {
 		numbers = append(numbers, num(o, "number"))
+		if prev.unchanged(o) {
+			unchanged[num(o, "number")] = true
+		}
 		x.scan("pull request", o, "body")
 		return o, nil
 	}); err != nil {
@@ -386,6 +392,13 @@ func (x *exporter) repoPulls(ctx context.Context) error {
 	}
 	defer commits.Close()
 	for _, n := range numbers {
+		if unchanged[n] {
+			if ok, err := prev.copyTo(x, n, reviews, commits); err != nil {
+				return err
+			} else if ok {
+				continue
+			}
+		}
 		ns := strconv.FormatInt(n, 10)
 		if err := x.a.list(ctx, x.repoPath("pulls", ns, "reviews"), "", func(raw json.RawMessage) error {
 			o, err := decodeObj(raw)
@@ -431,6 +444,7 @@ func (x *exporter) repoPulls(ctx context.Context) error {
 func (x *exporter) repoReleases(ctx context.Context) error {
 	withAssets := x.kinds.Has(model.ArtifactReleaseAssets)
 	assetFailures := 0
+	was := previousAssets(provider.PreviousOf(x.w))
 	_, err := x.stream(ctx, model.ArtifactReleases, "releases", x.repoPath("releases"), "", func(o obj) (obj, error) {
 		x.scan("release", o, "body")
 		if !withAssets {
@@ -440,6 +454,9 @@ func (x *exporter) repoReleases(ctx context.Context) error {
 		for _, ra := range raw {
 			asset, ok := ra.(map[string]any)
 			if !ok {
+				continue
+			}
+			if x.reuseAsset(was, asset) {
 				continue
 			}
 			name := fmt.Sprintf("releases/%s/%s-%s", str(o, "id"), str(asset, "id"), sanitizeFileName(str(asset, "name")))
