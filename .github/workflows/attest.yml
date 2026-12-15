@@ -1,0 +1,90 @@
+name: Attest
+
+# Records SLSA build provenance for a release. release.yml calls it after the
+# build, so it runs on a fresh machine with none of the build's code: the
+# signing identity is never within reach of a compromised dependency or build
+# tool. The certificate names this file, so users can require it:
+#
+#   gh attestation verify FILE --repo bogware/bilge-pump \
+#     --signer-workflow bogware/bilge-pump/.github/workflows/attest.yml
+on:
+  workflow_call:
+    inputs:
+      checksums:
+        description: Base64 of the release's checksums.txt
+        required: true
+        type: string
+      image-digest:
+        description: Digest of ghcr.io/bogware/bilge-pump
+        required: true
+        type: string
+      chart-digest:
+        description: Digest of ghcr.io/bogware/charts/bilge-pump
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  provenance:
+    name: Provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload the provenance to the draft release
+      packages: write # store the attestations next to the image and chart
+      id-token: write # keyless signing
+      attestations: write
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            fulcio.sigstore.dev:443
+            ghcr.io:443
+            github.com:443
+            pkg-containers.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            timestamp.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            uploads.github.com:443
+            *.actions.githubusercontent.com:443
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Write the checksums
+        env:
+          CHECKSUMS: ${{ inputs.checksums }}
+        run: base64 -d <<< "$CHECKSUMS" > checksums.txt
+      - name: Attest the release files
+        id: files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: checksums.txt
+      - name: Attest the container image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/bogware/bilge-pump
+          subject-digest: ${{ inputs.image-digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Attest the Helm chart
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/bogware/charts/bilge-pump
+          subject-digest: ${{ inputs.chart-digest }}
+          push-to-registry: true
+          create-storage-record: false
+      # For offline checks: gh attestation verify --bundle
+      - name: Add the provenance to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          BUNDLE: ${{ steps.files.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" bilge-pump.intoto.jsonl
+          gh release upload "$TAG" bilge-pump.intoto.jsonl --clobber --repo "$GITHUB_REPOSITORY"

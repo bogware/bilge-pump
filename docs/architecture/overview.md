@@ -278,7 +278,8 @@ OpenAPI spec at `/api/v1/openapi.json`), the web console, `/metrics`,
 - All logs and errors pass through `internal/redact`.
 - The server sets HSTS, a strict CSP, `X-Content-Type-Options` and frame
   denial, and enforces cross-origin protection on state-changing requests.
-- Releases are signed (cosign), with SBOMs and SLSA provenance.
+- Releases are reproducible and signed (cosign), with SBOMs and SLSA
+  provenance. See [supply chain security](../operations/supply-chain.md).
 
 ## Compatibility
 

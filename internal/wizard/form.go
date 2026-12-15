@@ -93,7 +93,7 @@ func optionalInt(s string) error {
 	if strings.TrimSpace(s) == "" {
 		return nil
 	}
-	if _, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err != nil {
+	if _, err := strconv.Atoi(strings.TrimSpace(s)); err != nil {
 		return errors.New("enter a whole number")
 	}
 	return nil
@@ -106,8 +106,9 @@ func requiredInt(s string) error {
 	return optionalInt(s)
 }
 
-func atoi64(s string) int64 {
-	n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+// atoi converts a value accepted by optionalInt; an empty one is 0.
+func atoi(s string) int {
+	n, _ := strconv.Atoi(strings.TrimSpace(s))
 	return n
 }
 

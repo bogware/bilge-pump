@@ -13,7 +13,7 @@
 | Secret leakage through logs | All output redacted (registered secret values plus token patterns); git credentials via askpass, never in process arguments |
 | Console account takeover | OIDC SSO with MFA from your IdP; role-based access; hashed API tokens; audit log |
 | Tampering with audit records | Hash-chained audit log; export to an external SIEM |
-| Supply-chain compromise of bilge-pump | Signed releases (cosign), SBOMs, SLSA provenance, pinned CI actions, manual dependency review |
+| Supply-chain compromise of bilge-pump | Signed and reproducible releases, SBOMs, SLSA provenance, pinned CI actions, manual dependency review; see [supply chain security](supply-chain.md) |
 
 ## Checklist
 

@@ -97,8 +97,9 @@ repository becomes visible. Checked items are done.
       status checks `Lint`, `Test (ubuntu-latest)`, `Test (windows-latest)`,
       `Test (macos-latest)`, `Integration (storage emulators)`,
       `Vulnerabilities and secrets`, `Cross-compile`, `Deployment assets`,
-      `Analyze (go)`. Repository admins can bypass. Pull requests need no
-      approving review yet (a sole maintainer can't approve their own).
+      `Analyze (go)`, on a branch that is up to date with `main`. Nobody
+      can bypass the rules. Pull requests need no approving review yet (a
+      sole maintainer can't approve their own).
 - [ ] Require one approving review with code owner review once there is a
       second maintainer.
 - [x] Ruleset `release tags`: only repository admins can create, update or
@@ -110,12 +111,13 @@ repository becomes visible. Checked items are done.
       that were manual-only while the repository was private.
 - [x] Workflows are linted with actionlint, and every action is pinned by
       SHA.
-- [x] Actions settings: the default workflow token is read-only, and
-      workflows can't approve pull requests.
+- [x] Actions settings: the default workflow token is read-only, workflows
+      can't approve pull requests, and actions must be pinned by full commit
+      SHA.
 - [x] Homebrew and Scoop: add a write deploy key for this project to
       `bogware/homebrew-tap` and `bogware/scoop-bucket`, store the private
-      keys as the `HOMEBREW_TAP_SSH_KEY` and `SCOOP_BUCKET_SSH_KEY` secrets,
-      and add bilge-pump to both READMEs. Stable releases then publish the
+      keys as the `HOMEBREW_TAP_SSH_KEY` and `SCOOP_BUCKET_SSH_KEY` secrets
+      of the `release` environment, which only `v*` tags can use, and add bilge-pump to both READMEs. Stable releases then publish the
       cask and manifest; add the `brew` and `scoop` commands to the README.
 
 ## 9. Docs
@@ -129,8 +131,7 @@ repository becomes visible. Checked items are done.
 - [x] In `CHANGELOG.md`, replace `## [0.5.0] - Unreleased` with the release
       date.
 - [x] Tag `v0.5.0` and push it. Only repository admins can push `v*` tags
-      (the tag ruleset in section 7), so no deployment environment is
-      needed. `release.yml` builds, signs and attests the release, and
+      (the tag ruleset in section 7). `release.yml` builds, signs and attests the release, and
       creates it as a **draft** with the container image and Helm chart.
 - [x] Verify the artifacts with the cosign and `gh attestation verify`
       commands in the release notes, pull and run the image, then publish
@@ -140,9 +141,8 @@ repository becomes visible. Checked items are done.
 - [x] Delete the `v0.5.0-rc.*` draft releases, their tags and their GHCR
       versions.
 - [x] OpenSSF Scorecard runs on every push to `main`. Docs dependencies are
-      now hash-pinned. The SLSA generator must stay referenced by tag.
+      now hash-pinned.
       Code-Review, Maintained, Contributors and CII-Best-Practices improve
       with time, a second maintainer and an OpenSSF Best Practices badge.
-- [ ] Next release: attest the container image with
-      `actions/attest-build-provenance` (`push-to-registry: true`); today
-      only the release files carry GitHub attestations.
+- [x] Files, container image and Helm chart carry build provenance
+      (`attest.yml`).

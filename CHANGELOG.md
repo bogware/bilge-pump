@@ -8,6 +8,20 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+### Security
+
+- Release archives are reproducible: building a tag again gives identical
+  files. Every release is rebuilt on a second machine and is only signed if
+  the archives match.
+- The container image and the Helm chart have SLSA Build Level 3 provenance,
+  like the archives. Provenance comes from GitHub artifact attestations and
+  is signed by a separate workflow that never runs build code; check it with
+  `gh attestation verify`. The archived `slsa-github-generator` is no longer
+  used, so `slsa-verifier` no longer applies, and the provenance file in the
+  release is now `bilge-pump.intoto.jsonl`.
+- Release builds use no shared caches, can only reach listed network hosts
+  and have no access to the Homebrew and Scoop keys.
+
 ## [0.6.1] - 2026-12-15
 
 ### Fixed
