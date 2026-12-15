@@ -13,7 +13,7 @@
   <a href="https://github.com/bogware/bilge-pump/releases"><img alt="Release" src="https://img.shields.io/github/v/release/bogware/bilge-pump?sort=semver&display_name=tag&color=1f6feb"></a>
   <a href="https://github.com/bogware/bilge-pump/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bogware/bilge-pump/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/bogware/bilge-pump"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/bogware/bilge-pump/badge"></a>
-  <a href="https://slsa.dev"><img alt="SLSA 3" src="https://slsa.dev/images/gh-badge-level3.svg"></a>
+  <a href="docs/operations/supply-chain.md"><img alt="SLSA Build Level 3" src="https://slsa.dev/images/gh-badge-level3.svg"></a>
   <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/bogware/bilge-pump?color=00add8"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
@@ -285,9 +285,10 @@ the [design decisions](docs/architecture/decisions/).
   warns when a source credential could write. Tokens are redacted from
   logs, errors and reports.
 - **Signed releases.** Releases are built in GitHub Actions and ship with
-  SBOMs, [SLSA level 3](https://slsa.dev) provenance and GitHub artifact
-  attestations. Checksums, container images and the Helm chart are signed
-  with Sigstore cosign:
+  SBOMs. A second machine rebuilds the archives and must get identical files
+  before anything is signed. Files, container image and Helm chart carry
+  [SLSA](https://slsa.dev) Build Level 3 provenance and Sigstore cosign
+  signatures; see [supply chain security](docs/operations/supply-chain.md):
 
   ```sh
   cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \

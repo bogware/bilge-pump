@@ -58,4 +58,6 @@ isolation of the server.
 
 Release artifacts are signed with [Sigstore cosign](https://docs.sigstore.dev/)
 (keyless) and ship with SBOMs and SLSA provenance. Verification steps are in
-[docs/install.md](docs/install.md#verifying-releases).
+[docs/install.md](docs/install.md#verifying-releases), and
+[docs/operations/supply-chain.md](docs/operations/supply-chain.md) explains how
+releases are built.

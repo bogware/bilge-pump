@@ -1,16 +1,21 @@
 name: Release
 
-# Builds, signs and publishes a release with GoReleaser: binaries,
-# multi-arch container images, SBOMs, cosign signatures and SLSA provenance.
+# Builds a release from a v* tag. The jobs are separate machines on purpose:
+#
+#   build      compiles and uploads a draft release, the container image and
+#              the Helm chart. It has no signing identity and no keys.
+#   reproduce  builds the archives again on another architecture. The release
+#              stops here if they are not byte-for-byte identical.
+#   sign       signs the checksums, image and chart with cosign (keyless).
+#   attest     records SLSA build provenance for all of them (attest.yml).
+#   packages   pushes the Homebrew cask and Scoop manifest.
+#
+# No job restores a cache, so other workflow runs cannot influence a release.
+# To build a tag again: gh workflow run release.yml --ref vX.Y.Z
 on:
   push:
     tags: ["v*.*.*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to release (e.g. v0.5.0)
-        required: true
-        type: string
 
 permissions: {}
 
@@ -18,34 +23,69 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  GOTOOLCHAIN: local
+  # The exact version keeps rebuilds identical. Update it by hand.
+  GORELEASER_VERSION: v2.20.6
+
 jobs:
-  goreleaser:
-    name: GoReleaser
+  build:
+    name: Build
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write # create the GitHub release
-      packages: write # push images to ghcr.io
-      id-token: write # keyless cosign signing and attestations
-      attestations: write
+      contents: write # create the draft release
+      packages: write # push the image and chart to ghcr.io
     outputs:
-      hashes: ${{ steps.hashes.outputs.hashes }}
+      checksums: ${{ steps.checksums.outputs.checksums }}
+      image-digest: ${{ steps.image.outputs.digest }}
+      chart-digest: ${{ steps.chart.outputs.digest }}
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            auth.docker.io:443
+            cdn.alpinelinux.org:443
+            dl-cdn.alpinelinux.org:443
+            ghcr.io:443
+            github.com:443
+            goreleaser.com:443
+            pkg-containers.githubusercontent.com:443
+            production.cloudflare.docker.com:443
+            production.cloudfront.docker.com:443
+            proxy.golang.org:443
+            raw.githubusercontent.com:443
+            registry-1.docker.io:443
+            release-assets.githubusercontent.com:443
+            sum.golang.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            uploads.github.com:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
+      # Only used to verify the GoReleaser download.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+          cache-image: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # moby/buildkit v0.35.2
+          driver-opts: image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          cache-binary: false
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -56,7 +96,7 @@ jobs:
       # falls back to the grouped commit log.
       - name: Extract release notes from the changelog
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -77,28 +117,14 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: "~> v2"
+          version: ${{ env.GORELEASER_VERSION }}
           args: release --clean ${{ env.GORELEASER_NOTES }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Deploy keys for bogware/homebrew-tap and bogware/scoop-bucket.
-          # When unset, the manifests are built but not published.
-          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
-          SCOOP_BUCKET_SSH_KEY: ${{ secrets.SCOOP_BUCKET_SSH_KEY }}
-      - name: Compute artifact hashes for SLSA provenance
-        id: hashes
-        env:
-          ARTIFACTS: ${{ steps.goreleaser.outputs.artifacts }}
-        run: |
-          set -euo pipefail
-          checksum_file=$(echo "$ARTIFACTS" | jq -r '.[] | select(.type == "Checksum") | .path')
-          echo "hashes=$(base64 -w0 < "$checksum_file")" >> "$GITHUB_OUTPUT"
-      # GitHub artifact attestations need a public repository on the Free
-      # and Team plans; private dry runs skip them.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: ${{ !github.event.repository.private }}
-        with:
-          subject-checksums: ./dist/checksums.txt
+          SYFT_CHECK_FOR_APP_UPDATE: "false"
+      - name: Export the checksums
+        id: checksums
+        run: echo "checksums=$(base64 -w0 < dist/checksums.txt)" >> "$GITHUB_OUTPUT"
       - name: Find the digest of the container image
         id: image
         env:
@@ -108,15 +134,10 @@ jobs:
           digest=$(docker buildx imagetools inspect "ghcr.io/bogware/bilge-pump:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
           [[ "$digest" == sha256:* ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: ${{ !github.event.repository.private }}
-        with:
-          subject-name: ghcr.io/bogware/bilge-pump
-          subject-digest: ${{ steps.image.outputs.digest }}
-          push-to-registry: true
       # The chart is versioned with the release and published as an OCI
       # artifact next to the image: oci://ghcr.io/bogware/charts/bilge-pump.
-      - name: Publish and sign the Helm chart
+      - name: Publish the Helm chart
+        id: chart
         env:
           VERSION: ${{ fromJSON(steps.goreleaser.outputs.metadata).version }}
           REGISTRY_USER: ${{ github.actor }}
@@ -128,44 +149,195 @@ jobs:
           helm package deploy/helm/bilge-pump --version "$VERSION" --app-version "$VERSION" --destination dist/chart
           helm push "dist/chart/bilge-pump-${VERSION}.tgz" oci://ghcr.io/bogware/charts 2>&1 | tee dist/chart/push.log
           digest=$(awk '/^Digest:/ {print $2}' dist/chart/push.log)
-          test -n "$digest"
-          cosign sign --yes "ghcr.io/bogware/charts/bilge-pump@${digest}"
+          [[ "$digest" == sha256:* ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-manifests
+          path: |
+            dist/homebrew/Casks/bilge-pump.rb
+            dist/scoop/bucket/bilge-pump.json
+          if-no-files-found: error
+          retention-days: 30
 
-  provenance:
-    name: SLSA provenance
-    needs: [goreleaser]
+  reproduce:
+    name: Reproduce
+    needs: [build]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     permissions:
-      actions: read
-      id-token: write
-      contents: write
-    # The SLSA generator must be referenced by tag, not SHA (it verifies its own ref).
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
-    with:
-      base64-subjects: ${{ needs.goreleaser.outputs.hashes }}
-      # The generator's uploader can't find a draft release by tag (it would
-      # publish a second, empty release), so the next job attaches it.
-      upload-assets: false
-      # Acknowledges that dry runs from the private repository write their
-      # entry to the public Sigstore transparency log, as cosign does.
-      private-repository: true
-
-  attach-provenance:
-    name: Attach provenance
-    needs: [provenance]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # upload to the draft release
+      contents: read
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          egress-policy: audit
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            goreleaser.com:443
+            proxy.golang.org:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            sum.golang.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: ${{ needs.provenance.outputs.provenance-name }}
-          path: provenance
-      - name: Upload to the release
+          persist-credentials: false
+          fetch-depth: 0
+          path: rebuild # a different directory than the build job's
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: rebuild/go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: ${{ env.GORELEASER_VERSION }}
+          workdir: rebuild
+          args: release --clean --skip=publish,announce,sbom,docker
+      - name: Compare with the release
+        working-directory: rebuild/dist
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: |
+          set -euo pipefail
+          # SBOMs are left out: they contain a random ID and a timestamp.
+          base64 -d <<< "$CHECKSUMS" | grep -E '\.(tar\.gz|zip)$' > expected.txt
+          test "$(wc -l < expected.txt)" -eq 6
+          sha256sum --check --strict expected.txt
+
+  # A job of this workflow, not of attest.yml, so that the certificate keeps
+  # naming release.yml as in the documented `cosign verify` commands.
+  sign:
+    name: Sign
+    needs: [build, reproduce]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload the signature to the draft release
+      packages: write # store the signatures next to the image and chart
+      id-token: write # keyless signing
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            fulcio.sigstore.dev:443
+            ghcr.io:443
+            github.com:443
+            pkg-containers.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            release-assets.githubusercontent.com:443
+            timestamp.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            uploads.github.com:443
+            *.actions.githubusercontent.com:443
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the files of the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: gh release upload "$TAG" provenance/* --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ github.ref_name }}
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
+          base64 -d <<< "$CHECKSUMS" | cmp - release/checksums.txt
+          cd release
+          sha256sum --check --strict checksums.txt
+      - name: Sign the checksums, image and chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          IMAGE: ghcr.io/bogware/bilge-pump@${{ needs.build.outputs.image-digest }}
+          CHART: ghcr.io/bogware/charts/bilge-pump@${{ needs.build.outputs.chart-digest }}
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes --bundle checksums.txt.sigstore.json release/checksums.txt
+          cosign sign --yes "$IMAGE"
+          cosign sign --yes "$CHART"
+          gh release upload "$TAG" checksums.txt.sigstore.json --clobber --repo "$GITHUB_REPOSITORY"
+
+  attest:
+    name: Attest
+    needs: [build, reproduce]
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/attest.yml
+    with:
+      checksums: ${{ needs.build.outputs.checksums }}
+      image-digest: ${{ needs.build.outputs.image-digest }}
+      chart-digest: ${{ needs.build.outputs.chart-digest }}
+
+  # Stable releases only. The deploy keys are secrets of the `release`
+  # environment, which only v* tags can use. Without them the job does nothing.
+  packages:
+    name: Homebrew and Scoop
+    needs: [sign, attest]
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions: {}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:22
+            github.com:443
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-manifests
+          path: manifests
+      - name: Push the manifests
+        env:
+          TAG: ${{ github.ref_name }}
+          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          SCOOP_BUCKET_SSH_KEY: ${{ secrets.SCOOP_BUCKET_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # GitHub's published host key: https://api.github.com/meta
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          push() { # repository, key, file
+            if [ -z "$2" ]; then
+              echo "::notice::no deploy key for $1, so $3 was not published"
+              return
+            fi
+            local key="$RUNNER_TEMP/key-$1" dir="$RUNNER_TEMP/$1"
+            printf '%s\n' "$2" > "$key"
+            export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+            git clone --quiet --depth 1 --branch main "git@github.com:bogware/$1.git" "$dir"
+            install -D -m 0644 "$manifests/$3" "$dir/$3"
+            git -C "$dir" add -- "$3"
+            if git -C "$dir" diff --cached --quiet; then
+              echo "$1 is up to date"
+            else
+              git -C "$dir" \
+                -c user.name="bilge-pump release" \
+                -c user.email="bilge-pump-release@users.noreply.github.com" \
+                commit --quiet -m "Update bilge-pump to $TAG"
+              git -C "$dir" push --quiet origin main
+              echo "updated $3 in $1"
+            fi
+            rm -f "$key"
+          }
+          manifests="$PWD/manifests/homebrew" push homebrew-tap "$HOMEBREW_TAP_SSH_KEY" Casks/bilge-pump.rb
+          manifests="$PWD/manifests/scoop" push scoop-bucket "$SCOOP_BUCKET_SSH_KEY" bucket/bilge-pump.json

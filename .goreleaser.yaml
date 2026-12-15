@@ -34,11 +34,26 @@ archives:
       - goos: windows
         formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Fixed owners, modes and times: the archives are identical no matter when
+    # and where they are built. release.yml checks that.
+    builds_info:
+      owner: root
+      group: root
+      mode: 0755
+      mtime: "{{ .CommitDate }}"
     files:
-      - LICENSE
-      - NOTICE
-      - README.md
-      - CHANGELOG.md
+      - src: LICENSE
+        info: &file-info
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: NOTICE
+        info: *file-info
+      - src: README.md
+        info: *file-info
+      - src: CHANGELOG.md
+        info: *file-info
 
 checksum:
   name_template: checksums.txt
@@ -47,18 +62,6 @@ checksum:
 sboms:
   - id: archive-sbom
     artifacts: archive
-
-signs:
-  # Keyless signing with Sigstore (OIDC identity of the release workflow).
-  - id: cosign-checksums
-    cmd: cosign
-    artifacts: checksum
-    signature: "${artifact}.sigstore.json"
-    args:
-      - sign-blob
-      - --bundle=${signature}
-      - ${artifact}
-      - --yes
 
 dockers_v2:
   - id: bilge-pump
@@ -84,19 +87,9 @@ dockers_v2:
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.created: "{{ .Date }}"
 
-docker_signs:
-  - id: cosign-images
-    cmd: cosign
-    artifacts: manifests
-    args:
-      - sign
-      - ${artifact}@${digest}
-      - --yes
-
-# Homebrew and Scoop manifests are published to bogware/homebrew-tap and
-# bogware/scoop-bucket for stable releases, through per-repository deploy
-# keys stored as the HOMEBREW_TAP_SSH_KEY and SCOOP_BUCKET_SSH_KEY secrets.
-# Without those secrets the manifests are generated but not published.
+# GoReleaser only writes the Homebrew and Scoop manifests (skip_upload). The
+# last job of release.yml pushes them to bogware/homebrew-tap and
+# bogware/scoop-bucket, so that the deploy keys stay out of the build.
 homebrew_casks:
   - name: bilge-pump
     ids: [default]
@@ -104,11 +97,7 @@ homebrew_casks:
     homepage: https://github.com/bogware/bilge-pump
     description: Backup and disaster recovery for GitHub, Azure DevOps and any git server
     directory: Casks
-    skip_upload: '{{ if ne (envOrDefault "HOMEBREW_TAP_SSH_KEY" "") "" }}auto{{ else }}true{{ end }}'
-    commit_msg_template: "Update bilge-pump to {{ .Tag }}"
-    commit_author:
-      name: bilge-pump release
-      email: bilge-pump-release@users.noreply.github.com
+    skip_upload: true
     # The binaries aren't notarized by Apple, so macOS would otherwise refuse
     # to run them. The release's checksums and cosign signatures are the way
     # to verify them. `install` is deprecated in favour of `install_steps`,
@@ -124,9 +113,6 @@ homebrew_casks:
       owner: bogware
       name: homebrew-tap
       branch: main
-      git:
-        url: "git@github.com:bogware/homebrew-tap.git"
-        private_key: '{{ envOrDefault "HOMEBREW_TAP_SSH_KEY" "" }}'
 
 scoops:
   - name: bilge-pump
@@ -135,18 +121,11 @@ scoops:
     description: Backup and disaster recovery for GitHub, Azure DevOps and any git server
     license: Apache-2.0
     directory: bucket
-    skip_upload: '{{ if ne (envOrDefault "SCOOP_BUCKET_SSH_KEY" "") "" }}auto{{ else }}true{{ end }}'
-    commit_msg_template: "Update bilge-pump to {{ .Tag }}"
-    commit_author:
-      name: bilge-pump release
-      email: bilge-pump-release@users.noreply.github.com
+    skip_upload: true
     repository:
       owner: bogware
       name: scoop-bucket
       branch: main
-      git:
-        url: "git@github.com:bogware/scoop-bucket.git"
-        private_key: '{{ envOrDefault "SCOOP_BUCKET_SSH_KEY" "" }}'
 
 winget:
   - name: bilge-pump
@@ -225,5 +204,9 @@ release:
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
     ```
 
-    SLSA provenance (`*.intoto.jsonl`) and GitHub artifact attestations are
-    attached; verify with `slsa-verifier` or `gh attestation verify`.
+    Files, image and chart carry SLSA build provenance:
+
+    ```sh
+    gh attestation verify FILE --repo bogware/bilge-pump \
+      --signer-workflow bogware/bilge-pump/.github/workflows/attest.yml
+    ```

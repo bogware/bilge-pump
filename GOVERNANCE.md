@@ -19,6 +19,9 @@ objections. Changes to **backup data formats, encryption, or the
 compatibility guarantees** require approval from two maintainers and a
 design note under `docs/architecture/decisions/`.
 
+While the project has a single active maintainer, that maintainer may merge
+their own pull requests. Every required check must still pass.
+
 If consensus cannot be reached, maintainers decide by simple majority.
 
 ## Becoming a maintainer

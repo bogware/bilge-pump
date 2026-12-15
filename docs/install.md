@@ -92,7 +92,9 @@ from a checkout with `helm install bilge-pump deploy/helm/bilge-pump`. See
 
 Every release publishes a `checksums.txt` signed with
 [Sigstore cosign](https://docs.sigstore.dev/) (keyless), SBOMs for each
-archive, SLSA provenance and GitHub artifact attestations.
+archive and SLSA build provenance (as GitHub artifact attestations).
+[Supply chain security](operations/supply-chain.md) explains what each one
+proves.
 
 ```sh
 # 1. The checksum file was produced by the official release workflow:
@@ -115,6 +117,15 @@ gh attestation verify oci://ghcr.io/bogware/bilge-pump:0.6.1 --repo bogware/bilg
 cosign verify ghcr.io/bogware/bilge-pump:0.6.1 \
   --certificate-identity-regexp '^https://github.com/bogware/bilge-pump/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Releases after 0.6.1 also have provenance for the Helm chart, and their
+provenance is signed by a workflow that runs apart from the build. Require
+that workflow with `--signer-workflow`:
+
+```sh
+gh attestation verify oci://ghcr.io/bogware/charts/bilge-pump:VERSION --repo bogware/bilge-pump \
+  --signer-workflow bogware/bilge-pump/.github/workflows/attest.yml
 ```
 
 ## Shell completion

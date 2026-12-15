@@ -90,6 +90,7 @@ nav:
       - API: reference/api.md
   - Operations:
       - Security hardening: operations/security.md
+      - Supply chain security: operations/supply-chain.md
       - Monitoring: operations/monitoring.md
       - Troubleshooting: operations/troubleshooting.md
       - Upgrades & compatibility: operations/upgrades.md

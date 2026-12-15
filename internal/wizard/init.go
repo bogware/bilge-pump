@@ -253,7 +253,7 @@ func (w *initWizard) github(used map[string]bool) (SourceAnswers, error) {
 		)); err != nil {
 			return s, err
 		}
-		s.AppID, s.InstallationID = atoi64(appID), atoi64(instID)
+		s.AppID, s.InstallationID = int64(atoi(appID)), int64(atoi(instID))
 		if s.Secret, err = w.secret("GitHub App private key (PEM)", "file", "/run/secrets/github-app.pem", false); err != nil {
 			return s, err
 		}
@@ -540,7 +540,7 @@ func (w *initWizard) destination(used map[string]bool, first bool) (DestinationA
 			huh.NewInput().Title("Remote path").Value(&d.SFTPPath).Validate(required("a path")),
 			huh.NewInput().Title("known_hosts file").Placeholder("~/.ssh/known_hosts").Value(&d.SFTPKnownHosts).Validate(required("a known_hosts file")),
 		))
-		d.SFTPPort = int(atoi64(port))
+		d.SFTPPort = atoi(port)
 		if err == nil {
 			d.SFTPKey, err = w.secret("SSH private key", "file", "/run/secrets/sftp_key", false)
 		}
@@ -747,9 +747,9 @@ func (w *initWizard) policy(a *InitAnswers) error {
 		return err
 	}
 	if a.Retention == "custom" {
-		a.CustomRetain = config.Retention{KeepLast: int(atoi64(keepLast)), KeepDaily: int(atoi64(daily)), KeepWeekly: int(atoi64(weekly)), KeepMonthly: int(atoi64(monthly)), KeepYearly: int(atoi64(yearly))}
+		a.CustomRetain = config.Retention{KeepLast: atoi(keepLast), KeepDaily: atoi(daily), KeepWeekly: atoi(weekly), KeepMonthly: atoi(monthly), KeepYearly: atoi(yearly)}
 	}
-	a.DrillSample = int(atoi64(sample))
+	a.DrillSample = atoi(sample)
 	return nil
 }
 
@@ -813,7 +813,7 @@ func (w *initWizard) notifications(a *InitAnswers) error {
 				huh.NewInput().Title("From address").Value(&n.From).Validate(required("a from address")),
 				huh.NewInput().Title("To addresses (comma separated)").Value(&to).Validate(required("at least one recipient")),
 			)); err == nil {
-				n.SMTPPort = int(atoi64(port))
+				n.SMTPPort = atoi(port)
 				n.To = trimList([]string{to})
 				if n.SMTPUsername != "" {
 					n.Secret, err = w.secret("SMTP password", "env", "SMTP_PASSWORD", false)
