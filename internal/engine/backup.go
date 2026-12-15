@@ -258,6 +258,10 @@ func (e *Engine) backup(ctx context.Context, req BackupRequest) (*RunResult, err
 	err = e.protectUnits(capCtx, units)
 	all := units
 	units = part.of(all)
+	if part.count > 1 {
+		e.emit(Event{Type: EvDiscover, RunID: runID, Policy: pol.Name, Message: fmt.Sprintf("shard %s has %d of %d units", req.Shard, len(units), len(all)),
+			Fields: map[string]any{"units": len(units)}})
+	}
 	res.Stats.UnitsTotal = len(units)
 	if err != nil {
 		res.Errors = append(res.Errors, err.Error())

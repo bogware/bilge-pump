@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -391,26 +393,23 @@ func (f *Format) Get(ctx context.Context, id string) (model.SnapshotInfo, error)
 // Delete implements format.Format. Blob space is reclaimed by full
 // maintenance (subject to kopia's GC safety margins and blob retention).
 func (f *Format) Delete(ctx context.Context, id string) error {
-	rep, err := f.repository(ctx)
-	if err != nil {
-		return err
-	}
-	info, err := f.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if info.Locked(time.Now()) {
-		return fmt.Errorf("%w: %s", bformat.ErrLocked, id)
-	}
-	states, err := loadStates(ctx, rep, id)
-	if err != nil {
-		return err
-	}
-	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge-pump:delete"}, func(ctx context.Context, w repo.RepositoryWriter) error {
+	return f.DeleteBatch(ctx, []string{id})[id]
+}
+
+// DeleteBatch implements format.Batcher.
+func (f *Format) DeleteBatch(ctx context.Context, ids []string) map[string]error {
+	return f.updateBatch(ctx, "bilge-pump:delete", ids, func(ctx context.Context, w repo.RepositoryWriter, id string, st snapState) error {
+		m, s, err := f.load(ctx, w, id)
+		if err != nil {
+			return err
+		}
+		if f.toInfo(m, s, st).Locked(time.Now()) {
+			return fmt.Errorf("%w: %s", bformat.ErrLocked, id)
+		}
 		if err := w.DeleteManifest(ctx, manifest.ID(id)); err != nil {
 			return fmt.Errorf("deleting snapshot %s: %w", id, err)
 		}
-		for _, sid := range states[id].ids {
+		for _, sid := range st.ids {
 			if err := w.DeleteManifest(ctx, sid); err != nil {
 				return fmt.Errorf("deleting snapshot state: %w", err)
 			}
@@ -419,31 +418,56 @@ func (f *Format) Delete(ctx context.Context, id string) error {
 	})
 }
 
-func (f *Format) updateState(ctx context.Context, id string, mutate func(*snapState)) error {
+// batchSize bounds the work that is lost when a session fails. Every session
+// writes at least two blobs, which takes seconds on distant storage.
+const batchSize = 500
+
+// updateBatch calls change for every snapshot, many in one write session.
+func (f *Format) updateBatch(ctx context.Context, purpose string, ids []string, change func(context.Context, repo.RepositoryWriter, string, snapState) error) map[string]error {
+	errs := map[string]error{}
 	rep, err := f.repository(ctx)
-	if err != nil {
-		return err
+	for chunk := range slices.Chunk(ids, batchSize) {
+		chunkErrs, serr := map[string]error{}, err
+		if serr == nil {
+			serr = repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: purpose}, func(ctx context.Context, w repo.RepositoryWriter) error {
+				one := ""
+				if len(chunk) == 1 {
+					one = chunk[0]
+				}
+				states, err := loadStates(ctx, w, one)
+				if err != nil {
+					return err
+				}
+				for _, id := range chunk {
+					if err := change(ctx, w, id, states[id]); err != nil {
+						chunkErrs[id] = err
+					}
+				}
+				return nil
+			})
+		}
+		for _, id := range chunk {
+			if serr != nil && chunkErrs[id] == nil {
+				chunkErrs[id] = serr
+			}
+		}
+		maps.Copy(errs, chunkErrs)
 	}
-	if _, _, err := f.load(ctx, rep, id); err != nil {
-		return err
-	}
-	states, err := loadStates(ctx, rep, id)
-	if err != nil {
-		return err
-	}
-	st := states[id]
-	mutate(&st)
-	return repo.WriteSession(ctx, rep, repo.WriteSessionOptions{Purpose: "bilge-pump:state"}, func(ctx context.Context, w repo.RepositoryWriter) error {
-		mds, err := w.FindManifests(ctx, map[string]string{manifest.TypeLabelKey: stateManifestType, labelSnapshot: id})
-		if err != nil {
+	return errs
+}
+
+func (f *Format) updateState(ctx context.Context, ids []string, mutate func(*snapState)) map[string]error {
+	return f.updateBatch(ctx, "bilge-pump:state", ids, func(ctx context.Context, w repo.RepositoryWriter, id string, st snapState) error {
+		if _, _, err := f.load(ctx, w, id); err != nil {
 			return err
 		}
-		for _, md := range mds {
-			if err := w.DeleteManifest(ctx, md.ID); err != nil {
+		mutate(&st)
+		for _, old := range st.ids {
+			if err := w.DeleteManifest(ctx, old); err != nil {
 				return err
 			}
 		}
-		_, err = w.PutManifest(ctx, stateLabels(id, st.hold, st.retainUntil), stateEmpty{})
+		_, err := w.PutManifest(ctx, stateLabels(id, st.hold, st.retainUntil), stateEmpty{})
 		return err
 	})
 }
@@ -451,14 +475,19 @@ func (f *Format) updateState(ctx context.Context, id string, mutate func(*snapSt
 // SetLegalHold implements format.Format. The hold is logical (enforced by
 // bilge-pump, recorded in the repository); it does not add a storage-level lock.
 func (f *Format) SetLegalHold(ctx context.Context, id string, on bool) error {
-	return f.updateState(ctx, id, func(s *snapState) { s.hold = on })
+	return f.updateState(ctx, []string{id}, func(s *snapState) { s.hold = on })[id]
 }
 
 // ExtendRetention implements format.Format. It records a later retain-until
 // date that Delete honours. Storage-level blob locks are managed by kopia's
 // rolling retention (see package docs); this does not shorten or extend them.
 func (f *Format) ExtendRetention(ctx context.Context, id string, until time.Time) error {
-	return f.updateState(ctx, id, func(s *snapState) {
+	return f.ExtendRetentionBatch(ctx, []string{id}, until)[id]
+}
+
+// ExtendRetentionBatch implements format.Batcher.
+func (f *Format) ExtendRetentionBatch(ctx context.Context, ids []string, until time.Time) map[string]error {
+	return f.updateState(ctx, ids, func(s *snapState) {
 		if until.After(s.retainUntil) {
 			s.retainUntil = until
 		}

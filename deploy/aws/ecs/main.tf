@@ -37,7 +37,8 @@ locals {
     readonlyRootFilesystem = true
     linuxParameters = {
       initProcessEnabled = true
-      capabilities       = { drop = ["ALL"] }
+      # Without the empty list, every plan replaces the task definition.
+      capabilities = { add = [], drop = ["ALL"] }
     }
     mountPoints = [
       { sourceVolume = "data", containerPath = "/data", readOnly = false },
@@ -181,6 +182,8 @@ resource "aws_ecs_service" "this" {
 
   health_check_grace_period_seconds = 120
 
-  depends_on = [aws_lb_listener.https]
+  # The task definition only refers to the secret, not to its value. Without
+  # this, the first tasks fail until the database exists.
+  depends_on = [aws_lb_listener.https, aws_secretsmanager_secret_version.database_url]
   tags       = local.tags
 }

@@ -31,6 +31,8 @@ resource "aws_db_parameter_group" "this" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # What RDS reports; with "immediate" every plan shows a change.
+    apply_method = "pending-reboot"
   }
 
   tags = local.tags

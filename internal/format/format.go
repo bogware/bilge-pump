@@ -100,6 +100,16 @@ type Format interface {
 	Close() error
 }
 
+// Batcher is implemented by formats that change many snapshots at once much
+// faster than one by one.
+type Batcher interface {
+	// DeleteBatch is Delete for several snapshots. It returns the error of
+	// every snapshot that was not deleted.
+	DeleteBatch(ctx context.Context, ids []string) map[string]error
+	// ExtendRetentionBatch is ExtendRetention for several snapshots.
+	ExtendRetentionBatch(ctx context.Context, ids []string, until time.Time) map[string]error
+}
+
 // Options are passed to format factories.
 type Options struct {
 	Destination config.Destination
