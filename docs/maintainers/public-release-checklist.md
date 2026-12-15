@@ -144,5 +144,8 @@ repository becomes visible. Checked items are done.
       now hash-pinned.
       Code-Review, Maintained, Contributors and CII-Best-Practices improve
       with time, a second maintainer and an OpenSSF Best Practices badge.
+- [ ] OpenSSF Best Practices badge: sign in to <https://www.bestpractices.dev>
+      and add the repository. The answers come from `.bestpractices.json`;
+      keep that file up to date.
 - [x] Files, container image and Helm chart carry build provenance
       (`attest.yml`).

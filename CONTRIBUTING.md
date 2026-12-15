@@ -56,6 +56,7 @@ pull request, so run them on your machine before pushing:
 go run ./tools/ci all          # fmt-check, vet, lint, test, vuln, secrets, build
 go run ./tools/ci test         # unit tests with the race detector
 go run ./tools/ci integration  # storage emulators via Docker (MinIO, Azurite, fake-gcs)
+go run ./tools/ci fuzz         # every fuzz test for 20 seconds (BILGE_PUMP_CI_FUZZTIME)
 go run ./tools/ci lint
 go run ./tools/ci secrets      # gitleaks over the working tree and history
 go run ./tools/ci help

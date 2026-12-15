@@ -41,6 +41,7 @@ func init() {
 		"lint":        {"golangci-lint", lint},
 		"test":        {"unit tests (race detector when available)", test},
 		"cover":       {"unit tests with coverage report in ./coverage", cover},
+		"fuzz":        {"run every fuzz test for a while (BILGE_PUMP_CI_FUZZTIME, default 20s each)", fuzz},
 		"integration": {"integration tests against storage emulators (Docker)", integration},
 		"vuln": {"govulncheck", func() error {
 			return run("go", "run", "golang.org/x/vuln/cmd/govulncheck@"+govulncheckVersion, "./...")
@@ -198,6 +199,41 @@ func cover() error {
 		return err
 	}
 	return run("go", "tool", "cover", "-func=coverage/cover.out")
+}
+
+// fuzz runs every fuzz test with new random inputs. `test` only replays the
+// seeds and the inputs saved under testdata/fuzz.
+func fuzz() error {
+	fuzztime := os.Getenv("BILGE_PUMP_CI_FUZZTIME")
+	if fuzztime == "" {
+		fuzztime = "20s"
+	}
+	pkgs, err := output("go", "list", "-f", "{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}", "./...")
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, pkgs)
+	}
+	ran := 0
+	for _, pkg := range strings.Fields(pkgs) {
+		out, err := output("go", "test", "-list", "^Fuzz", pkg)
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, out)
+		}
+		for _, name := range strings.Fields(out) {
+			if !strings.HasPrefix(name, "Fuzz") {
+				continue
+			}
+			// go test fuzzes one target of one package at a time.
+			fmt.Printf("--- %s %s\n", pkg, name)
+			if err := run("go", "test", "-run=^$", "-fuzz=^"+name+"$", "-fuzztime="+fuzztime, pkg); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			ran++
+		}
+	}
+	if ran == 0 {
+		return errors.New("no fuzz tests found")
+	}
+	return nil
 }
 
 func integration() error {

@@ -127,7 +127,7 @@ scoop install bogware/bilge-pump
 **Linux and macOS**
 
 ```sh
-VERSION=0.6.1
+VERSION=0.6.2
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -fsSLO "https://github.com/bogware/bilge-pump/releases/download/v${VERSION}/bilge-pump_${VERSION}_${OS}_${ARCH}.tar.gz"
@@ -138,7 +138,7 @@ sudo install -m 0755 bilge-pump /usr/local/bin/bilge-pump
 **Windows** (PowerShell)
 
 ```powershell
-$v = "0.6.1"
+$v = "0.6.2"
 Invoke-WebRequest "https://github.com/bogware/bilge-pump/releases/download/v$v/bilge-pump_${v}_windows_amd64.zip" -OutFile bilge-pump.zip
 Expand-Archive bilge-pump.zip -DestinationPath "$env:LOCALAPPDATA\Programs\bilge-pump"
 # then add $env:LOCALAPPDATA\Programs\bilge-pump to your PATH
@@ -148,7 +148,7 @@ Expand-Archive bilge-pump.zip -DestinationPath "$env:LOCALAPPDATA\Programs\bilge
 
 ```sh
 docker run -d -p 8080:8080 -v bilge-pump-data:/data ghcr.io/bogware/bilge-pump:latest
-helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.6.1 -n bilge-pump --create-namespace
+helm install bilge-pump oci://ghcr.io/bogware/charts/bilge-pump --version 0.6.2 -n bilge-pump --create-namespace
 ```
 
 **From source** (Go 1.26+): `go install github.com/bogware/bilge-pump/cmd/bilge-pump@latest`
