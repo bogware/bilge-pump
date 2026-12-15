@@ -11,7 +11,7 @@ This module runs bilge-pump on Fargate in one of two modes:
 
 ```hcl
 module "bilge-pump" {
-  source = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.5.0"
+  source = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.0"
 
   mode               = "scheduled"
   vpc_id             = "vpc-0123456789abcdef0"
@@ -121,7 +121,7 @@ The service, load balancer and database exist only with `mode = "console"`.
 
 ```hcl
 module "bilge-pump" {
-  source = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.5.0"
+  source = "github.com/bogware/bilge-pump//deploy/aws/ecs?ref=v0.6.0"
 
   name               = "bilge-pump"
   vpc_id             = "vpc-0123456789abcdef0"
@@ -133,7 +133,7 @@ module "bilge-pump" {
   certificate_arn        = "arn:aws:acm:us-east-1:111111111111:certificate/00000000-0000-0000-0000-000000000000"
   public_url             = "https://bilge-pump.example.com"
 
-  image = "ghcr.io/bogware/bilge-pump:0.5.0"
+  image = "ghcr.io/bogware/bilge-pump:0.6.0"
 
   backup_bucket_name = "example-bilge-pump-backups"
   kms_key_arns       = ["arn:aws:kms:us-east-1:111111111111:key/00000000-0000-0000-0000-000000000000"]

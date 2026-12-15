@@ -8,6 +8,8 @@ this file summarizes what matters to operators.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
 ### Added
 
 - Repositories that have not changed since their newest snapshot keep it
@@ -78,6 +80,11 @@ this file summarizes what matters to operators.
 - AWS module: `create_rds = true` failed because RDS for PostgreSQL doesn't
   accept a hyphen in the database and user name.
 - Builds installed with `go install` report their version.
+
+### Security
+
+- Container images have a GitHub build provenance attestation, in addition to
+  their signature.
 
 ## [0.5.0] - 2026-12-14
 
@@ -191,5 +198,6 @@ The first public release.
 - On Windows hosts, repositories whose names are reserved device names
   (such as `con` or `aux`) can't be stored by the file-based formats.
 
-[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/bogware/bilge-pump/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/bogware/bilge-pump/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/bogware/bilge-pump/releases/tag/v0.5.0
