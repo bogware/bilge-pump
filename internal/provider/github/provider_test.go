@@ -156,6 +156,51 @@ func TestPrimaryRateLimitWait(t *testing.T) {
 	}
 }
 
+// TestRateLimitBudgetsAreSeparate: the REST limit of one installation must
+// not hold up GraphQL or another installation, and is reported once.
+func TestRateLimitBudgetsAreSeparate(t *testing.T) {
+	clk := newFakeClock()
+	var logs strings.Builder
+	rt := newRetryTransport(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		h := http.Header{}
+		if r.Header.Get("Authorization") == "token one" && r.URL.Path == "/user" {
+			h.Set("X-RateLimit-Remaining", "0")
+			h.Set("X-RateLimit-Reset", itoa(clk.Now().Add(30*time.Minute).Unix()))
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: h, Body: http.NoBody, Request: r}, nil
+	}), config.HTTPClient{}, clk)
+	rt.log = slog.New(slog.NewTextHandler(&logs, nil))
+	rt.mutationGap = 0
+	send := func(token, path string) (slept bool) {
+		before := len(clk.slept())
+		method := http.MethodGet
+		if path == "/graphql" {
+			method = http.MethodPost
+		}
+		r, _ := http.NewRequest(method, "https://api.github.com"+path, http.NoBody)
+		r.Header.Set("Authorization", "token "+token)
+		resp, err := rt.RoundTrip(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return len(clk.slept()) > before
+	}
+	if send("one", "/user") || send("one", "/graphql") || send("two", "/user") {
+		t.Error("waited for another budget")
+	}
+	if !strings.Contains(logs.String(), "api=core") || strings.Count(logs.String(), "rate limit used up") != 1 {
+		t.Errorf("log = %q", logs.String())
+	}
+	if !send("one", "/user") {
+		t.Error("did not wait for the exhausted budget")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func providerTarget(owner, name string, create bool) provider.RepoTarget {
